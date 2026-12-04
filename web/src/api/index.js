@@ -140,6 +140,18 @@ export function applyToJob(id, cvId) {
   });
 }
 
+export function getApplicantDetail(id) {
+  return apiFetch(`/applications/${id}/detail`);
+}
+
+export function updateApplicationMeta(id, data) {
+  return apiFetch(`/applications/${id}/meta`, { method: 'PATCH', body: data });
+}
+
+export function getApplicationHistory(id) {
+  return apiFetch(`/applications/${id}/history`);
+}
+
 export function listApplications() {
   return apiFetch('/applications');
 }

@@ -718,6 +718,68 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/applications/{id}/detail:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Aday karnesi (employer; CV + not + durum geçmişi)
+      responses:
+        '200':
+          description: Aday karnesi
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications/{id}/meta:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    patch:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Aday notu ve 1–5 puan (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                employerNote:
+                  type: string
+                  maxLength: 4000
+                  nullable: true
+                employerRating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  nullable: true
+      responses:
+        '200':
+          description: Güncel aday karnesi
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/applications/{id}/history:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Başvuru durum geçmişi
+      responses:
+        '200':
+          description: Durum geçmişi
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/applications/{id}/status:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'

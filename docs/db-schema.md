@@ -35,9 +35,9 @@ erDiagram
 | `cvs` | CV kaydı; deneyim/eğitim/proje JSON | PK `id`; FK `candidate_id`; `template` |
 | `job_postings` | İlan; Jooble/Lever/internal | PK `id`; FK `employer_id`,`company_id`,`city_id`; UNIQUE (`source`,`external_id`); `is_demo` seed filtresi; source `internal`/`jooble`/`lever` |
 | `job_requirements` | İlan ↔ skill (M:N) | PK (`job_id`,`skill_id`); FK'ler |
-| `applications` | Başvuru + skor snapshot | PK `id`; FK `candidate_id`,`job_id`,`cv_id`; UNIQUE (`candidate_id`,`job_id`) |
+| `applications` | Başvuru + skor snapshot | PK `id`; FK `candidate_id`,`job_id`,`cv_id`; UNIQUE (`candidate_id`,`job_id`); `employer_note`, `employer_rating` |
 
-Ek: `schema_migrations` (migration takibi).
+Ek: `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi).
 
 ## 3. Normalizasyon
 
@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `010_cv_template.sql`
+- Migration: `db/migrations/001_init.sql` … `011_employer_review.sql`
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.

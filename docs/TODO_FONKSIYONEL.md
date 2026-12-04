@@ -141,18 +141,18 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 4. İşveren / başvuru yönetimi
 
-- [ ] **Aday özet karnesi**
+- [x] **Aday özet karnesi** (`/jobs/:jobId/applicants/:applicationId`)
   - CV başlığı, skill eşleşmesi, match bileşenleri, başvuru durumu
   - Tek ekranda güçlü/zayıf yönler
   - Kabul: işveren aday detayında özet görüyor.
   - Boyut: M
 
-- [ ] **İşveren notu / puanı**
+- [x] **İşveren notu / puanı** (`employer_note`, `employer_rating`)
   - `application_notes` veya `applications.employer_note`, `employer_rating`
   - Kabul: işveren adaya özel not ve 1–5 puan bırakıyor.
   - Boyut: S
 
-- [ ] **Başvuru durum geçmişi**
+- [x] **Başvuru durum geçmişi** (`application_status_history`)
   - `application_status_history` (from, to, changed_by, changed_at)
   - Kabul: durum değişiklikleri zaman çizelgesinde.
   - Boyut: S

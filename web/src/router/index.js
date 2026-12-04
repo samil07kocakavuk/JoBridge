@@ -11,6 +11,7 @@ import JobDetailView from '../views/JobDetailView.vue';
 import ApplicationsView from '../views/ApplicationsView.vue';
 import ProfileView from '../views/ProfileView.vue';
 import GapReportView from '../views/GapReportView.vue';
+import ApplicantDetailView from '../views/ApplicantDetailView.vue';
 import ApplicantsView from '../views/ApplicantsView.vue';
 
 const routes = [
@@ -25,6 +26,7 @@ const routes = [
   { path: '/jobs/:id', name: 'job-detail', component: JobDetailView, meta: { requiresAuth: true } },
   { path: '/jobs/:id/applicants', name: 'job-applicants', component: ApplicantsView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id/gap', name: 'job-gap', component: GapReportView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/jobs/:jobId/applicants/:applicationId', name: 'applicant-detail', component: ApplicantDetailView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id/edit', name: 'job-edit', component: JobFormView, meta: { requiresAuth: true, employer: true } },
   { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } }

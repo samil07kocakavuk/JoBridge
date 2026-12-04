@@ -36,6 +36,8 @@ function rowToApplication(row) {
     matchedSkills: parseJson(row.matched_skills, []),
     missingSkills: parseJson(row.missing_skills, []),
     modelVersion: row.model_version,
+    employerNote: row.employer_note ?? '',
+    employerRating: row.employer_rating == null ? null : Number(row.employer_rating),
     appliedAt: toIso(row.applied_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -94,13 +96,29 @@ async function listByJob(jobId) {
   return rows.map(rowToApplication);
 }
 
+async function appendHistory(applicationId, fromStatus, toStatus, changedBy, changedAt) {
+  await pool.execute(
+    `INSERT INTO application_status_history
+       (application_id, from_status, to_status, changed_by, changed_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [applicationId, fromStatus ?? null, toStatus, changedBy ?? null, changedAt]
+  );
+}
+
 async function update(id, patch) {
+  const current = await findById(id);
+  if (!current) return null;
+
   if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
+    const changedAt = toSqlDate(patch.updatedAt ?? new Date().toISOString());
     await pool.execute('CALL sp_set_application_status(?, ?, ?)', [
       id,
       patch.status,
-      toSqlDate(patch.updatedAt ?? new Date().toISOString())
+      changedAt
     ]);
+    if (current.status !== patch.status) {
+      await appendHistory(id, current.status, patch.status, patch.changedBy, changedAt);
+    }
     return findById(id);
   }
 
@@ -114,11 +132,56 @@ async function update(id, patch) {
   return findById(id);
 }
 
+async function updateMeta(id, patch) {
+  const sets = [];
+  const values = [];
+
+  if (Object.prototype.hasOwnProperty.call(patch, 'employerNote')) {
+    sets.push('employer_note = ?');
+    values.push(patch.employerNote == null || patch.employerNote === '' ? null : patch.employerNote);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(patch, 'employerRating')) {
+    sets.push('employer_rating = ?');
+    values.push(patch.employerRating == null ? null : patch.employerRating);
+  }
+
+  if (!sets.length) return findById(id);
+
+  sets.push('updated_at = ?');
+  values.push(toSqlDate(patch.updatedAt ?? new Date().toISOString()));
+  values.push(id);
+
+  await pool.execute(`UPDATE applications SET ${sets.join(', ')} WHERE id = ?`, values);
+  return findById(id);
+}
+
+async function listHistory(applicationId) {
+  const [rows] = await pool.execute(
+    `SELECT id, application_id, from_status, to_status, changed_by, changed_at
+     FROM application_status_history
+     WHERE application_id = ?
+     ORDER BY changed_at ASC, id ASC`,
+    [applicationId]
+  );
+
+  return rows.map((row) => ({
+    id: Number(row.id),
+    applicationId: row.application_id,
+    fromStatus: row.from_status,
+    toStatus: row.to_status,
+    changedBy: row.changed_by,
+    changedAt: toIso(row.changed_at)
+  }));
+}
+
 export const applicationsRepository = {
   create,
   findById,
   findByCandidateJob,
   listByCandidate,
   listByJob,
-  update
+  update,
+  updateMeta,
+  listHistory
 };

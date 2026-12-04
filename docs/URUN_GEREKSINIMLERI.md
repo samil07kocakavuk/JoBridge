@@ -31,7 +31,7 @@ Kaynaklar yeniden okundu:
 | 11 | En yüksek skorlu ilanlar filtresi | Var | `/jobs/recommended` + “Bana en uygun” |
 | 12 | İşveren ilan açma | Var | Kurum içi ilan CRUD |
 | 13 | Başvuranları skora göre sıralama | Var | Sadece matchScore; **teknik test puanı yok** |
-| 14 | Aday özet karnesi | Kısmi | Skill/components var; **teknik test cevapları, güçlü/zayıf yön özeti** yok |
+| 14 | Aday özet karnesi | Var (test hariç) | Aday karnesi + CV + not/puan + durum geçmişi; teknik test sonucu sonra |
 | 15 | Aday kariyer chatbotu | **Yok** | CV + hedef ilan bağlamlı sohbet |
 | 16 | İşveren/İK analiz chatbotu | **Yok** | “gRPC bilen ilk 3 aday” gibi doğal dil sorgusu |
 | 17 | Otonom teknik test | **Yok** | Test tabloları, soru üretimi, cevap ekranı, puanlama |

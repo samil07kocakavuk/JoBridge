@@ -1,7 +1,7 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
 Son güncelleme: 2026-11-30  
-Durum: Adım 22 — Profil, CV editörü, PDF ön-doldurma, şablonlar, skor sıralı ilanlar ve gap raporu tamamlandı.
+Durum: Adım 23 — Aday karnesi, not/puan ve durum geçmişi tamamlandı.
 
 Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
 

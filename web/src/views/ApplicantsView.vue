@@ -147,6 +147,12 @@ onMounted(load);
               </div>
 
               <div class="rank-row__actions">
+                <router-link
+                  :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: applicant.id } }"
+                  class="btn btn--sm"
+                >
+                  Karne
+                </router-link>
                 <button
                   type="button"
                   class="btn btn--sm btn--success"

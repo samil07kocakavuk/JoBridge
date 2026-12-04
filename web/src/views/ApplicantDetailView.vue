@@ -1,0 +1,268 @@
+<script setup>
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { getApplicantDetail, updateApplicationMeta, updateApplicationStatus } from '../api';
+import PageHeader from '../components/PageHeader.vue';
+import ScoreMeter from '../components/ScoreMeter.vue';
+import SkillList from '../components/SkillList.vue';
+import StatusPill from '../components/StatusPill.vue';
+
+const route = useRoute();
+const router = useRouter();
+const application = ref(null);
+const loading = ref(true);
+const savingMeta = ref(false);
+const updating = ref(false);
+const note = ref('');
+const rating = ref('');
+
+const statusLabels = {
+  applied: 'Başvuruldu',
+  shortlisted: 'Kısa liste',
+  interview: 'Mülakat',
+  rejected: 'Reddedildi',
+  withdrawn: 'Geri çekildi'
+};
+
+function statusLabel(status) {
+  return statusLabels[status] ?? status;
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('tr-TR');
+}
+
+function fill(applicationData) {
+  application.value = applicationData;
+  note.value = applicationData.employerNote ?? '';
+  rating.value = applicationData.employerRating ?? '';
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    fill(await getApplicantDetail(route.params.applicationId));
+  } catch (error) {
+    ElMessage.error(error.message);
+    router.push({ name: 'jobs' });
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function saveMeta() {
+  savingMeta.value = true;
+  try {
+    const updated = await updateApplicationMeta(application.value.id, {
+      employerNote: note.value,
+      employerRating: rating.value === '' ? null : Number(rating.value)
+    });
+    fill(updated);
+    ElMessage.success('Aday notu kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingMeta.value = false;
+  }
+}
+
+async function setStatus(status) {
+  updating.value = true;
+  try {
+    await updateApplicationStatus(application.value.id, status);
+    await load();
+    ElMessage.success('Başvuru durumu güncellendi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    updating.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="page">
+    <div v-if="loading" class="stack-sm">
+      <div class="skeleton skeleton--line" style="width: 45%"></div>
+      <div class="skeleton skeleton--row"></div>
+    </div>
+
+    <template v-else-if="application">
+      <PageHeader eyebrow="İşveren masası / Aday karne">
+        <template #title>
+          <h1 class="detail-title">
+            {{ application.candidateName || application.candidateEmail || 'Aday' }}
+            <StatusPill :status="application.status" />
+          </h1>
+        </template>
+        <template #meta>
+          <div class="detail-sub">
+            <span>{{ application.job?.title }}</span>
+            <span>{{ application.cv?.title || 'CV' }}</span>
+            <span>Başvuru {{ formatDate(application.appliedAt) }}</span>
+          </div>
+        </template>
+        <template #actions>
+          <button
+            type="button"
+            class="btn btn--ghost"
+            @click="router.push({ name: 'job-applicants', params: { id: application.jobId } })"
+          >
+            Başvuranlar
+          </button>
+          <button
+            type="button"
+            class="btn"
+            @click="router.push({ name: 'job-detail', params: { id: application.jobId } })"
+          >
+            İlana dön
+          </button>
+        </template>
+      </PageHeader>
+
+      <div class="split">
+        <div class="stack-lg">
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">01</span> Uyum</h2>
+            </div>
+            <ScoreMeter
+              :score="application.matchScore"
+              :components="application.matchComponents"
+              tone="olive"
+            />
+            <div class="stack-sm" style="margin-top: 18px">
+              <SkillList :skills="application.matchedSkills ?? []" variant="match" label="Eşleşen" />
+              <SkillList :skills="application.missingSkills ?? []" variant="missing" label="Eksik" />
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">02</span> CV özeti</h2>
+            </div>
+            <p v-if="application.cv?.summary" class="detail-body">{{ application.cv.summary }}</p>
+            <p v-else class="muted">CV özeti yok.</p>
+            <div style="margin-top: 16px">
+              <SkillList :skills="application.cv?.skills ?? []" label="Yetkinlikler" />
+            </div>
+
+            <div v-if="application.cv?.experiences?.length" class="timeline" style="margin-top: 20px">
+              <div
+                v-for="(item, index) in application.cv.experiences"
+                :key="index"
+                class="timeline__item"
+              >
+                <div class="timeline__date">{{ item.startDate || '—' }}<br />{{ item.endDate || 'Devam' }}</div>
+                <div>
+                  <div class="timeline__role">{{ item.role || 'Rol' }}</div>
+                  <div class="timeline__org">{{ item.company || 'Şirket' }}</div>
+                  <p v-if="item.description" class="timeline__text">{{ item.description }}</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="application.cv?.education?.length" class="timeline" style="margin-top: 20px">
+              <div v-for="(item, index) in application.cv.education" :key="index" class="timeline__item">
+                <div class="timeline__date">{{ item.startDate || '—' }}<br />{{ item.endDate || '—' }}</div>
+                <div>
+                  <div class="timeline__role">{{ item.school || 'Okul' }}</div>
+                  <div class="timeline__org">{{ [item.degree, item.field].filter(Boolean).join(' · ') || 'Derece' }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="application.cv?.projects?.length" class="stack-sm" style="margin-top: 20px">
+              <div v-for="(project, index) in application.cv.projects" :key="index" class="recent-row">
+                <div>
+                  <div class="recent-row__title">{{ project.name }}</div>
+                  <p v-if="project.description" class="timeline__text">{{ project.description }}</p>
+                </div>
+                <span class="mono small muted">{{ project.url ? '↗' : '' }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">03</span> İşveren notu</h2>
+            </div>
+            <div class="stack">
+              <label class="field">
+                <span class="field__label">Not</span>
+                <textarea
+                  v-model="note"
+                  class="textarea"
+                  rows="4"
+                  placeholder="Görüşme notu, güçlü/zayıf yönler, takip maddesi..."
+                ></textarea>
+              </label>
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field__label">Puan</span>
+                  <select v-model="rating" class="select">
+                    <option value="">Puan yok</option>
+                    <option value="5">5 — Çok güçlü</option>
+                    <option value="4">4 — Güçlü</option>
+                    <option value="3">3 — Uygun</option>
+                    <option value="2">2 — Zayıf</option>
+                    <option value="1">1 — Uygun değil</option>
+                  </select>
+                </label>
+                <div class="field" style="align-content: end">
+                  <span class="field__label">&nbsp;</span>
+                  <button type="button" class="btn btn--primary" :disabled="savingMeta" @click="saveMeta">
+                    {{ savingMeta ? 'Kaydediliyor…' : 'Notu kaydet' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="rail">
+          <div class="rail-card rail-card--dark">
+            <p class="rail-card__label">Durum</p>
+            <div class="cluster">
+              <StatusPill :status="application.status" />
+            </div>
+            <dl class="meta-list" style="margin-top: 16px">
+              <div class="meta-list__row"><dt>Skor</dt><dd>{{ application.matchScore }}/100</dd></div>
+              <div class="meta-list__row"><dt>Puan</dt><dd>{{ application.employerRating ?? '—' }}</dd></div>
+              <div class="meta-list__row"><dt>Başvuru</dt><dd>{{ formatDate(application.appliedAt) }}</dd></div>
+            </dl>
+            <div class="rail-actions">
+              <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
+              <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
+              <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>
+            </div>
+          </div>
+
+          <div class="rail-card">
+            <p class="rail-card__label">Aday</p>
+            <p class="small">{{ application.candidateEmail }}</p>
+            <p class="mono small muted" style="margin-top: 8px">{{ application.cv?.headline }}</p>
+          </div>
+
+          <div class="rail-card">
+            <p class="rail-card__label">Durum geçmişi</p>
+            <div v-if="application.history?.length" class="stack-xs">
+              <div v-for="entry in application.history" :key="entry.id" class="recent-row" style="padding: 10px 0">
+                <div>
+                  <div class="mono small">{{ statusLabel(entry.toStatus) }}</div>
+                  <div class="rank-row__date">{{ formatDate(entry.changedAt) }}</div>
+                </div>
+                <StatusPill :status="entry.toStatus" />
+              </div>
+            </div>
+            <p v-else class="muted small">Geçmiş yok.</p>
+          </div>
+        </aside>
+      </div>
+    </template>
+  </div>
+</template>

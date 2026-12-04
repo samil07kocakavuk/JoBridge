@@ -26,6 +26,7 @@ const routeLabels = {
   'job-detail': 'İlan Detayı',
   'job-applicants': 'Başvuranlar',
   'job-gap': 'Gap Raporu',
+  'applicant-detail': 'Aday Karnesi',
   'job-edit': 'İlan Düzenle',
   applications: 'Başvurular',
   profile: 'Profil'

@@ -47,6 +47,11 @@ function jobSummary(job) {
   };
 }
 
+function hideEmployerReview(application) {
+  const { employerNote, employerRating, ...visible } = application;
+  return visible;
+}
+
 function cvSummary(cv) {
   if (!cv) return null;
   return {
@@ -114,7 +119,7 @@ export async function listApplicationsByCandidate(candidateId) {
 
   for (const application of applications) {
     const job = await jobsRepository.findById(application.jobId);
-    result.push({ ...application, job: jobSummary(job) });
+    result.push({ ...hideEmployerReview(application), job: jobSummary(job) });
   }
 
   return result;
@@ -127,7 +132,7 @@ export async function getApplication(candidateId, id) {
   }
 
   const job = await jobsRepository.findById(application.jobId);
-  return { ...application, job: jobSummary(job) };
+  return { ...hideEmployerReview(application), job: jobSummary(job) };
 }
 
 export async function listApplicantsForJob(employerId, jobId) {
@@ -164,7 +169,11 @@ export async function updateApplicationStatus(employerId, id, status) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
 
-  return applicationsRepository.update(id, { status, updatedAt: now() });
+  return applicationsRepository.update(id, {
+    status,
+    updatedAt: now(),
+    changedBy: employerId
+  });
 }
 
 export async function withdrawApplication(candidateId, id) {
@@ -173,5 +182,79 @@ export async function withdrawApplication(candidateId, id) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
 
-  return applicationsRepository.update(id, { status: 'withdrawn', updatedAt: now() });
+  return applicationsRepository.update(id, {
+    status: 'withdrawn',
+    updatedAt: now(),
+    changedBy: candidateId
+  });
+}
+
+export async function getApplicantDetail(employerId, id) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
+  }
+
+  const job = await getJobOrThrow(application.jobId);
+  if (job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  const cv = await cvRepository.findById(application.cvId);
+  const history = await applicationsRepository.listHistory(id);
+
+  return {
+    ...application,
+    job: jobSummary(job),
+    cv: cv
+      ? {
+          id: cv.id,
+          title: cv.title,
+          headline: cv.headline,
+          summary: cv.summary,
+          skills: cv.skills ?? [],
+          experiences: cv.experiences ?? [],
+          education: cv.education ?? [],
+          projects: cv.projects ?? [],
+          isActive: cv.isActive,
+          file: cv.file
+        }
+      : null,
+    history
+  };
+}
+
+export async function updateApplicationMeta(employerId, id, patch) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
+  }
+
+  const job = await getJobOrThrow(application.jobId);
+  if (job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  await applicationsRepository.updateMeta(id, { ...patch, updatedAt: now() });
+  return getApplicantDetail(employerId, id);
+}
+
+export async function getApplicationHistory(user, id) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
+  }
+
+  if (user.role === 'candidate' && application.candidateId !== user.sub) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  if (user.role === 'employer') {
+    const job = await getJobOrThrow(application.jobId);
+    if (job.source !== 'internal' || job.employerId !== user.sub) {
+      throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+    }
+  }
+
+  return applicationsRepository.listHistory(id);
 }

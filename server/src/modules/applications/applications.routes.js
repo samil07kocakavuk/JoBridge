@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { applicationStatusSchema } from './applications.schemas.js';
+import { applicationMetaSchema, applicationStatusSchema } from './applications.schemas.js';
 import * as applicationsService from './applications.service.js';
 
 const router = Router();
@@ -14,6 +14,37 @@ router.get(
   asyncHandler(async (req, res) => {
     const applications = await applicationsService.listApplicationsByCandidate(req.user.sub);
     res.json({ data: applications });
+  })
+);
+
+router.get(
+  '/:id/detail',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const application = await applicationsService.getApplicantDetail(req.user.sub, req.params.id);
+    res.json({ data: application });
+  })
+);
+
+router.get(
+  '/:id/history',
+  asyncHandler(async (req, res) => {
+    const history = await applicationsService.getApplicationHistory(req.user, req.params.id);
+    res.json({ data: history });
+  })
+);
+
+router.patch(
+  '/:id/meta',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const input = applicationMetaSchema.parse(req.body ?? {});
+    const application = await applicationsService.updateApplicationMeta(
+      req.user.sub,
+      req.params.id,
+      input
+    );
+    res.json({ data: application });
   })
 );
 
