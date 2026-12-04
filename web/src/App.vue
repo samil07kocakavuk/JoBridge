@@ -26,7 +26,8 @@ const routeLabels = {
   'job-detail': 'İlan Detayı',
   'job-applicants': 'Başvuranlar',
   'job-edit': 'İlan Düzenle',
-  applications: 'Başvurular'
+  applications: 'Başvurular',
+  profile: 'Profil'
 };
 
 const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
@@ -41,7 +42,8 @@ const navItems = computed(() => {
   if (auth.isCandidate) {
     items.push(
       { to: '/cvs', index: '02', label: "CV'ler", names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
-      { to: '/applications', index: '03', label: 'Başvurular', names: ['applications'] }
+      { to: '/applications', index: '03', label: 'Başvurular', names: ['applications'] },
+      { to: '/profile', index: '04', label: 'Profil', names: ['profile'] }
     );
   }
 

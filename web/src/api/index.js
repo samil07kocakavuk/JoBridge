@@ -12,6 +12,14 @@ export function me() {
   return apiFetch('/auth/me');
 }
 
+export function getProfile() {
+  return apiFetch('/profile');
+}
+
+export function updateProfile(data) {
+  return apiFetch('/profile', { method: 'PATCH', body: data });
+}
+
 export function listCvs() {
   return apiFetch('/cvs');
 }

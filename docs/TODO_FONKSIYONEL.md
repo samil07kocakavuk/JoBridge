@@ -31,7 +31,7 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 1. Aday profili ve hesap
 
-- [ ] **Aday profil ekranı**
+- [x] **Aday profil ekranı** (tamamlandı: `/profile`, `GET/PATCH /api/profile`)
   - `candidate_profiles`: headline, summary, city_id
   - İletişim/bağlantı: GitHub, LinkedIn, portfolio URL
   - `PATCH /api/profile` + `GET /api/profile`
@@ -54,13 +54,13 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 2. CV modülünü tamamla
 
-- [ ] **Eğitim düzenleme**
+- [x] **Eğitim düzenleme** (tamamlandı)
   - Okul, derece, bölüm, başlangıç/bitiş, açıklama
   - `cv.education` JSON'una yaz; formda ekle/kaldır
   - Kabul: CV formunda eğitim eklenip detayda görünüyor.
   - Boyut: S
 
-- [ ] **Proje düzenleme**
+- [x] **Proje düzenleme** (tamamlandı)
   - Proje adı, açıklama, teknolojiler, URL
   - `cv.projects` JSON'una yaz
   - Kabul: proje ekle/kaldır + detayda görünüm.

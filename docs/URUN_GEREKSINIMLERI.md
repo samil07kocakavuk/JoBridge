@@ -18,7 +18,7 @@ Kaynaklar yeniden okundu:
 
 | # | Önerideki vaat | Mevcut | Eksik / yapılacak |
 |---|---|---|---|
-| 1 | Manuel CV formu | Var | Deneyim düzenleniyor; **eğitim ve projeler formda düzenlenemiyor**, sadece yükleniyor |
+| 1 | Manuel CV formu | Var | Deneyim, eğitim ve projeler formda düzenleniyor |
 | 2 | PDF CV içe aktarma | Var (metin çıkarma) | Metin `rawText`'e yazılıyor; deneyim/eğitim/skill'e **yapılandırılmış parse yok** |
 | 3 | LinkedIn export içe aktarma | **Yok** | LinkedIn PDF export'u yükleyip parse etme (scraping değil) |
 | 4 | LLM ile CV biçimlendirme | **Yok** | Gemini ile standart şemaya çevirme + guardrail |
@@ -41,7 +41,7 @@ Kaynaklar yeniden okundu:
 | 21 | Bildirimler | **Yok** | Başvuru/durum/mülakat bildirimleri |
 | 22 | Şehir yetkinlik analitiği | View var | `vw_city_skill_demand` DB'de; **UI analitik ekranı yok** |
 | 23 | Admin/yönetim | **Yok** | Admin rolü DB'de var; kayıt/UI/panel yok |
-| 24 | Aday profil ekranı | **Yok** | `candidate_profiles` var; kullanıcı düzenleyemiyor |
+| 24 | Aday profil ekranı | Var | `/profile` + `GET/PATCH /api/profile`; LinkedIn/GitHub/portfolyo |
 | 25 | İşveren şirket profili | **Yok** | `companies` var; UI yok |
 | 26 | Semantik eşleştirme | **Yok** | LLM/embedding tabanlı skor veya hibrit skor |
 | 27 | LinkedIn/Kariyer.net verisi | Yok | Resmî API/partner gerekir; scraping yapılmayacak |

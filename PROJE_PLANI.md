@@ -1,7 +1,7 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
 Son güncelleme: 2026-11-30  
-Durum: Adım 18 — Jooble + Lever çok kaynaklı canlı arama tamamlandı; demo provası sıradaki.
+Durum: Adım 20 — Profil + CV eğitim/proje tamamlandı; sıradaki M1 CV/ilan işleri.
 
 Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
 

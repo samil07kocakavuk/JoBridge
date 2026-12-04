@@ -7,6 +7,7 @@ import authRoutes from './modules/auth/auth.routes.js';
 import cvRoutes from './modules/cv/cv.routes.js';
 import jobsRoutes from './modules/jobs/jobs.routes.js';
 import applicationsRoutes from './modules/applications/applications.routes.js';
+import profileRoutes from './modules/profile/profile.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { startSoapServer } from './soap/cv-soap-server.js';
 import { startGrpcServer } from './grpc/cv-grpc-server.js';
@@ -42,6 +43,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/cvs', cvRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/applications', applicationsRoutes);
+app.use('/api/profile', profileRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

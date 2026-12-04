@@ -30,7 +30,8 @@ Adım 15: Tüm UI/UX yenilendi (İstihdam Masası); DB sunumu üretildi.
 Adım 16: Gerçek hesap sistemi: bcrypt kayıt/giriş, JWT oturum, şifre politikası.  
 Adım 17: Jooble canlı arama paneli; benchmark seed ilanları kullanıcı feed'inden ayrıldı (`is_demo`).  
 Adım 18: Lever kaynağı (Trendyol / Peak Games / DreamGames) + çok kaynaklı canlı arama.  
-Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.
+Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.  
+Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.
 
 ## Teknoloji
 
@@ -120,7 +121,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`008` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever).
+Migration: `db/migrations/001`–`009` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil).
 
 ### 4. Ortam değişkenleri
 
@@ -166,6 +167,8 @@ Gerçek hesap sistemi. Şifreler **bcrypt cost 12** ile hashlenir; ham şifre sa
 | POST | `/api/auth/register` | Hesap oluştur (`name`, `email`, `password`, `role`) |
 | POST | `/api/auth/login` | E-posta + şifre ile giriş |
 | GET | `/api/auth/me` | Oturum kullanıcısı (DB'den) |
+| GET | `/api/profile` | Aday profili |
+| PATCH | `/api/profile` | Aday profili güncelle |
 
 Şifre kuralı: en az 8 karakter, bir harf ve bir rakam. Giriş hatası e-posta/şifre ayrımı sızdırmaz.  
 Eski `dev-*` hesapları parolasız kaldığı için giriş yapamaz; yeni hesap oluşturun.
@@ -335,7 +338,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `007_demo_jobs.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `009_profile_links.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

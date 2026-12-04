@@ -124,6 +124,56 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/profile:
+    get:
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      summary: Aday profili
+      responses:
+        '200':
+          description: Profil
+          content:
+            application/json:
+              schema:
+                type: object
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      summary: Aday profilini güncelle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                headline:
+                  type: string
+                summary:
+                  type: string
+                city:
+                  type: string
+                linkedinUrl:
+                  type: string
+                  format: uri
+                githubUrl:
+                  type: string
+                  format: uri
+                portfolioUrl:
+                  type: string
+                  format: uri
+      responses:
+        '200':
+          description: Güncel profil
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/cvs:
     get:
       tags: [CV]
