@@ -155,6 +155,13 @@ onMounted(load);
                 </router-link>
                 <button
                   type="button"
+                  class="btn btn--sm btn--primary"
+                  @click="router.push({ name: 'messages', query: { applicationId: applicant.id } })"
+                >
+                  Mesaj
+                </button>
+                <button
+                  type="button"
                   class="btn btn--sm btn--success"
                   :disabled="updatingId === applicant.id || applicant.status === 'shortlisted'"
                   @click="setStatus(applicant, 'shortlisted')"

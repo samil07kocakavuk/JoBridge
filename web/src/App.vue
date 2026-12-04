@@ -3,11 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from './stores/auth';
+import { getUnreadNotificationCount } from './api';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const navOpen = ref(false);
+const unreadNotifications = ref(0);
+let unreadTimer = null;
 
 const today = new Intl.DateTimeFormat('tr-TR', {
   day: '2-digit',
@@ -30,6 +33,8 @@ const routeLabels = {
   'job-edit': 'İlan Düzenle',
   applications: 'Başvurular',
   'technical-test': 'Teknik Test',
+  messages: 'Mesajlar',
+  notifications: 'Bildirimler',
   profile: 'Profil'
 };
 
@@ -46,12 +51,16 @@ const navItems = computed(() => {
     items.push(
       { to: '/cvs', index: '02', label: "CV'ler", names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
       { to: '/applications', index: '03', label: 'Başvurular', names: ['applications'] },
-      { to: '/profile', index: '04', label: 'Profil', names: ['profile'] }
+      { to: '/profile', index: '04', label: 'Profil', names: ['profile'] },
+      { to: '/messages', index: '05', label: 'Mesajlar', names: ['messages'] }
     );
   }
 
   if (auth.isEmployer) {
-    items.push({ to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] });
+    items.push(
+      { to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] },
+      { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] }
+    );
   }
 
   return items;
@@ -59,6 +68,19 @@ const navItems = computed(() => {
 
 function isActive(item) {
   return item.names.includes(route.name);
+}
+
+async function refreshUnread() {
+  if (!auth.isAuthenticated) {
+    unreadNotifications.value = 0;
+    return;
+  }
+  try {
+    const result = await getUnreadNotificationCount();
+    unreadNotifications.value = result.count ?? 0;
+  } catch {
+    // Notification badge is best-effort.
+  }
 }
 
 function logout() {
@@ -84,6 +106,9 @@ watch(
 
 onMounted(async () => {
   window.addEventListener('auth:unauthorized', handleUnauthorized);
+  window.addEventListener('notifications:refresh', refreshUnread);
+  await refreshUnread();
+  unreadTimer = window.setInterval(refreshUnread, 30000);
   if (!auth.token) return;
   try {
     await auth.refreshMe();
@@ -93,8 +118,15 @@ onMounted(async () => {
   }
 });
 
+watch(
+  () => auth.isAuthenticated,
+  () => refreshUnread()
+);
+
 onBeforeUnmount(() => {
   window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  window.removeEventListener('notifications:refresh', refreshUnread);
+  if (unreadTimer) window.clearInterval(unreadTimer);
 });
 </script>
 
@@ -166,6 +198,10 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="topbar__right">
+          <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler">
+            Bildirimler
+            <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
+          </router-link>
           <span class="topbar__date">{{ today }}</span>
           <span class="status"><i></i> Yerel MySQL</span>
         </div>

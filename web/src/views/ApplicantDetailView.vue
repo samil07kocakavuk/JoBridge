@@ -115,6 +115,13 @@ onMounted(load);
         <template #actions>
           <button
             type="button"
+            class="btn btn--accent"
+            @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+          >
+            Mesaj
+          </button>
+          <button
+            type="button"
             class="btn btn--ghost"
             @click="router.push({ name: 'job-applicants', params: { id: application.jobId } })"
           >
@@ -267,6 +274,7 @@ onMounted(load);
               <div class="meta-list__row"><dt>Başvuru</dt><dd>{{ formatDate(application.appliedAt) }}</dd></div>
             </dl>
             <div class="rail-actions">
+              <button type="button" class="btn btn--sm btn--primary btn--block" @click="router.push({ name: 'messages', query: { applicationId: application.id } })">Mesaj</button>
               <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
               <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
               <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>

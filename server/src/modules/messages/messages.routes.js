@@ -1,0 +1,52 @@
+import { Router } from 'express';
+import { requireAuth } from '../../middleware/auth.js';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { messageCreateSchema, startConversationSchema } from './messages.schemas.js';
+import * as messagesService from './messages.service.js';
+
+const router = Router();
+router.use(requireAuth);
+
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const conversations = await messagesService.listConversations(req.user.sub);
+    res.json({ data: conversations });
+  })
+);
+
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const input = startConversationSchema.parse(req.body ?? {});
+    const conversation = await messagesService.startConversation(req.user, input.applicationId);
+    res.status(conversation.created ? 201 : 200).json({ data: conversation });
+  })
+);
+
+router.get(
+  '/:id/messages',
+  asyncHandler(async (req, res) => {
+    const messages = await messagesService.listMessages(req.user.sub, req.params.id);
+    res.json({ data: messages });
+  })
+);
+
+router.post(
+  '/:id/messages',
+  asyncHandler(async (req, res) => {
+    const input = messageCreateSchema.parse(req.body ?? {});
+    const message = await messagesService.sendMessage(req.user, req.params.id, input.body);
+    res.status(201).json({ data: message });
+  })
+);
+
+router.post(
+  '/:id/read',
+  asyncHandler(async (req, res) => {
+    const result = await messagesService.markConversationRead(req.user.sub, req.params.id);
+    res.json({ data: result });
+  })
+);
+
+export default router;

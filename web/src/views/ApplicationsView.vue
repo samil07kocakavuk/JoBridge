@@ -156,6 +156,14 @@ onMounted(load);
                 Teknik test
               </router-link>
               <button
+                v-if="application.job?.source === 'internal'"
+                type="button"
+                class="btn btn--sm"
+                @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+              >
+                Mesaj
+              </button>
+              <button
                 type="button"
                 class="btn btn--sm"
                 @click="router.push({ name: 'job-detail', params: { id: application.jobId } })"

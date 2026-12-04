@@ -13,6 +13,8 @@ import ProfileView from '../views/ProfileView.vue';
 import GapReportView from '../views/GapReportView.vue';
 import ApplicantDetailView from '../views/ApplicantDetailView.vue';
 import TechnicalTestView from '../views/TechnicalTestView.vue';
+import MessagesView from '../views/MessagesView.vue';
+import NotificationsView from '../views/NotificationsView.vue';
 import ApplicantsView from '../views/ApplicantsView.vue';
 
 const routes = [
@@ -31,6 +33,8 @@ const routes = [
   { path: '/jobs/:id/edit', name: 'job-edit', component: JobFormView, meta: { requiresAuth: true, employer: true } },
   { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/applications/:id/test', name: 'technical-test', component: TechnicalTestView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/messages', name: 'messages', component: MessagesView, meta: { requiresAuth: true } },
+  { path: '/notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } }
 ];
 

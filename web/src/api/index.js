@@ -175,6 +175,45 @@ export function getApplicationHistory(id) {
   return apiFetch(`/applications/${id}/history`);
 }
 
+export function listConversations() {
+  return apiFetch('/conversations');
+}
+
+export function startConversation(applicationId) {
+  return apiFetch('/conversations', { method: 'POST', body: { applicationId } });
+}
+
+export function listMessages(conversationId) {
+  return apiFetch(`/conversations/${conversationId}/messages`);
+}
+
+export function sendMessage(conversationId, body) {
+  return apiFetch(`/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: { body }
+  });
+}
+
+export function markConversationRead(conversationId) {
+  return apiFetch(`/conversations/${conversationId}/read`, { method: 'POST' });
+}
+
+export function listNotifications() {
+  return apiFetch('/notifications');
+}
+
+export function getUnreadNotificationCount() {
+  return apiFetch('/notifications/unread-count');
+}
+
+export function markNotificationRead(id) {
+  return apiFetch(`/notifications/${id}/read`, { method: 'PATCH' });
+}
+
+export function markAllNotificationsRead() {
+  return apiFetch('/notifications/read-all', { method: 'POST' });
+}
+
 export function listApplications() {
   return apiFetch('/applications');
 }

@@ -289,6 +289,17 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | GET | `/api/applications/:id/history` | auth | Durum geçmişi |
 | PATCH | `/api/applications/:id/status` | employer | Shortlist / mülakat / red |
 | DELETE | `/api/applications/:id` | candidate | Başvuruyu geri çek |
+| GET | `/api/conversations` | auth | Kendi konuşmalarım + unread |
+| POST | `/api/conversations` | auth | Başvuru için konuşma aç (`applicationId`) |
+| GET | `/api/conversations/:id/messages` | auth | Konuşma mesajları |
+| POST | `/api/conversations/:id/messages` | auth | Mesaj gönder (`body`) |
+| POST | `/api/conversations/:id/read` | auth | Karşı tarafın mesajlarını okundu yap |
+| GET | `/api/notifications` | auth | Bildirimler (`?unread=true`) |
+| GET | `/api/notifications/unread-count` | auth | Okunmamış sayısı |
+| PATCH | `/api/notifications/:id/read` | auth | Bildirimi okundu yap |
+| POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
+
+Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren erişir. Yeni başvuru, durum değişikliği, teknik test sonucu ve yeni mesaj `notifications` üretir. UI: `/messages`, `/notifications`, header zil sayacı.
 
 Ekran görüntüleri: `docs/match-score.png`, `docs/application-shortlisted.png`, `docs/applicants-shortlisted.png`.
 

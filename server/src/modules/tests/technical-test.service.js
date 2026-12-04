@@ -3,6 +3,7 @@ import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
+import { createNotification } from '../notifications/notifications.service.js';
 
 const MAX_ATTEMPTS = 2;
 const TEST_DURATION_MS = 20 * 60 * 1000;
@@ -339,6 +340,17 @@ export async function submitTest(candidateId, applicationId, answers = []) {
     throw error;
   } finally {
     connection.release();
+  }
+
+  const job = await jobsRepository.findById(application.jobId);
+  if (job?.source === 'internal' && job.employerId) {
+    await createNotification({
+      userId: job.employerId,
+      type: 'technical_test',
+      title: 'Teknik test tamamlandı',
+      body: `${application.candidateName || 'Aday'} — ${score}/100`,
+      link: `/jobs/${job.id}/applicants/${applicationId}`
+    });
   }
 
   return {

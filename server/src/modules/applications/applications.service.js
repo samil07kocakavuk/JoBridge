@@ -4,6 +4,7 @@ import { applicationsRepository } from './applications.repository.js';
 import { cvRepository } from '../cv/cv.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
+import { createNotification } from '../notifications/notifications.service.js';
 
 function now() {
   return new Date().toISOString();
@@ -110,7 +111,19 @@ export async function applyToJob(user, jobId, cvId) {
     updatedAt: timestamp
   };
 
-  return applicationsRepository.create(application);
+  const created = await applicationsRepository.create(application);
+
+  if (job.source === 'internal' && job.employerId) {
+    await createNotification({
+      userId: job.employerId,
+      type: 'application',
+      title: 'Yeni başvuru',
+      body: `${user.name || user.email || 'Aday'} — ${job.title}`,
+      link: `/jobs/${job.id}/applicants`
+    });
+  }
+
+  return created;
 }
 
 export async function listApplicationsByCandidate(candidateId) {
@@ -171,11 +184,28 @@ export async function updateApplicationStatus(employerId, id, status) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
 
-  return applicationsRepository.update(id, {
+  const updated = await applicationsRepository.update(id, {
     status,
     updatedAt: now(),
     changedBy: employerId
   });
+
+  if (updated) {
+    const labels = {
+      shortlisted: 'Kısa liste',
+      rejected: 'Reddedildi',
+      interview: 'Mülakat'
+    };
+    await createNotification({
+      userId: application.candidateId,
+      type: 'application_status',
+      title: `Başvuru durumu: ${labels[status] ?? status}`,
+      body: `${job.title} başvurun güncellendi.`,
+      link: '/applications'
+    });
+  }
+
+  return updated;
 }
 
 export async function withdrawApplication(candidateId, id) {

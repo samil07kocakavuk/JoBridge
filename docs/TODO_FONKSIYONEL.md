@@ -209,37 +209,37 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 6. Mesajlaşma — LLM'siz sürüm
 
-- [ ] **`conversations` / `messages` tabloları**
+- [x] **`conversations` / `messages` tabloları**
   - Başvuru bazlı conversation; aday + işveren
   - Boyut: M
 
-- [ ] **Mesaj API'leri**
+- [x] **Mesaj API'leri**
   - Listele, gönder, okundu işaretle
   - Kabul: sadece ilgili taraflar erişir.
   - Boyut: M
 
-- [ ] **Chat UI**
+- [x] **Chat UI**
   - Aday ve işveren panelinde thread; unread badge
-  - Kabul: iki tarafta anlık yenileme/polling.
+  - Kabul: iki tarafta polling ile yenileme.
   - Boyut: L
 
-- [ ] **Mesaj bildirimi**
+- [x] **Mesaj bildirimi**
   - Yeni mesaj → notifications
   - (LLM şablonu yok; düz metin)
   - Boyut: S
 
 ### 7. Bildirimler
 
-- [ ] **`notifications` tablosu**
+- [x] **`notifications` tablosu**
   - user_id, type, title, body, link, read_at
   - Boyut: S
 
-- [ ] **Bildirim üretimi**
+- [x] **Bildirim üretimi**
   - Başvuru alındı, durum değişti, mesaj, test sonucu
   - Kabul: ilgili kullanıcıya kayıt.
   - Boyut: M
 
-- [ ] **Bildirim merkezi**
+- [x] **Bildirim merkezi**
   - Header'da zil; okundu işaretle; tümünü okundu
   - Kabul: okunmamış sayısı görünüyor.
   - Boyut: M
