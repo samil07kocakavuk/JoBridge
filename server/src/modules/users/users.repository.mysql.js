@@ -14,6 +14,7 @@ function toPublicUser(row) {
     email: row.email,
     role: row.role,
     name: row.name,
+    isActive: row.is_active !== 0,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };

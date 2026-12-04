@@ -38,9 +38,9 @@ Kaynaklar yeniden okundu:
 | 18 | Doğrulanmış teknik skor | Var | `applications.technical_score` + işveren karnesi |
 | 19 | LLM destekli mesajlaşma | **Yok** | conversations/messages + UI |
 | 20 | Otomatik Google Meet | **Yok** (issue #1) | Toplantı oluşturma + mülakat akışına bağlama |
-| 21 | Bildirimler | **Yok** | Başvuru/durum/mülakat bildirimleri |
-| 22 | Şehir yetkinlik analitiği | View var | `vw_city_skill_demand` DB'de; **UI analitik ekranı yok** |
-| 23 | Admin/yönetim | **Yok** | Admin rolü DB'de var; kayıt/UI/panel yok |
+| 21 | Bildirimler | Var | Başvuru/durum/mülakat/mesaj + zil sayacı |
+| 22 | Şehir yetkinlik analitiği | Var | `/analytics`; `vw_city_skill_demand` + huni |
+| 23 | Admin/yönetim | Var | `/admin`; kullanıcı/ilan/başvuru moderasyonu + audit |
 | 24 | Aday profil ekranı | Var | `/profile` + `GET/PATCH /api/profile`; LinkedIn/GitHub/portfolyo |
 | 25 | İşveren şirket profili | **Yok** | `companies` var; UI yok |
 | 26 | Semantik eşleştirme | **Yok** | LLM/embedding tabanlı skor veya hibrit skor |
@@ -86,8 +86,8 @@ Eksik servisler:
 - `POST /api/conversations`, `GET/POST /api/conversations/:id/messages`
 - `POST /api/meet/create` + OAuth (issue #1)
 - `GET /api/notifications`, `POST /api/notifications/:id/read`
-- `GET /api/analytics/city-skills` (view'ı UI'a bağla)
-- Admin: kullanıcı/ilan moderasyonu
+- `GET /api/analytics/overview` (view + huni)
+- Admin: kullanıcı/ilan/başvuru moderasyonu (`/api/admin/*`)
 
 ## 5. UI eksikleri
 
@@ -101,8 +101,8 @@ Eksik servisler:
 - Chat/mesajlaşma ekranı (aday + işveren).
 - Meet bağlantısı ve mülakat kartı.
 - Bildirim merkezi.
-- Analitik (şehir × yetkinlik) ekranı.
-- Admin paneli (opsiyonel).
+- [x] Analitik (şehir × yetkinlik) ekranı.
+- [x] Admin paneli.
 - Kaynak/limit hata durumları, iskelet yükleme.
 
 ## 6. AI/LLM gereksinimleri

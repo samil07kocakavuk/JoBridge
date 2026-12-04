@@ -114,6 +114,9 @@ router.post('/login', async (req, res, next) => {
     if (!user || !user.passwordHash || !passwordOk) {
       throw new AppError('INVALID_CREDENTIALS', 'E-posta veya şifre hatalı', 401);
     }
+    if (user.isActive === false) {
+      throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
+    }
 
     res.json({
       data: { token: issueToken(user), user: publicUser(user) }
@@ -128,6 +131,9 @@ router.get('/me', requireAuth, async (req, res, next) => {
     const user = await usersRepository.findById(req.user.sub);
     if (!user) {
       throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    if (user.isActive === false) {
+      throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
     }
     res.json({ data: publicUser(user) });
   } catch (error) {

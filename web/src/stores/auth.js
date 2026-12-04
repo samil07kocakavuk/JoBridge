@@ -11,7 +11,8 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (state) => Boolean(state.token),
     isCandidate: (state) => state.user?.role === 'candidate',
-    isEmployer: (state) => state.user?.role === 'employer'
+    isEmployer: (state) => state.user?.role === 'employer',
+    isAdmin: (state) => state.user?.role === 'admin'
   },
 
   actions: {

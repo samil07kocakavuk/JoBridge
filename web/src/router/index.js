@@ -15,6 +15,8 @@ import ApplicantDetailView from '../views/ApplicantDetailView.vue';
 import TechnicalTestView from '../views/TechnicalTestView.vue';
 import MessagesView from '../views/MessagesView.vue';
 import NotificationsView from '../views/NotificationsView.vue';
+import AnalyticsView from '../views/AnalyticsView.vue';
+import AdminView from '../views/AdminView.vue';
 import ApplicantsView from '../views/ApplicantsView.vue';
 
 const routes = [
@@ -35,6 +37,8 @@ const routes = [
   { path: '/applications/:id/test', name: 'technical-test', component: TechnicalTestView, meta: { requiresAuth: true, candidate: true } },
   { path: '/messages', name: 'messages', component: MessagesView, meta: { requiresAuth: true } },
   { path: '/notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true } },
+  { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
+  { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } }
 ];
 
@@ -61,7 +65,20 @@ router.beforeEach((to) => {
     return { name: 'jobs' };
   }
 
+  if (to.meta.analytics && !(auth.isEmployer || auth.isAdmin)) {
+    return { name: 'jobs' };
+  }
+
+  if (to.meta.admin && !auth.isAdmin) {
+    return { name: 'home' };
+  }
+
+  if (to.name === 'home' && auth.isAdmin) {
+    return { name: 'admin' };
+  }
+
   if (to.name === 'login' && auth.isAuthenticated) {
+    if (auth.isAdmin) return { name: 'admin' };
     return auth.isCandidate ? { name: 'cvs' } : { name: 'jobs' };
   }
 

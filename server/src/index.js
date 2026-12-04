@@ -10,6 +10,8 @@ import applicationsRoutes from './modules/applications/applications.routes.js';
 import profileRoutes from './modules/profile/profile.routes.js';
 import messagesRoutes from './modules/messages/messages.routes.js';
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
+import adminRoutes from './modules/admin/admin.routes.js';
+import analyticsRoutes from './modules/analytics/analytics.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { startSoapServer } from './soap/cv-soap-server.js';
 import { startGrpcServer } from './grpc/cv-grpc-server.js';
@@ -48,6 +50,8 @@ app.use('/api/applications', applicationsRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/conversations', messagesRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

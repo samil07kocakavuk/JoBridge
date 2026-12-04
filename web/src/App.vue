@@ -35,17 +35,20 @@ const routeLabels = {
   'technical-test': 'Teknik Test',
   messages: 'Mesajlar',
   notifications: 'Bildirimler',
+  analytics: 'Analitik',
+  admin: 'Admin',
   profile: 'Profil'
 };
 
 const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
-const roleLabel = computed(() => (auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'));
+const roleLabel = computed(() => (auth.isAdmin ? 'Admin' : auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'));
 
 const navItems = computed(() => {
-  const items = [
-    { to: '/', index: '00', label: 'Genel Bakış', names: ['home'] },
-    { to: '/jobs', index: '01', label: 'İlanlar', names: ['jobs', 'job-detail', 'job-edit', 'job-applicants'] }
-  ];
+  const items = [];
+  if (!auth.isAdmin) {
+    items.push({ to: '/', index: '00', label: 'Genel Bakış', names: ['home'] });
+  }
+  items.push({ to: '/jobs', index: '01', label: 'İlanlar', names: ['jobs', 'job-detail', 'job-edit', 'job-applicants'] });
 
   if (auth.isCandidate) {
     items.push(
@@ -59,7 +62,15 @@ const navItems = computed(() => {
   if (auth.isEmployer) {
     items.push(
       { to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] },
-      { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] }
+      { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] },
+      { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] }
+    );
+  }
+
+  if (auth.isAdmin) {
+    items.push(
+      { to: '/analytics', index: '02', label: 'Analitik', names: ['analytics'] },
+      { to: '/admin', index: '03', label: 'Admin', names: ['admin'] }
     );
   }
 

@@ -122,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`013` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim).
+Migration: `db/migrations/001`–`014` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit).
 
 ### 4. Ortam değişkenleri
 
@@ -173,6 +173,15 @@ Gerçek hesap sistemi. Şifreler **bcrypt cost 12** ile hashlenir; ham şifre sa
 
 Şifre kuralı: en az 8 karakter, bir harf ve bir rakam. Giriş hatası e-posta/şifre ayrımı sızdırmaz.  
 Eski `dev-*` hesapları parolasız kaldığı için giriş yapamaz; yeni hesap oluşturun.
+
+Admin hesabı CLI ile oluşturulur:
+
+```bash
+cd server
+npm run create-admin -- --email admin@example.com --password "Admin123!" --name "Masa Admin"
+```
+
+Admin paneli `/admin`, analitik ekranı `/analytics`. Admin kullanıcı kapatma, ilan kapatma/silme ve başvuru silme işlemleri `audit_log` tablosuna yazılır. Kapatılan hesap giriş yapamaz; `/api/auth/me` de 403 döner.
 
 ## CV API
 
@@ -298,6 +307,16 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | GET | `/api/notifications/unread-count` | auth | Okunmamış sayısı |
 | PATCH | `/api/notifications/:id/read` | auth | Bildirimi okundu yap |
 | POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
+| GET | `/api/analytics/overview` | employer/admin | Şehir × yetkinlik, huni, top yetkinlik |
+| GET | `/api/admin/overview` | admin | Moderasyon sayaçları + son audit |
+| GET | `/api/admin/users` | admin | Kullanıcı listesi (`q`, `role`) |
+| PATCH | `/api/admin/users/:id` | admin | Rol / aktiflik değiştir |
+| GET | `/api/admin/jobs` | admin | İlan listesi (`q`, `source`, `status`) |
+| PATCH | `/api/admin/jobs/:id` | admin | İlan aç/kapat |
+| DELETE | `/api/admin/jobs/:id` | admin | İlan sil |
+| GET | `/api/admin/applications` | admin | Başvuru listesi (`q`, `status`) |
+| DELETE | `/api/admin/applications/:id` | admin | Başvuru sil |
+| GET | `/api/admin/audit` | admin | Audit log (son 100) |
 
 Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren erişir. Yeni başvuru, durum değişikliği, teknik test sonucu ve yeni mesaj `notifications` üretir. UI: `/messages`, `/notifications`, header zil sayacı.
 
@@ -358,7 +377,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `013_messages_notifications.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `014_admin_analytics.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

@@ -250,33 +250,33 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 8. Analitik
 
-- [ ] **Şehir × yetkinlik paneli**
+- [x] **Şehir × yetkinlik paneli**
   - `vw_city_skill_demand` görselleştir
   - Kabul: şehir/skill talebi tablo/grafik.
   - Boyut: M
 
-- [ ] **Dönüşüm hunisi**
+- [x] **Dönüşüm hunisi**
   - `vw_application_funnel`: başvuru → shortlist → mülakat
   - Kabul: işveren panelinde.
   - Boyut: S
 
-- [ ] **En çok aranan yetkinlikler**
+- [x] **En çok aranan yetkinlikler**
   - İlan gereksinimlerinden top N
   - Boyut: S
 
 ### 9. Admin / moderasyon
 
-- [ ] **Admin rolü akışı**
-  - Admin kullanıcı oluşturma (seed/CLI)
+- [x] **Admin rolü akışı**
+  - Admin kullanıcı oluşturma (`npm run create-admin`)
   - `requireRole('admin')`
   - Boyut: S
 
-- [ ] **Admin paneli**
+- [x] **Admin paneli**
   - Kullanıcı/ilan/başvuru listesi; kapatma/silme
   - Kabul: admin moderasyon yapıyor.
   - Boyut: L
 
-- [ ] **Audit log**
+- [x] **Audit log**
   - `audit_log`: actor, action, entity, before/after
   - Kabul: kritik işlemler kayıtlı.
   - Boyut: M

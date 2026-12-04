@@ -214,6 +214,55 @@ export function markAllNotificationsRead() {
   return apiFetch('/notifications/read-all', { method: 'POST' });
 }
 
+export function getAnalyticsOverview() {
+  return apiFetch('/analytics/overview');
+}
+
+export function getAdminOverview() {
+  return apiFetch('/admin/overview');
+}
+
+function adminQuery(params = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return suffix;
+}
+
+export function listAdminUsers(params = {}) {
+  return apiFetch(`/admin/users${adminQuery(params)}`);
+}
+
+export function updateAdminUser(id, data) {
+  return apiFetch(`/admin/users/${id}`, { method: 'PATCH', body: data });
+}
+
+export function listAdminJobs(params = {}) {
+  return apiFetch(`/admin/jobs${adminQuery(params)}`);
+}
+
+export function updateAdminJob(id, data) {
+  return apiFetch(`/admin/jobs/${id}`, { method: 'PATCH', body: data });
+}
+
+export function deleteAdminJob(id) {
+  return apiFetch(`/admin/jobs/${id}`, { method: 'DELETE' });
+}
+
+export function listAdminApplications(params = {}) {
+  return apiFetch(`/admin/applications${adminQuery(params)}`);
+}
+
+export function deleteAdminApplication(id) {
+  return apiFetch(`/admin/applications/${id}`, { method: 'DELETE' });
+}
+
+export function listAdminAudit(params = {}) {
+  return apiFetch(`/admin/audit${adminQuery(params)}`);
+}
+
 export function listApplications() {
   return apiFetch('/applications');
 }
