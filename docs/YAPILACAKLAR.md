@@ -32,10 +32,10 @@ Durum: DB çekirdeği + SOA isterleri + auth + UI + Jooble/Lever tamam. Aşağı
 - Kabul: Temiz clone'da `npm install`, migration, seed ve uygulama ayağa kalkıyor; linkler sunumlarda var.
 
 ### 2. Demo hesapları ve senaryo
-- [ ] Aday demo hesabı + en az 1 CV + 1 başvuru.
-- [ ] İşveren demo hesabı + kendi ilanı + başvuran.
-- [ ] Şifreleri ekip içinde paylaş; repoya yazma.
-- [ ] Demo öncesi `db/seed` çalıştırma adımlarını netleştir.
+- [x] Aday demo hesabı + CV + başvuru (`docs/DEMO.local.md`, git dışı).
+- [x] İşveren demo hesabı + kendi ilanı + başvuran.
+- [x] Şifreler repoya yazılmadı; `docs/DEMO.local.md` ignored.
+- [ ] Demo öncesi temiz kurulum/seed adımlarını bir kez daha prova et.
 - Kabul: Sıfır tarayıcı oturumundan aday girişi → CV → ilan → başvuru; işveren girişi → başvuran → kısa liste.
 
 ### 3. Uçtan uca prova + yedek
