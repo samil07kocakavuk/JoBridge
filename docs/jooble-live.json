@@ -1,0 +1,42 @@
+{
+  "provider": "jooble",
+  "totalCount": 53,
+  "created": 20,
+  "updated": 0,
+  "cached": false,
+  "jobs": [
+    {
+      "externalId": "-1803975205426883300",
+      "title": "Fractional Node.js Developer - Turkey",
+      "company": "Remote Labs SRL",
+      "city": "İstanbul",
+      "salary": "",
+      "employmentType": "Geçici",
+      "url": "https://tr.jooble.org/jdp/-1803975205426883234",
+      "postedAt": "2026-11-13T00:00:00.0000000",
+      "snippet": "...and maintaining physical labs. About the Role This is a part-time role focused on building and supporting APIs and services in Node.js and TypeScript. You wi"
+    },
+    {
+      "externalId": "6088012661444684000",
+      "title": "Software Developer (Next.js & React) — Intern / Part-time",
+      "company": "European Open Science Publishing",
+      "city": "İstanbul",
+      "salary": "",
+      "employmentType": "",
+      "url": "https://tr.jooble.org/jdp/6088012661444683299",
+      "postedAt": "2025-12-20T00:00:00.0000000",
+      "snippet": "About Us European Open Science is a pioneering open-access publishing platform dedicated to advancing open science across various disciplines. Our mission is to"
+    },
+    {
+      "externalId": "2824059471779286500",
+      "title": "AI Artist",
+      "company": "Tamatem",
+      "city": "İstanbul",
+      "salary": "",
+      "employmentType": "",
+      "url": "https://tr.jooble.org/jdp/2824059471779286651",
+      "postedAt": "2026-11-11T06:09:43.9294563+00:00",
+      "snippet": "...and technical constraints. Programming & Technical Development Strong practical skills in Python and JavaScript, including Node.js, for automation, tooling, "
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '../stores/auth';
+import HomeView from '../views/HomeView.vue';
+import LoginView from '../views/LoginView.vue';
+import CvListView from '../views/CvListView.vue';
+import CvFormView from '../views/CvFormView.vue';
+import CvDetailView from '../views/CvDetailView.vue';
+import JobsView from '../views/JobsView.vue';
+import JobFormView from '../views/JobFormView.vue';
+import JobDetailView from '../views/JobDetailView.vue';
+import ApplicationsView from '../views/ApplicationsView.vue';
+import ApplicantsView from '../views/ApplicantsView.vue';
+
+const routes = [
+  { path: '/', name: 'home', component: HomeView },
+  { path: '/login', name: 'login', component: LoginView },
+  { path: '/cvs', name: 'cvs', component: CvListView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/cvs/new', name: 'cv-new', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/cvs/:id', name: 'cv-detail', component: CvDetailView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/cvs/:id/edit', name: 'cv-edit', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/jobs', name: 'jobs', component: JobsView, meta: { requiresAuth: true } },
+  { path: '/jobs/new', name: 'job-new', component: JobFormView, meta: { requiresAuth: true, employer: true } },
+  { path: '/jobs/:id', name: 'job-detail', component: JobDetailView, meta: { requiresAuth: true } },
+  { path: '/jobs/:id/applicants', name: 'job-applicants', component: ApplicantsView, meta: { requiresAuth: true, employer: true } },
+  { path: '/jobs/:id/edit', name: 'job-edit', component: JobFormView, meta: { requiresAuth: true, employer: true } },
+  { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } }
+];
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    return savedPosition ?? { top: 0 };
+  }
+});
+
+router.beforeEach((to) => {
+  const auth = useAuthStore();
+
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    return { name: 'login', query: { redirect: to.fullPath } };
+  }
+
+  if (to.meta.candidate && !auth.isCandidate) {
+    return { name: 'home' };
+  }
+
+  if (to.meta.employer && !auth.isEmployer) {
+    return { name: 'jobs' };
+  }
+
+  if (to.name === 'login' && auth.isAuthenticated) {
+    return auth.isCandidate ? { name: 'cvs' } : { name: 'jobs' };
+  }
+
+  return true;
+});
+
+export default router;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+  xmlns:cv="http://employment.local/cv">
+  <soapenv:Body>
+    <cv:ValidateCvRequest>
+      <cv:cvId>3e952a09-23f6-4b3f-baa5-3f8183136e51</cv:cvId>
+    </cv:ValidateCvRequest>
+  </soapenv:Body>
+</soapenv:Envelope>

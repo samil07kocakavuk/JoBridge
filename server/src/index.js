@@ -1,0 +1,69 @@
+import express from 'express';
+import cors from 'cors';
+import morgan from 'morgan';
+import { config } from './config.js';
+import { pingDb } from './db.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import cvRoutes from './modules/cv/cv.routes.js';
+import jobsRoutes from './modules/jobs/jobs.routes.js';
+import applicationsRoutes from './modules/applications/applications.routes.js';
+import { errorHandler, notFound } from './middleware/error.js';
+import { startSoapServer } from './soap/cv-soap-server.js';
+import { startGrpcServer } from './grpc/cv-grpc-server.js';
+
+const app = express();
+
+app.use(cors({ origin: config.corsOrigin }));
+app.use(express.json({ limit: '1mb' }));
+app.use(morgan('dev'));
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'employment-platform-api',
+    time: new Date().toISOString()
+  });
+});
+
+app.get('/health/db', async (req, res) => {
+  try {
+    const row = await pingDb();
+    res.json({ status: 'ok', db: row });
+  } catch (error) {
+    res.status(503).json({
+      status: 'error',
+      code: 'DB_UNAVAILABLE',
+      message: error.message
+    });
+  }
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/cvs', cvRoutes);
+app.use('/api/jobs', jobsRoutes);
+app.use('/api/applications', applicationsRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+async function main() {
+  const soapServer = await startSoapServer(config.soap.port);
+  const grpcServer = await startGrpcServer(config.grpc.port);
+
+  const server = app.listen(config.port, '127.0.0.1', () => {
+    console.log(`API listening on http://127.0.0.1:${config.port}`);
+    console.log(`SOAP listening on ${config.soap.url}`);
+    console.log(`gRPC listening on ${config.grpc.url}`);
+  });
+
+  process.on('SIGINT', () => {
+    server.close();
+    soapServer.close();
+    grpcServer.tryShutdown(() => process.exit(0));
+  });
+}
+
+main().catch((error) => {
+  console.error('Failed to start services:', error);
+  process.exit(1);
+});

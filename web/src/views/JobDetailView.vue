@@ -1,0 +1,282 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { applyToJob, deleteJob, getJob, getJobMatch, listApplications, withdrawApplication } from '../api';
+import { useAuthStore } from '../stores/auth';
+import PageHeader from '../components/PageHeader.vue';
+import StatusPill from '../components/StatusPill.vue';
+import ScoreMeter from '../components/ScoreMeter.vue';
+import SkillList from '../components/SkillList.vue';
+
+const auth = useAuthStore();
+const route = useRoute();
+const router = useRouter();
+
+const job = ref(null);
+const loading = ref(true);
+const match = ref(null);
+const matchError = ref('');
+const application = ref(null);
+const applying = ref(false);
+const matchLoading = ref(false);
+
+const isOwner = computed(
+  () => auth.isEmployer && job.value?.source === 'internal' && job.value?.employerId === auth.user?.id
+);
+
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('tr-TR');
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    job.value = await getJob(route.params.id);
+    await loadCandidateState();
+  } catch (error) {
+    ElMessage.error(error.message);
+    router.push({ name: 'jobs' });
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadCandidateState() {
+  if (!auth.isCandidate) return;
+
+  matchLoading.value = true;
+  try {
+    const applications = await listApplications();
+    application.value = applications.find((item) => item.jobId === job.value.id) ?? null;
+  } catch {
+    application.value = null;
+  }
+
+  try {
+    match.value = await getJobMatch(job.value.id);
+    matchError.value = '';
+  } catch (error) {
+    match.value = null;
+    matchError.value = error.message;
+  } finally {
+    matchLoading.value = false;
+  }
+}
+
+async function apply() {
+  applying.value = true;
+  try {
+    application.value = await applyToJob(job.value.id, match.value?.cvId);
+    ElMessage.success('Başvuru alındı');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    applying.value = false;
+  }
+}
+
+async function withdraw() {
+  try {
+    await ElMessageBox.confirm('Başvuru geri çekilsin mi?', 'Başvuruyu geri çek', {
+      type: 'warning'
+    });
+  } catch {
+    return;
+  }
+
+  try {
+    await withdrawApplication(application.value.id);
+    ElMessage.success('Başvuru geri çekildi');
+    await loadCandidateState();
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
+}
+
+async function remove() {
+  try {
+    await ElMessageBox.confirm(`"${job.value.title}" silinsin mi?`, 'İlan sil', { type: 'warning' });
+  } catch {
+    return;
+  }
+
+  try {
+    await deleteJob(job.value.id);
+    ElMessage.success('İlan silindi');
+    router.push({ name: 'jobs' });
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="page">
+    <div v-if="loading" class="stack-sm">
+      <div class="skeleton skeleton--line" style="width: 60%"></div>
+      <div class="skeleton skeleton--row"></div>
+    </div>
+
+    <template v-else-if="job">
+      <PageHeader eyebrow="İlan dosyası">
+        <template #title>
+          <h1 class="detail-title">
+            {{ job.title }}
+            <StatusPill :status="job.source" />
+            <StatusPill :status="job.status" />
+          </h1>
+        </template>
+        <template #meta>
+          <div class="detail-sub">
+            <span>{{ job.company }}</span>
+            <span>{{ job.city || 'Uzaktan' }}</span>
+            <span>{{ formatDate(job.postedAt) }}</span>
+            <span v-if="job.salary">{{ job.salary }}</span>
+          </div>
+        </template>
+        <template #actions>
+          <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">Geri</button>
+          <template v-if="isOwner">
+            <button
+              type="button"
+              class="btn"
+              @click="router.push({ name: 'job-applicants', params: { id: job.id } })"
+            >
+              Başvuranlar
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost"
+              @click="router.push({ name: 'job-edit', params: { id: job.id } })"
+            >
+              Düzenle
+            </button>
+            <button type="button" class="btn btn--danger" @click="remove">Sil</button>
+          </template>
+        </template>
+      </PageHeader>
+
+      <div class="split split--job">
+        <div class="stack-lg">
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">01</span> İlan</h2>
+            </div>
+            <p v-if="job.description" class="detail-body">{{ job.description }}</p>
+            <p v-else class="muted">Açıklama girilmedi.</p>
+
+            <div style="margin-top: 20px">
+              <SkillList :skills="job.skills ?? []" label="Aranan yetkinlikler" />
+            </div>
+          </section>
+
+          <section v-if="job.source !== 'internal'" class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">02</span> Kaynak</h2>
+            </div>
+            <p class="muted small">
+              Bu ilan {{ job.source === 'lever' ? 'şirket kariyer sitesinden (Lever)' : "Jooble'dan" }}
+              içe aktarıldı; kurum içi ilan gibi düzenlenemez.
+            </p>
+            <a v-if="job.url" :href="job.url" target="_blank" rel="noreferrer" class="text-link small">
+              İlanı kaynağında görüntüle <span class="arrow">↗</span>
+            </a>
+          </section>
+        </div>
+
+        <aside class="rail">
+          <div v-if="auth.isCandidate" class="rail-card rail-card--dark">
+            <p class="rail-card__label">Uyum skoru</p>
+
+            <div v-if="matchLoading" class="stack-sm">
+              <div class="skeleton skeleton--line" style="width: 70%"></div>
+              <div class="skeleton skeleton--line" style="width: 100%"></div>
+            </div>
+
+            <template v-else-if="match">
+              <ScoreMeter :score="match.score" :components="match.components" tone="olive" />
+
+              <div class="stack-sm" style="margin-top: 16px">
+                <SkillList :skills="match.matchedSkills ?? []" variant="match" label="Eşleşen" />
+                <SkillList :skills="match.missingSkills ?? []" variant="missing" label="Eksik" />
+              </div>
+
+              <div class="cluster" style="margin-top: 16px">
+                <StatusPill v-if="application" :status="application.status" />
+                <span v-if="application" class="mono small muted">
+                  {{ formatDate(application.appliedAt) }}
+                </span>
+              </div>
+
+              <div class="rail-actions">
+                <button
+                  v-if="!application && job.status === 'open'"
+                  type="button"
+                  class="btn btn--sm btn--accent btn--block"
+                  :disabled="applying"
+                  @click="apply"
+                >
+                  {{ applying ? 'Başvuruluyor…' : 'Bu ilana başvur' }}
+                </button>
+                <button
+                  v-if="application && application.status !== 'withdrawn'"
+                  type="button"
+                  class="btn btn--sm btn--danger btn--block"
+                  @click="withdraw"
+                >
+                  Başvuruyu geri çek
+                </button>
+                <span v-if="job.status === 'closed'" class="mono small muted">İlan başvuruya kapalı.</span>
+              </div>
+            </template>
+
+            <template v-else>
+              <p class="small" style="margin-top: 10px">{{ matchError || 'Uyum skoru için CV gerekli.' }}</p>
+              <router-link to="/cvs/new" class="btn btn--sm btn--block" style="margin-top: 14px">
+                CV oluştur
+              </router-link>
+            </template>
+          </div>
+
+          <div class="rail-card">
+            <p class="rail-card__label">İlan künyesi</p>
+            <dl class="meta-list">
+              <div class="meta-list__row"><dt>Şirket</dt><dd>{{ job.company }}</dd></div>
+              <div class="meta-list__row"><dt>Şehir</dt><dd>{{ job.city || 'Uzaktan' }}</dd></div>
+              <div class="meta-list__row"><dt>Maaş</dt><dd>{{ job.salary || 'Belirtilmedi' }}</dd></div>
+              <div class="meta-list__row"><dt>Tip</dt><dd>{{ job.employmentType || 'Belirtilmedi' }}</dd></div>
+              <div class="meta-list__row"><dt>Yayın</dt><dd>{{ formatDate(job.postedAt) }}</dd></div>
+            </dl>
+          </div>
+
+          <div v-if="isOwner" class="rail-card">
+            <p class="rail-card__label">İşveren</p>
+            <p class="small muted">Bu ilan size ait. Başvuranları uyum skoruna göre okuyun.</p>
+            <div class="rail-actions">
+              <router-link
+                :to="{ name: 'job-applicants', params: { id: job.id } }"
+                class="btn btn--sm btn--primary btn--block"
+              >
+                Başvuranları aç
+              </router-link>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 14px;
+}
+</style>

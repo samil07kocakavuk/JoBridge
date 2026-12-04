@@ -1,0 +1,179 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { useAuthStore } from './stores/auth';
+
+const auth = useAuthStore();
+const route = useRoute();
+const router = useRouter();
+const navOpen = ref(false);
+
+const today = new Intl.DateTimeFormat('tr-TR', {
+  day: '2-digit',
+  month: 'long',
+  year: 'numeric'
+}).format(new Date());
+
+const routeLabels = {
+  home: 'Genel Bakış',
+  cvs: "CV'ler",
+  'cv-new': 'Yeni CV',
+  'cv-detail': 'CV Detayı',
+  'cv-edit': 'CV Düzenle',
+  jobs: 'İlanlar',
+  'job-new': 'Yeni İlan',
+  'job-detail': 'İlan Detayı',
+  'job-applicants': 'Başvuranlar',
+  'job-edit': 'İlan Düzenle',
+  applications: 'Başvurular'
+};
+
+const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
+const roleLabel = computed(() => (auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'));
+
+const navItems = computed(() => {
+  const items = [
+    { to: '/', index: '00', label: 'Genel Bakış', names: ['home'] },
+    { to: '/jobs', index: '01', label: 'İlanlar', names: ['jobs', 'job-detail', 'job-edit', 'job-applicants'] }
+  ];
+
+  if (auth.isCandidate) {
+    items.push(
+      { to: '/cvs', index: '02', label: "CV'ler", names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
+      { to: '/applications', index: '03', label: 'Başvurular', names: ['applications'] }
+    );
+  }
+
+  if (auth.isEmployer) {
+    items.push({ to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] });
+  }
+
+  return items;
+});
+
+function isActive(item) {
+  return item.names.includes(route.name);
+}
+
+function logout() {
+  auth.logout();
+  ElMessage.closeAll();
+  router.push({ name: 'login' });
+}
+
+function handleUnauthorized() {
+  auth.logout();
+  ElMessage.closeAll();
+  if (route.name !== 'login') {
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    navOpen.value = false;
+  }
+);
+
+onMounted(async () => {
+  window.addEventListener('auth:unauthorized', handleUnauthorized);
+  if (!auth.token) return;
+  try {
+    await auth.refreshMe();
+  } catch {
+    auth.logout();
+    router.push({ name: 'login' });
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('auth:unauthorized', handleUnauthorized);
+});
+</script>
+
+<template>
+  <div v-if="!auth.isAuthenticated" class="public">
+    <router-view />
+  </div>
+
+  <div v-else class="app-shell">
+    <aside class="sidebar" :class="{ 'is-open': navOpen }">
+      <button type="button" class="sidebar__close" aria-label="Menüyü kapat" @click="navOpen = false">×</button>
+
+      <router-link to="/" class="brand" aria-label="İstihdam Masası ana sayfa">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span>
+          <span class="brand__word">İstihdam<em>Masası</em></span>
+          <span class="brand__sub">Yetenek ile ilan<br />aynı masada</span>
+        </span>
+      </router-link>
+
+      <div class="sidebar__section">
+        <p class="sidebar__label">Masa</p>
+        <nav class="sidebar__nav" aria-label="Ana menü">
+          <router-link
+            v-for="item in navItems"
+            :key="item.to"
+            :to="item.to"
+            class="sidebar__link"
+            :class="{ 'is-active': isActive(item) }"
+            :aria-current="isActive(item) ? 'page' : undefined"
+          >
+            <span class="sidebar__idx">{{ item.index }}</span>
+            <span>{{ item.label }}</span>
+          </router-link>
+        </nav>
+      </div>
+
+      <div class="sidebar__footer">
+        <div class="sidebar__user">
+          <p class="sidebar__role">{{ roleLabel }}</p>
+          <p class="sidebar__email">{{ auth.user?.email }}</p>
+          <div class="sidebar__actions">
+            <button type="button" class="sidebar__action" @click="logout">Çıkış yap</button>
+          </div>
+        </div>
+        <p class="sidebar__stamp">
+          Yerel masa · 2026<br />
+          Veritabanı + SOA
+        </p>
+      </div>
+    </aside>
+
+    <button
+      v-if="navOpen"
+      type="button"
+      class="sidebar-scrim"
+      aria-label="Menüyü kapat"
+      @click="navOpen = false"
+    ></button>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar__left">
+          <button type="button" class="nav-toggle" aria-label="Menüyü aç" @click="navOpen = true">
+            <span></span>
+          </button>
+          <p class="topbar__crumb">
+            MASA <span>/</span> <strong>{{ routeLabel }}</strong>
+          </p>
+        </div>
+        <div class="topbar__right">
+          <span class="topbar__date">{{ today }}</span>
+          <span class="status"><i></i> Yerel MySQL</span>
+        </div>
+      </header>
+
+      <main>
+        <router-view />
+      </main>
+
+      <footer class="app-footer">
+        <span>İstihdam Masası · Akıllı yetenek eşleştirme</span>
+        <span>YZM 3101 · YZM 3219</span>
+      </footer>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.mysql/
+uploads/
+dist/
+coverage/
+*.log
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+
+# Course materials / lecture PDFs are not part of the application
+Veritabanı/
+soa/

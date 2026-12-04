@@ -1,0 +1,138 @@
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import { config } from '../../config.js';
+import { AppError } from '../../lib/errors.js';
+import { requireAuth } from '../../middleware/auth.js';
+import { usersRepository } from '../users/users.repository.js';
+
+const router = Router();
+
+const emailSchema = z
+  .string()
+  .trim()
+  .email('Geçerli bir e-posta adresi gir')
+  .max(255, 'E-posta çok uzun');
+
+const passwordSchema = z
+  .string()
+  .min(8, 'Şifre en az 8 karakter olmalı')
+  .max(72, 'Şifre en fazla 72 karakter olabilir')
+  .regex(/\p{L}/u, 'Şifre en az bir harf içermeli')
+  .regex(/\d/, 'Şifre en az bir rakam içermeli')
+  .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, {
+    message: 'Şifre en fazla 72 bayt olabilir'
+  });
+
+const registerSchema = z.object({
+  name: z.string().trim().min(2, 'Ad en az 2 karakter olmalı').max(100, 'Ad çok uzun'),
+  email: emailSchema,
+  password: passwordSchema,
+  role: z.enum(['candidate', 'employer'], {
+    message: 'Rol aday veya işveren olmalı'
+  })
+});
+
+const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Şifre gerekli').max(72, 'Şifre çok uzun')
+});
+
+// A valid bcrypt hash used only to keep timing similar for unknown e-mails.
+const DUMMY_PASSWORD_HASH =
+  '$2a$12$hZy1TS8aGDfIc20XkIqYN.gbnlGbKlDefS.VAWB1MvZW1W8SBxXRy';
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    name: user.name
+  };
+}
+
+function issueToken(user) {
+  return jwt.sign(
+    {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name
+    },
+    config.jwtSecret,
+    { expiresIn: '7d' }
+  );
+}
+
+router.post('/register', async (req, res, next) => {
+  try {
+    const input = registerSchema.parse(req.body ?? {});
+    const email = input.email.toLowerCase();
+
+    const existing = await usersRepository.findByEmailWithPassword(email);
+    if (existing) {
+      throw new AppError('EMAIL_IN_USE', 'Bu e-posta ile bir hesap zaten var', 409);
+    }
+
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    let user;
+
+    try {
+      user = await usersRepository.createWithPassword({
+        id: crypto.randomUUID(),
+        email,
+        role: input.role,
+        name: input.name,
+        passwordHash
+      });
+    } catch (error) {
+      if (error?.code === 'ER_DUP_ENTRY') {
+        throw new AppError('EMAIL_IN_USE', 'Bu e-posta ile bir hesap zaten var', 409);
+      }
+      throw error;
+    }
+
+    res.status(201).json({
+      data: { token: issueToken(user), user: publicUser(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/login', async (req, res, next) => {
+  try {
+    const input = loginSchema.parse(req.body ?? {});
+    const email = input.email.toLowerCase();
+    const user = await usersRepository.findByEmailWithPassword(email);
+
+    const passwordHash = user?.passwordHash || DUMMY_PASSWORD_HASH;
+    const passwordOk = await bcrypt.compare(input.password, passwordHash);
+
+    if (!user || !user.passwordHash || !passwordOk) {
+      throw new AppError('INVALID_CREDENTIALS', 'E-posta veya şifre hatalı', 401);
+    }
+
+    res.json({
+      data: { token: issueToken(user), user: publicUser(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    const user = await usersRepository.findById(req.user.sub);
+    if (!user) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    res.json({ data: publicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

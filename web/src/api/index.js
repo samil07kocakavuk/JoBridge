@@ -1,0 +1,134 @@
+import { apiFetch } from './client';
+
+export function login(email, password) {
+  return apiFetch('/auth/login', { method: 'POST', body: { email, password } });
+}
+
+export function register(data) {
+  return apiFetch('/auth/register', { method: 'POST', body: data });
+}
+
+export function me() {
+  return apiFetch('/auth/me');
+}
+
+export function listCvs() {
+  return apiFetch('/cvs');
+}
+
+export function getCv(id) {
+  return apiFetch(`/cvs/${id}`);
+}
+
+export function createCv(data) {
+  return apiFetch('/cvs', { method: 'POST', body: data });
+}
+
+export function updateCv(id, data) {
+  return apiFetch(`/cvs/${id}`, { method: 'PATCH', body: data });
+}
+
+export function deleteCv(id) {
+  return apiFetch(`/cvs/${id}`, { method: 'DELETE' });
+}
+
+export function activateCv(id) {
+  return apiFetch(`/cvs/${id}/activate`, { method: 'POST' });
+}
+
+export function uploadCvFile(id, file) {
+  const form = new FormData();
+  form.append('file', file);
+  return apiFetch(`/cvs/${id}/file`, { method: 'POST', body: form });
+}
+
+export function getSoapSummary(id) {
+  return apiFetch(`/cvs/${id}/soap-summary`);
+}
+
+export function getGrpcAnalysis(id) {
+  return apiFetch(`/cvs/${id}/grpc-analysis`);
+}
+
+export function listJobs(params = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/jobs${suffix}`);
+}
+
+export function getJob(id) {
+  return apiFetch(`/jobs/${id}`);
+}
+
+export function createJob(data) {
+  return apiFetch('/jobs', { method: 'POST', body: data });
+}
+
+export function updateJob(id, data) {
+  return apiFetch(`/jobs/${id}`, { method: 'PATCH', body: data });
+}
+
+export function deleteJob(id) {
+  return apiFetch(`/jobs/${id}`, { method: 'DELETE' });
+}
+
+export function getJoobleStatus() {
+  return apiFetch('/jobs/jooble/status');
+}
+
+export function searchLeverLive(params = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/jobs/lever/search${suffix}`);
+}
+
+export function importLeverJobs(data) {
+  return apiFetch('/jobs/lever/import', { method: 'POST', body: data });
+}
+
+export function searchJoobleLive(params = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/jobs/jooble/search${suffix}`);
+}
+
+export function importJoobleJobs(data) {
+  return apiFetch('/jobs/jooble/import', { method: 'POST', body: data });
+}
+
+export function getJobMatch(id, cvId) {
+  const query = cvId ? `?cvId=${encodeURIComponent(cvId)}` : '';
+  return apiFetch(`/jobs/${id}/match${query}`);
+}
+
+export function applyToJob(id, cvId) {
+  return apiFetch(`/jobs/${id}/apply`, {
+    method: 'POST',
+    body: cvId ? { cvId } : {}
+  });
+}
+
+export function listApplications() {
+  return apiFetch('/applications');
+}
+
+export function listApplicants(jobId) {
+  return apiFetch(`/jobs/${jobId}/applicants`);
+}
+
+export function updateApplicationStatus(id, status) {
+  return apiFetch(`/applications/${id}/status`, { method: 'PATCH', body: { status } });
+}
+
+export function withdrawApplication(id) {
+  return apiFetch(`/applications/${id}`, { method: 'DELETE' });
+}

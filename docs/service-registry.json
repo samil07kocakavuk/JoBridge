@@ -1,0 +1,154 @@
+{
+  "updatedAt": "2026-11-30",
+  "note": "UDDI benzeri statik servis kaydi. Tam UDDI sunucusu degil; servis kesif metadata'si.",
+  "services": [
+    {
+      "name": "auth-rest",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/auth",
+      "contract": "docs/openapi.yaml",
+      "operations": [
+        "register",
+        "login",
+        "me"
+      ],
+      "status": "implemented",
+      "owner": "platform",
+      "auth": "bcrypt cost 12 + JWT HS256, 7d"
+    },
+    {
+      "name": "cv-rest",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/cvs",
+      "contract": "docs/openapi.yaml",
+      "operations": [
+        "create",
+        "list",
+        "get",
+        "update",
+        "delete",
+        "activate",
+        "upload-file",
+        "soap-summary",
+        "soap-validation",
+        "grpc-analysis"
+      ],
+      "status": "implemented",
+      "owner": "cv"
+    },
+    {
+      "name": "cv-soap",
+      "protocol": "SOAP 1.1",
+      "endpoint": "http://127.0.0.1:8081/cv",
+      "wsdl": "http://127.0.0.1:8081/cv?wsdl",
+      "operations": [
+        "GetCvSummary",
+        "ValidateCv"
+      ],
+      "status": "implemented",
+      "owner": "cv"
+    },
+    {
+      "name": "cv-analysis-grpc",
+      "protocol": "gRPC",
+      "endpoint": "127.0.0.1:50051",
+      "proto": "server/src/grpc/cv.proto",
+      "service": "cv.CvAnalysisService",
+      "method": "AnalyzeCv",
+      "status": "implemented",
+      "owner": "cv"
+    },
+    {
+      "name": "lever",
+      "protocol": "REST (external)",
+      "endpoint": "https://api.lever.co/v0/postings/{board}?mode=json",
+      "boards": [
+        "trendyol",
+        "peakgames",
+        "dreamgames"
+      ],
+      "contract": "docs/sources.md",
+      "operations": [
+        "search",
+        "import"
+      ],
+      "status": "implemented-live",
+      "owner": "external"
+    },
+    {
+      "name": "jobs-rest",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/jobs",
+      "contract": "docs/openapi.yaml",
+      "operations": [
+        "list",
+        "get",
+        "create",
+        "update",
+        "delete",
+        "jooble-status",
+        "jooble-search",
+        "jooble-import"
+      ],
+      "status": "implemented",
+      "owner": "jobs"
+    },
+    {
+      "name": "mysql",
+      "protocol": "MySQL 8.4 / TCP",
+      "endpoint": "127.0.0.1:3306",
+      "database": "employment_oltp",
+      "schema": "db/migrations/001_init.sql, 002_core_schema.sql",
+      "status": "implemented",
+      "owner": "platform"
+    },
+    {
+      "name": "jooble",
+      "protocol": "REST (external)",
+      "endpoint": "https://tr.jooble.org/api/{key}",
+      "status": "implemented-live",
+      "owner": "external",
+      "note": "Gunde 100 istek; 10 dk cache; fixture fallback."
+    },
+    {
+      "name": "matching-rest",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/jobs/{id}/match",
+      "contract": "docs/openapi.yaml",
+      "status": "implemented",
+      "owner": "matching"
+    },
+    {
+      "name": "applications-rest",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api",
+      "operations": [
+        "jobs/{id}/apply",
+        "applications",
+        "applications/{id}",
+        "applications/{id}/status"
+      ],
+      "contract": "docs/openapi.yaml",
+      "status": "implemented",
+      "owner": "applications"
+    },
+    {
+      "name": "test-service",
+      "protocol": "gRPC/REST (planned)",
+      "status": "planned",
+      "owner": "test"
+    },
+    {
+      "name": "chat-llm-service",
+      "protocol": "REST (planned)",
+      "status": "planned",
+      "owner": "chat"
+    },
+    {
+      "name": "interview-meet-service",
+      "protocol": "REST (planned)",
+      "status": "planned",
+      "owner": "interview"
+    }
+  ]
+}

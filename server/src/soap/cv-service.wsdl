@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions
+  xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:tns="http://employment.local/cv"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+  targetNamespace="http://employment.local/cv">
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="http://employment.local/cv" elementFormDefault="qualified">
+      <xsd:element name="GetCvSummaryRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="cvId" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetCvSummaryResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="found" type="xsd:boolean"/>
+            <xsd:element name="id" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="title" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="headline" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="skills" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+            <xsd:element name="experienceCount" type="xsd:int"/>
+            <xsd:element name="hasPdf" type="xsd:boolean"/>
+            <xsd:element name="rawTextLength" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ValidateCvRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="cvId" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ValidateCvResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="found" type="xsd:boolean"/>
+            <xsd:element name="cvId" type="xsd:string"/>
+            <xsd:element name="completenessScore" type="xsd:int"/>
+            <xsd:element name="hasTitle" type="xsd:boolean"/>
+            <xsd:element name="hasSummary" type="xsd:boolean"/>
+            <xsd:element name="hasSkills" type="xsd:boolean"/>
+            <xsd:element name="hasExperience" type="xsd:boolean"/>
+            <xsd:element name="hasPdf" type="xsd:boolean"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="GetCvSummaryInput">
+    <wsdl:part name="parameters" element="tns:GetCvSummaryRequest"/>
+  </wsdl:message>
+  <wsdl:message name="GetCvSummaryOutput">
+    <wsdl:part name="parameters" element="tns:GetCvSummaryResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ValidateCvInput">
+    <wsdl:part name="parameters" element="tns:ValidateCvRequest"/>
+  </wsdl:message>
+  <wsdl:message name="ValidateCvOutput">
+    <wsdl:part name="parameters" element="tns:ValidateCvResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="CvServicePort">
+    <wsdl:operation name="GetCvSummary">
+      <wsdl:input message="tns:GetCvSummaryInput"/>
+      <wsdl:output message="tns:GetCvSummaryOutput"/>
+    </wsdl:operation>
+    <wsdl:operation name="ValidateCv">
+      <wsdl:input message="tns:ValidateCvInput"/>
+      <wsdl:output message="tns:ValidateCvOutput"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="CvServiceBinding" type="tns:CvServicePort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetCvSummary">
+      <soap:operation soapAction="GetCvSummary"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ValidateCv">
+      <soap:operation soapAction="ValidateCv"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="CvService">
+    <wsdl:port name="CvServicePort" binding="tns:CvServiceBinding">
+      <soap:address location="http://127.0.0.1:8081/cv"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

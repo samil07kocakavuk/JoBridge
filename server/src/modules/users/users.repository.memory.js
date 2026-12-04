@@ -1,0 +1,39 @@
+const store = new Map();
+
+function toPublicUser(user) {
+  const { passwordHash, ...publicUser } = user;
+  return publicUser;
+}
+
+async function findById(id) {
+  const user = store.get(id);
+  return user ? toPublicUser(user) : null;
+}
+
+async function findByEmailWithPassword(email) {
+  for (const user of store.values()) {
+    if (user.email === email) return { ...user };
+  }
+  return null;
+}
+
+async function createWithPassword({ id, email, role, name, passwordHash }) {
+  const timestamp = new Date().toISOString();
+  const user = {
+    id,
+    email,
+    role,
+    name,
+    passwordHash,
+    createdAt: timestamp,
+    updatedAt: timestamp
+  };
+  store.set(id, user);
+  return toPublicUser(user);
+}
+
+export const usersRepository = {
+  createWithPassword,
+  findById,
+  findByEmailWithPassword
+};

@@ -1,0 +1,1465 @@
+openapi: 3.0.3
+
+info:
+  title: Akıllı İstihdam Platformu API
+  version: 0.9.0
+  description: |
+    Node.js/Express REST API. JWT bearer auth.
+    CV CRUD + PDF upload, ilan yönetimi, Jooble import ve protokol köprüleri.
+    SOAP ve gRPC servisleri ayrı kontratlarda: `server/src/soap/cv-service.wsdl`,
+    `server/src/grpc/cv.proto`.
+
+servers:
+  - url: http://127.0.0.1:3100
+
+tags:
+  - name: Auth
+  - name: CV
+  - name: Jobs
+  - name: Applications
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Hesap oluştur (bcrypt + JWT)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 72
+                  description: En az bir harf ve bir rakam; bcrypt cost 12
+                role:
+                  type: string
+                  enum: [candidate, employer]
+      responses:
+        '201':
+          description: Hesap oluşturuldu; token ve kullanıcı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: E-posta + şifre ile giriş
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 72
+      responses:
+        '200':
+          description: Token ve kullanıcı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      summary: Oturum kullanıcısı (DB'den)
+      responses:
+        '200':
+          description: Kullanıcı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/cvs:
+    get:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: Adayın CV'leri (rawText hariç)
+      responses:
+        '200':
+          description: CV listesi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CvSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: CV oluştur (candidate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvInput'
+      responses:
+        '201':
+          description: Oluşturulan CV
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cv'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/cvs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    get:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: CV detayı (rawText dahil)
+      responses:
+        '200':
+          description: CV
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cv'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: CV güncelle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvUpdate'
+      responses:
+        '200':
+          description: Güncel CV
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cv'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: CV sil
+      responses:
+        '204':
+          description: Silindi
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/cvs/{id}/activate:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    post:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: CV'yi aktif yap
+      responses:
+        '200':
+          description: Aktif CV
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cv'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/cvs/{id}/file:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    post:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: PDF yükle (max 5 MB); metin çıkar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: CV + dosya metadata + rawText
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cv'
+                  meta:
+                    type: object
+                    properties:
+                      textExtracted:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/cvs/{id}/soap-summary:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    get:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: SOAP CvService.GetCvSummary köprüsü
+      responses:
+        '200':
+          description: SOAP özeti
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SoapCvSummary'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/cvs/{id}/soap-validation:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    get:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: SOAP CvService.ValidateCv köprüsü
+      responses:
+        '200':
+          description: SOAP doğrulama
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SoapCvValidation'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/cvs/{id}/grpc-analysis:
+    parameters:
+      - $ref: '#/components/parameters/CvId'
+    get:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: gRPC CvAnalysisService.AnalyzeCv köprüsü
+      responses:
+        '200':
+          description: gRPC analiz
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrpcCvAnalysis'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/jobs:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: İlanları listele
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [internal, jooble]
+      responses:
+        '200':
+          description: İlan listesi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Kurum içi ilan oluştur (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobInput'
+      responses:
+        '201':
+          description: Oluşturulan ilan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/jobs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: İlan detayı
+      responses:
+        '200':
+          description: İlan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Kurum içi ilan güncelle (employer, sahip)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobUpdate'
+      responses:
+        '200':
+          description: Güncel ilan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Kurum içi ilan sil (employer, sahip)
+      responses:
+        '204':
+          description: Silindi
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/jobs/{id}/match:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: CV ↔ ilan uyum skoru (candidate)
+      parameters:
+        - name: cvId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Uyum sonucu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MatchResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/jobs/{id}/apply:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: İlana başvur (candidate)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyRequest'
+      responses:
+        '201':
+          description: Başvuru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/jobs/{id}/applicants:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: İlan başvuranları (employer, sahip)
+      responses:
+        '200':
+          description: Başvuranlar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApplicationWithCv'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications:
+    get:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Adayın başvuruları
+      responses:
+        '200':
+          description: Başvurular
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApplicationWithJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/applications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Başvuru detayı (candidate)
+      responses:
+        '200':
+          description: Başvuru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ApplicationWithJob'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Başvuruyu geri çek (candidate)
+      responses:
+        '204':
+          description: Geri çekildi
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    patch:
+      tags: [Applications]
+      security:
+        - bearerAuth: []
+      summary: Başvuru durumunu güncelle (employer, ilan sahibi)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationStatusUpdate'
+      responses:
+        '200':
+          description: Güncel başvuru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/jobs/jooble/status:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Jooble key/fixture durumu
+      responses:
+        '200':
+          description: Durum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/JoobleStatus'
+
+  /api/jobs/jooble/search:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Jooble'da canlı ara (DB'ye yazmadan)
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+        - name: resultOnPage
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Normalize edilmiş Jooble sonuçları
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      provider:
+                        type: string
+                        enum: [jooble, fixture]
+                      totalCount:
+                        type: integer
+                      rawCount:
+                        type: integer
+                      matchedCount:
+                        type: integer
+                      queryUsed:
+                        type: string
+                      fallback:
+                        type: boolean
+                      cached:
+                        type: boolean
+                      page:
+                        type: integer
+                      jobs:
+                        type: array
+                        items:
+                          type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/jobs/lever/search:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: "Şirket kariyer sayfalarında canlı ara (Lever: Trendyol, Peak Games, DreamGames)"
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+        - name: resultOnPage
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Normalize edilmiş Lever sonuçları
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      source:
+                        type: string
+                        example: lever
+                      provider:
+                        type: string
+                        example: lever
+                      totalCount:
+                        type: integer
+                      rawCount:
+                        type: integer
+                      matchedCount:
+                        type: integer
+                      boards:
+                        type: array
+                        items:
+                          type: object
+                      jobs:
+                        type: array
+                        items:
+                          type: object
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/jobs/lever/import:
+    post:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Lever sonuçlarını masaya aktar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q:
+                  type: string
+                city:
+                  type: string
+                resultOnPage:
+                  type: integer
+      responses:
+        '201':
+          description: Import sonucu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/jobs/lever/status:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Lever kaynak durumu
+      responses:
+        '200':
+          description: Kaynak durumu
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/jobs/jooble/import:
+    post:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Jooble'dan ilan çek ve upsert et (key yoksa fixture)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoobleImport'
+      responses:
+        '201':
+          description: Import sonucu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/JoobleImportResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CvId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    JobId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Geçersiz istek
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok/geçersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Rol/yetki yetersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Kayıt bulunamadı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Kayıt zaten var
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadGateway:
+      description: Alt servis hatası (SOAP/gRPC/Jooble)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [candidate, employer, admin]
+        name:
+          type: string
+
+    CvFile:
+      type: object
+      properties:
+        originalName:
+          type: string
+        storedName:
+          type: string
+        path:
+          type: string
+        mimeType:
+          type: string
+        size:
+          type: integer
+        sha256:
+          type: string
+
+    CvSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidateId:
+          type: string
+        title:
+          type: string
+        headline:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+        experienceCount:
+          type: integer
+        experiences:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        education:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        isActive:
+          type: boolean
+        file:
+          allOf:
+            - $ref: '#/components/schemas/CvFile'
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Cv:
+      allOf:
+        - $ref: '#/components/schemas/CvSummary'
+        - type: object
+          properties:
+            rawText:
+              type: string
+              nullable: true
+            parsedJson:
+              type: object
+              nullable: true
+
+    CvInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        headline:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 4000
+        skills:
+          type: array
+          items:
+            type: string
+        experiences:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        education:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        isActive:
+          type: boolean
+
+    CvUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        headline:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 4000
+        skills:
+          type: array
+          items:
+            type: string
+        experiences:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        education:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        isActive:
+          type: boolean
+
+    JobSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        company:
+          type: string
+        city:
+          type: string
+        source:
+          type: string
+          enum: [internal, jooble]
+        status:
+          type: string
+          enum: [open, closed]
+        url:
+          type: string
+
+    MatchComponents:
+      type: object
+      properties:
+        skills:
+          type: integer
+        text:
+          type: integer
+        experience:
+          type: integer
+
+    MatchResult:
+      type: object
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        jobTitle:
+          type: string
+        cvId:
+          type: string
+          format: uuid
+        cvTitle:
+          type: string
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        components:
+          $ref: '#/components/schemas/MatchComponents'
+        matchedSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        modelVersion:
+          type: string
+
+    ApplyRequest:
+      type: object
+      properties:
+        cvId:
+          type: string
+          format: uuid
+
+    ApplicationStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [shortlisted, rejected, interview]
+
+    Application:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidateId:
+          type: string
+        candidateEmail:
+          type: string
+          nullable: true
+        candidateName:
+          type: string
+          nullable: true
+        jobId:
+          type: string
+          format: uuid
+        cvId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [applied, shortlisted, rejected, interview, withdrawn]
+        matchScore:
+          type: integer
+        matchComponents:
+          $ref: '#/components/schemas/MatchComponents'
+        matchedSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        modelVersion:
+          type: string
+        appliedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ApplicationWithJob:
+      allOf:
+        - $ref: '#/components/schemas/Application'
+        - type: object
+          properties:
+            job:
+              allOf:
+                - $ref: '#/components/schemas/JobSummary'
+              nullable: true
+
+    ApplicationWithCv:
+      allOf:
+        - $ref: '#/components/schemas/Application'
+        - type: object
+          properties:
+            cv:
+              allOf:
+                - $ref: '#/components/schemas/CvSummary'
+              nullable: true
+
+    SoapCvSummary:
+      type: object
+      properties:
+        found:
+          type: boolean
+        id:
+          type: string
+        title:
+          type: string
+        headline:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        experienceCount:
+          type: integer
+        hasPdf:
+          type: boolean
+        rawTextLength:
+          type: integer
+
+    SoapCvValidation:
+      type: object
+      properties:
+        found:
+          type: boolean
+        cvId:
+          type: string
+        completenessScore:
+          type: integer
+        hasTitle:
+          type: boolean
+        hasSummary:
+          type: boolean
+        hasSkills:
+          type: boolean
+        hasExperience:
+          type: boolean
+        hasPdf:
+          type: boolean
+
+    GrpcCvAnalysis:
+      type: object
+      properties:
+        found:
+          type: boolean
+        cv_id:
+          type: string
+        skills_count:
+          type: integer
+        experience_count:
+          type: integer
+        education_count:
+          type: integer
+        project_count:
+          type: integer
+        has_pdf:
+          type: boolean
+        raw_text_length:
+          type: integer
+        completeness_score:
+          type: integer
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [internal, jooble]
+        externalId:
+          type: string
+          nullable: true
+        employerId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        company:
+          type: string
+        city:
+          type: string
+        description:
+          type: string
+        snippet:
+          type: string
+        salary:
+          type: string
+        employmentType:
+          type: string
+        url:
+          type: string
+        postedAt:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [open, closed]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    JobInput:
+      type: object
+      required: [title, company]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        company:
+          type: string
+          maxLength: 200
+        city:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 10000
+        salary:
+          type: string
+          maxLength: 100
+        employmentType:
+          type: string
+          maxLength: 100
+        skills:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [open, closed]
+
+    JobUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        company:
+          type: string
+          maxLength: 200
+        city:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 10000
+        salary:
+          type: string
+          maxLength: 100
+        employmentType:
+          type: string
+          maxLength: 100
+        skills:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [open, closed]
+
+    JoobleStatus:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        provider:
+          type: string
+          enum: [jooble, fixture]
+        baseUrl:
+          type: string
+        dailyLimit:
+          type: integer
+        note:
+          type: string
+
+    JoobleImport:
+      type: object
+      required: [keywords, location]
+      properties:
+        keywords:
+          type: string
+          maxLength: 200
+        location:
+          type: string
+          maxLength: 100
+        page:
+          type: integer
+          minimum: 1
+          maximum: 10
+        resultOnPage:
+          type: integer
+          minimum: 1
+          maximum: 50
+
+    JoobleImportResult:
+      type: object
+      properties:
+        provider:
+          type: string
+          enum: [jooble, fixture]
+        totalCount:
+          type: integer
+        created:
+          type: integer
+        updated:
+          type: integer
+        cached:
+          type: boolean
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'

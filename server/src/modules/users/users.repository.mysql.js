@@ -1,0 +1,76 @@
+import { pool } from '../../db.js';
+
+function toSqlDate(value) {
+  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
+}
+
+function toIso(value) {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toPublicUser(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    name: row.name,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at)
+  };
+}
+
+async function findById(id) {
+  const [rows] = await pool.execute('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
+  return rows[0] ? toPublicUser(rows[0]) : null;
+}
+
+async function findByEmailWithPassword(email) {
+  const [rows] = await pool.execute(
+    'SELECT * FROM users WHERE email = ? LIMIT 1',
+    [email]
+  );
+  if (!rows[0]) return null;
+
+  return {
+    ...toPublicUser(rows[0]),
+    passwordHash: rows[0].password_hash
+  };
+}
+
+async function createWithPassword({ id, email, role, name, passwordHash }) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      `INSERT INTO users (id, email, role, name, password_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, email, role, name, passwordHash, timestamp, timestamp]
+    );
+
+    if (role === 'candidate') {
+      await connection.execute(
+        `INSERT INTO candidate_profiles
+           (user_id, headline, summary, city_id, created_at, updated_at)
+         VALUES (?, NULL, NULL, NULL, ?, ?)`,
+        [id, timestamp, timestamp]
+      );
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  return findById(id);
+}
+
+export const usersRepository = {
+  createWithPassword,
+  findById,
+  findByEmailWithPassword
+};

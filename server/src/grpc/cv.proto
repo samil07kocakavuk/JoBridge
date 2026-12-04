@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package cv;
+
+service CvAnalysisService {
+  rpc AnalyzeCv (AnalyzeCvRequest) returns (CvAnalysis);
+}
+
+message AnalyzeCvRequest {
+  string cv_id = 1;
+}
+
+message CvAnalysis {
+  bool found = 1;
+  string cv_id = 2;
+  int32 skills_count = 3;
+  int32 experience_count = 4;
+  int32 education_count = 5;
+  int32 project_count = 6;
+  bool has_pdf = 7;
+  int32 raw_text_length = 8;
+  int32 completeness_score = 9;
+}

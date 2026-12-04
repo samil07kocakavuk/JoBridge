@@ -1,0 +1,35 @@
+query_label
+Q1: job feed by source (source, posted_at)
+EXPLAIN
+-> Sort: job_postings.posted_at DESC  (cost=15.5 rows=50) (actual time=0.237..0.256 rows=50 loops=1)
+    -> Index lookup on job_postings using uq_job_source_external (source='jooble')  (cost=15.5 rows=50) (actual time=0.0223..0.198 rows=50 loops=1)
+
+query_label
+Q2: employer shortlist (job_id, match_score, applied_at)
+EXPLAIN
+-> Sort: applications.match_score DESC, applications.applied_at  (cost=70 rows=200) (actual time=0.85..0.895 rows=200 loops=1)
+    -> Index lookup on applications using idx_application_job_score (job_id='seed-job-0001'), with index condition: (applications.job_id = 'seed-job-0001')  (cost=70 rows=200) (actual time=0.0167..0.717 rows=200 loops=1)
+
+query_label
+Q3: candidate applications (candidate_id, applied_at)
+EXPLAIN
+-> Index lookup on applications using idx_application_candidate (candidate_id='seed-cand-0001') (reverse)  (cost=8.75 rows=25) (actual time=0.015..0.144 rows=25 loops=1)
+
+query_label
+Q4: city skill demand view
+EXPLAIN
+-> Limit: 10 row(s)  (cost=2.6..2.6 rows=0) (actual time=9.73..9.73 rows=10 loops=1)
+    -> Sort: vw_city_skill_demand.demand DESC, limit input to 10 row(s) per chunk  (cost=2.6..2.6 rows=0) (actual time=9.73..9.73 rows=10 loops=1)
+        -> Table scan on vw_city_skill_demand  (cost=2.5..2.5 rows=0) (actual time=9.66..9.68 rows=121 loops=1)
+            -> Materialize  (cost=0..0 rows=0) (actual time=9.66..9.66 rows=121 loops=1)
+                -> Group aggregate: count(distinct job_requirements.job_id)  (actual time=7.67..9.59 rows=121 loops=1)
+                    -> Sort: ci.id, ci.`name`, s.id, s.`name`  (actual time=7.63..7.81 rows=2153 loops=1)
+                        -> Stream results  (cost=1182 rows=2153) (actual time=0.0489..6.29 rows=2153 loops=1)
+                            -> Nested loop inner join  (cost=1182 rows=2153) (actual time=0.0469..5.65 rows=2153 loops=1)
+                                -> Nested loop inner join  (cost=429 rows=2153) (actual time=0.043..3.38 rows=2153 loops=1)
+                                    -> Nested loop inner join  (cost=61.3 rows=551) (actual time=0.0333..0.263 rows=551 loops=1)
+                                        -> Covering index scan on ci using uq_cities_name  (cost=1.25 rows=10) (actual time=0.01..0.015 rows=10 loops=1)
+                                        -> Covering index lookup on j using fk_job_city (city_id=ci.id)  (cost=1.05 rows=55.1) (actual time=0.00504..0.0205 rows=55.1 loops=10)
+                                    -> Covering index lookup on jr using PRIMARY (job_id=j.id)  (cost=0.277 rows=3.91) (actual time=0.00432..0.00527 rows=3.91 loops=551)
+                                -> Single-row index lookup on s using PRIMARY (id=jr.skill_id)  (cost=0.25 rows=1) (actual time=837e-6..871e-6 rows=1 loops=2153)
+
