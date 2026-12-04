@@ -73,6 +73,15 @@ export function listJobs(params = {}) {
   return apiFetch(`/jobs${suffix}`);
 }
 
+export function getRecommendedJobs(params = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/jobs/recommended${suffix}`);
+}
+
 export function getJob(id) {
   return apiFetch(`/jobs/${id}`);
 }

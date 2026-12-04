@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { applyToJob, getJoobleStatus, importJoobleJobs, importLeverJobs, listApplications, listJobs, searchJoobleLive, searchLeverLive } from '../api';
+import { applyToJob, getJoobleStatus, getRecommendedJobs, importJoobleJobs, importLeverJobs, listApplications, listJobs, searchJoobleLive, searchLeverLive } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -24,6 +24,8 @@ const liveError = ref('');
 const lastImport = ref(null);
 const liveQuery = ref({ q: '', city: '', source: 'jooble' });
 const visibleCount = ref(12);
+const mode = ref('all');
+const recommendedCv = ref(null);
 
 const filters = reactive({ q: '', city: '' });
 
@@ -65,6 +67,8 @@ async function loadApplications() {
 async function loadJobs() {
   loading.value = true;
   visibleCount.value = 12;
+  mode.value = 'all';
+  recommendedCv.value = null;
   try {
     jobs.value = await listJobs({
       q: filters.q || undefined,
@@ -72,6 +76,28 @@ async function loadJobs() {
     });
   } catch (error) {
     ElMessage.error(error.message);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadRecommended() {
+  loading.value = true;
+  visibleCount.value = 12;
+  try {
+    const result = await getRecommendedJobs({
+      q: filters.q || undefined,
+      city: filters.city || undefined
+    });
+    jobs.value = result.jobs;
+    recommendedCv.value = result.cv;
+    mode.value = 'recommended';
+  } catch (error) {
+    if (error.payload?.error?.code === 'CV_REQUIRED') {
+      ElMessage.warning('Öneriler için önce bir CV oluştur');
+    } else {
+      ElMessage.error(error.message);
+    }
   } finally {
     loading.value = false;
   }
@@ -214,6 +240,16 @@ onMounted(async () => {
         </div>
       </template>
       <template #actions>
+        <button
+          v-if="auth.isCandidate"
+          type="button"
+          class="btn"
+          :class="mode === 'recommended' ? 'btn--ghost' : 'btn--primary'"
+          :disabled="loading"
+          @click="mode === 'recommended' ? loadJobs() : loadRecommended()"
+        >
+          {{ mode === 'recommended' ? 'Tüm ilanlar' : 'Bana en uygun' }}
+        </button>
         <router-link v-if="auth.isEmployer" to="/jobs/new" class="btn btn--primary">
           Yeni ilan <span class="arrow">→</span>
         </router-link>
@@ -385,10 +421,20 @@ onMounted(async () => {
       </template>
     </section>
 
+    <div v-if="mode === 'recommended'" class="recommend-banner">
+      <span>
+        <strong>{{ recommendedCv?.title || 'Aktif CV' }}</strong> ile skora göre sıralı
+        · {{ recommendedCv?.skills?.length ?? 0 }} yetkinlik
+      </span>
+      <router-link to="/cvs" class="text-link small">CV değiştir <span class="arrow">→</span></router-link>
+    </div>
+
     <div class="results-bar">
-      <p class="mono small muted">Masadaki ilanlar · {{ jobs.length }} kayıt · {{ displayJobs.length }} gösteriliyor</p>
+      <p class="mono small muted">
+        {{ mode === 'recommended' ? 'Bana uygun' : 'Masadaki ilanlar' }} · {{ jobs.length }} kayıt · {{ displayJobs.length }} gösteriliyor
+      </p>
       <p class="mono small muted results-bar__meta">
-        {{ filters.city ? `Şehir: ${filters.city}` : 'Tüm şehirler' }} · Yeni → eski
+        {{ filters.city ? `Şehir: ${filters.city}` : 'Tüm şehirler' }} · {{ mode === 'recommended' ? 'Skor ↓' : 'Yeni → eski' }}
       </p>
     </div>
 
@@ -446,6 +492,11 @@ onMounted(async () => {
         </div>
 
         <div class="ledger__aside">
+          <div v-if="job.match" class="match-compact">
+            <strong>{{ job.match.score }}</strong>
+            <span>/100 uyum</span>
+            <small v-if="job.match.missingSkills?.length">{{ job.match.missingSkills.length }} eksik</small>
+          </div>
           <StatusPill :status="job.status" />
           <div class="ledger__actions">
             <router-link
@@ -453,6 +504,13 @@ onMounted(async () => {
               class="btn btn--sm"
             >
               Detay
+            </router-link>
+            <router-link
+              v-if="job.match"
+              :to="{ name: 'job-gap', params: { id: job.id } }"
+              class="btn btn--sm btn--ghost"
+            >
+              Gap
             </router-link>
             <button
               v-if="auth.isCandidate && !applicationFor(job.id) && job.status === 'open'"

@@ -2,15 +2,15 @@
 
 Kaynaklar yeniden okundu:
 
-- `Veritabanı/Veritabanı.txt` — DB dersi RDBS track isterleri
+- `Veritabanı/Veritabanı.txt` — veri katmanı isterleri
 - `soa/DOC-20261012-WA0002(3)(1).pdf` — SOA proje önerisi ve vaat edilen ürün
 - `PROJE_PLANI.md` — ekip kapsam kararları
 - Mevcut kod (`server/src`, `web/src`, `db/migrations`)
 
 ## 1. Kısa hüküm
 
-- **DB dersi isterleri:** çekirdek olarak tamam. 10 tablo, 5 view, 2 SP, 2 UDF, constraint'ler, performans, roller/maskeleme, front-end var.
-- **SOA dersi asgari isterleri:** tamam. 6 katman dokümanı, SOAP, gRPC, Node/Vue API, Jooble/Lever hazır API.
+- **Veri katmanı isterleri:** çekirdek olarak tamam. 10 tablo, 5 view, 2 SP, 2 UDF, constraint'ler, performans, roller/maskeleme, front-end var.
+- **Servis katmanı asgari isterleri:** tamam. 6 katman dokümanı, SOAP, gRPC, Node/Vue API, Jooble/Lever hazır API.
 - **SOA önerisinde vaat edilen ürün:** **tamam değil.** Şu an çalışan şey bir MVP: hesap, CV (temel), ilan, kural tabanlı skor, başvuru, işveren başvuran listesi.
 - Eksik olan ana parçalar: **LLM CV parse/adaptasyon, semantik skor, teknik test, chatbot/mesajlaşma, Meet entegrasyonu, bildirim, aday profil ekranı, CV eğitim/proje düzenleme, yüksek skor filtreleme.**
 
@@ -25,10 +25,10 @@ Kaynaklar yeniden okundu:
 | 5 | Canlı CV önizleme | Var | Form yanında canlı önizleme |
 | 6 | Birden fazla CV şablonu | Var | Editoryal + klasik; `cvs.template` |
 | 7 | CV'yi ilana adapte etme | **Yok** | “CV'mi bu ilana uyarla”, yalnızca gerçek deneyimden üretim, guardrail |
-| 8 | Eksik yetkinlik raporu | Kısmi | Job detail'de matched/missing skill var; **ayrı gap raporu + öneri** yok |
+| 8 | Eksik yetkinlik raporu | Var | `/jobs/:id/gap` ayrı gap raporu |
 | 9 | Jooble canlı ilanlar | Var | Jooble + Lever; canlı arama, keyword/city filtre |
 | 10 | Dinamik uyum skoru | Var ama **kural tabanlı** | Skill %60 + metin Jaccard %25 + deneyim %15; **semantik/embedding değil** |
-| 11 | En yüksek skorlu ilanlar filtresi | **Yok** | Adayın başvurabileceği ilanları skora göre sıralama/filtre |
+| 11 | En yüksek skorlu ilanlar filtresi | Var | `/jobs/recommended` + “Bana en uygun” |
 | 12 | İşveren ilan açma | Var | Kurum içi ilan CRUD |
 | 13 | Başvuranları skora göre sıralama | Var | Sadece matchScore; **teknik test puanı yok** |
 | 14 | Aday özet karnesi | Kısmi | Skill/components var; **teknik test cevapları, güçlü/zayıf yön özeti** yok |
@@ -45,7 +45,7 @@ Kaynaklar yeniden okundu:
 | 25 | İşveren şirket profili | **Yok** | `companies` var; UI yok |
 | 26 | Semantik eşleştirme | **Yok** | LLM/embedding tabanlı skor veya hibrit skor |
 | 27 | LinkedIn/Kariyer.net verisi | Yok | Resmî API/partner gerekir; scraping yapılmayacak |
-| 28 | PostgreSQL (öneride) | MySQL | DB dersi RDBS track'i için bilinçli sapma; dokümante |
+| 28 | PostgreSQL (öneride) | MySQL | Veri katmanı için bilinçli sapma; dokümante |
 
 ## 3. Veri modeli eksikleri
 

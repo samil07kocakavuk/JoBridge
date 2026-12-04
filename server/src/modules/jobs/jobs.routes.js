@@ -7,7 +7,8 @@ import {
   jobUpdateSchema,
   joobleImportSchema,
   joobleSearchSchema,
-  leverSearchSchema
+  leverSearchSchema,
+  recommendedQuerySchema
 } from './jobs.schemas.js';
 import * as jobsService from './jobs.service.js';
 import { applySchema, matchQuerySchema } from '../applications/applications.schemas.js';
@@ -70,6 +71,17 @@ router.post(
     const input = joobleImportSchema.parse(req.body);
     const result = await jobsService.importJoobleJobs(input);
     res.status(201).json({ data: result });
+  })
+);
+
+router.get(
+  '/recommended',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const query = recommendedQuerySchema.parse(req.query);
+    const result = await jobsService.listRecommendedJobs(req.user.sub, query);
+    res.json({ data: result });
   })
 );
 

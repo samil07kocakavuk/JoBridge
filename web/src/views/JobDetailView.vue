@@ -205,6 +205,14 @@ onMounted(load);
                 <SkillList :skills="match.missingSkills ?? []" variant="missing" label="Eksik" />
               </div>
 
+              <router-link
+                :to="{ name: 'job-gap', params: { id: job.id } }"
+                class="text-link small"
+                style="display: inline-block; margin-top: 12px"
+              >
+                Detaylı gap raporu <span class="arrow">→</span>
+              </router-link>
+
               <div class="cluster" style="margin-top: 16px">
                 <StatusPill v-if="application" :status="application.status" />
                 <span v-if="application" class="mono small muted">

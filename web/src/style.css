@@ -1405,6 +1405,59 @@ a.ledger__row:hover {
   color: var(--ink);
 }
 
+.recommend-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--olive);
+  background: rgba(86, 102, 65, 0.06);
+  color: var(--olive);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.recommend-banner strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.match-compact {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  text-align: right;
+}
+
+.match-compact strong {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 0.9;
+}
+
+.match-compact span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.match-compact small {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .results-bar {
   display: flex;
   justify-content: space-between;

@@ -3,10 +3,7 @@
 **GitHub:** https://github.com/samil07kocakavuk/JoBridge  
 UI markası: **İstihdam Masası**.
 
-Tek proje, iki ders:
-
-- **Veritabanı dersi:** MySQL 8.4, RDBS track (6+ varlık, normalizasyon, constraint, 5 view, 2 SP, 2 UDF, yetki/maskeleme, front-end).
-- **SOA dersi:** 6 katman, SOAP, gRPC, Node.js/Vue.js API, Jooble + Lever.
+JoBridge; aday CV'si, canlı ilanlar, eşleştirme, başvuru ve işveren başvuru havuzunu tek akışta birleştirir. MySQL + Node.js/Express + Vue 3; SOAP ve gRPC servisleri aynı ürünün parçası.
 
 Detaylı plan: `PROJE_PLANI.md`. Kalan işler: `docs/YAPILACAKLAR.md`. Kurulum: `docs/SETUP.md`. Fonksiyonel eksik analizi: `docs/URUN_GEREKSINIMLERI.md`. LLM/Meet hariç TODO: `docs/TODO_FONKSIYONEL.md`. Google Meet ilk aşama issue: [#1](https://github.com/samil07kocakavuk/JoBridge/issues/1).
 
@@ -32,7 +29,8 @@ Adım 17: Jooble canlı arama paneli; benchmark seed ilanları kullanıcı feed'
 Adım 18: Lever kaynağı (Trendyol / Peak Games / DreamGames) + çok kaynaklı canlı arama.  
 Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.  
 Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.  
-Adım 21: PDF/LinkedIn ön-doldurma, canlı CV önizleme ve 2 şablon.
+Adım 21: PDF/LinkedIn ön-doldurma, canlı CV önizleme ve 2 şablon.  
+Adım 22: “Bana en uygun ilanlar” skor sıralaması + gap raporu ekranı.
 
 ## Teknoloji
 
@@ -228,6 +226,7 @@ Ekran görüntüleri: `docs/cv-list.png`, `docs/cv-detail.png`, `docs/cv-pdf-tex
 | Method | Path | Yetki | Açıklama |
 |---|---|---|---|
 | GET | `/api/jobs` | auth | İlanları listele (`q`, `city`, `source`) |
+| GET | `/api/jobs/recommended` | candidate | Aktif CV’ye göre skor sıralı ilanlar |
 | GET | `/api/jobs/:id` | auth | İlan detayı |
 | POST | `/api/jobs` | employer | Kurum içi ilan oluştur |
 | PATCH | `/api/jobs/:id` | employer | Kendi ilanını güncelle |
@@ -329,7 +328,6 @@ npm run dev
 - `docs/protocol-evidence.md` — ham SOAP istek/yanıt ve gRPC çıktısı.
 - `docs/openapi.yaml` — REST API kontratı (OpenAPI 3.0.3).
 
-Not: SOA projesi notun %20'si; slayttaki takvimde final sunumları 21.12.2026 / 28.12.2026 görünüyor (teyit et).
 
 ## DB şeması
 

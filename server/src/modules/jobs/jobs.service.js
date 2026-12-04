@@ -4,6 +4,9 @@ import { jobsRepository } from './jobs.repository.js';
 import { getJoobleStatus, searchJooble } from '../../integrations/jooble/jooble.client.js';
 import { getLeverStatus, searchLever } from '../../integrations/lever/lever.client.js';
 import { normalizeJoobleJob } from '../../integrations/jooble/jooble.normalizer.js';
+import { cvRepository } from '../cv/cv.repository.js';
+import { applicationsRepository } from '../applications/applications.repository.js';
+import { computeMatch } from '../matching/matching.service.js';
 
 function now() {
   return new Date().toISOString();
@@ -201,6 +204,50 @@ export async function importJoobleJobs({ keywords, location, page, resultOnPage 
     created,
     updated,
     jobs
+  };
+}
+
+export async function listRecommendedJobs(candidateId, { q, city, source, cvId } = {}) {
+  const cvs = await cvRepository.listByCandidate(candidateId);
+  const cv = cvId
+    ? cvs.find((item) => item.id === cvId)
+    : cvs.find((item) => item.isActive) ?? cvs[0];
+
+  if (!cv) {
+    throw new AppError('CV_REQUIRED', 'Öneriler için önce bir CV oluştur', 400);
+  }
+
+  const jobs = await jobsRepository.list({ q, city, source });
+  const applications = await applicationsRepository.listByCandidate(candidateId);
+  const applicationByJob = new Map(applications.map((item) => [item.jobId, item]));
+
+  const scored = jobs.map((job) => {
+    const match = computeMatch(cv, job);
+    const application = applicationByJob.get(job.id);
+    return {
+      ...job,
+      match,
+      application: application
+        ? { id: application.id, status: application.status, appliedAt: application.appliedAt }
+        : null
+    };
+  });
+
+  scored.sort((left, right) => {
+    const diff = right.match.score - left.match.score;
+    if (diff !== 0) return diff;
+    return String(right.postedAt ?? '').localeCompare(String(left.postedAt ?? ''));
+  });
+
+  return {
+    cv: {
+      id: cv.id,
+      title: cv.title,
+      headline: cv.headline,
+      skills: cv.skills ?? []
+    },
+    count: scored.length,
+    jobs: scored
   };
 }
 

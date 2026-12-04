@@ -19,6 +19,13 @@ export const jobListQuerySchema = z.object({
   source: z.enum(['internal', 'jooble', 'lever']).optional()
 });
 
+export const recommendedQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  city: z.string().trim().max(100).optional(),
+  source: z.enum(['internal', 'jooble', 'lever']).optional(),
+  cvId: z.string().trim().max(64).optional()
+});
+
 export const joobleImportSchema = z.object({
   keywords: z.string().trim().min(1).max(200),
   location: z.string().trim().min(1).max(100),

@@ -20,7 +20,7 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 - [x] CV CRUD + PDF metin çıkarma + aktif CV
 - [x] İlan: kurum içi + Jooble + Lever; canlı arama/filtre
 - [x] Kural tabanlı match skoru + başvuru + işveren başvuran listesi
-- [x] DB dersi çekirdeği: 10 tablo, 5 view, 2 SP, 2 UDF, roller/maskeleme, performans
+- [x] Veri katmanı: 10 tablo, 5 view, 2 SP, 2 UDF, roller/maskeleme, performans
 - [x] SOA asgari: 6 katman, SOAP, gRPC, Node/Vue
 - [x] Demo aday/işveren, CV, ilan, başvuru
 - [x] UI/UX + mobil
@@ -105,13 +105,13 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 3. İlan ve eşleştirme
 
-- [ ] **“Bana en uygun ilanlar”**
+- [x] **“Bana en uygun ilanlar”** (aktif CV + skor sıralaması)
   - Adayın aktif CV'siyle her ilan için skor hesapla
   - Skora göre sırala/filtrele (`minScore`)
   - Kabul: aday en yüksek skorlu ilanları tek tıkla görüyor.
   - Boyut: M
 
-- [ ] **Gap raporu ekranı**
+- [x] **Gap raporu ekranı** (`/jobs/:id/gap`)
   - İlan bazında eksik yetkinlikler + mevcut yetkinlikler
   - Mevcut `missingSkills`/`vw_candidate_gap_report` kullan
   - Kabul: `/jobs/:id/gap` veya detayda ayrı rapor.

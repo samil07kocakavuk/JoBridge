@@ -544,6 +544,38 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/jobs/recommended:
+    get:
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+      summary: Adayın aktif CV'sine göre skor sıralı ilanlar
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [internal, jooble, lever]
+        - name: cvId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Skor sıralı ilanlar
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/jobs/{id}/match:
     parameters:
       - $ref: '#/components/parameters/JobId'

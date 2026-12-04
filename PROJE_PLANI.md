@@ -1,24 +1,23 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
 Son güncelleme: 2026-11-30  
-Durum: Adım 21 — Profil, CV eğitim/proje, PDF ön-doldurma, canlı önizleme ve 2 şablon tamamlandı.
+Durum: Adım 22 — Profil, CV editörü, PDF ön-doldurma, şablonlar, skor sıralı ilanlar ve gap raporu tamamlandı.
 
 Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
 
 Kaynaklar:
 
-- `Veritabanı/Veritabanı.txt` — DB dersi isterleri (track seçimli).
+- `Veritabanı/Veritabanı.txt` — veri katmanı isterleri.
 - `soa/DOC-20261012-WA0002(3)(1).pdf` — SOA proje önerisi (ekip hazırladı).
-- SOA dersinin gerçek isterleri (ekip teyit etti): 6 katmanlı SOA, SOAP, gRPC, Node.js/Vue.js API, en az 1 hazır API.
+- Servis katmanı isterleri: 6 katmanlı mimari, SOAP, gRPC, Node.js/Vue.js API, en az 1 hazır API.
 
 ## 1. Kararlar
 
 | Konu | Karar |
 |---|---|
-| Proje sayısı | Tek proje, iki ders |
-| DB dersi track'i | **MySQL 8.0/8.4 — RDBS track** |
+| Veri tabanı | **MySQL 8.0/8.4** |
 | MsSQL/SSAS/SSIS | **Kapsam dışı** (veri ambarı, küp, .NET ADOMD, SSDT yok) |
-| SOA | 6 katman + SOAP + gRPC + Node.js/Vue.js + Jooble |
+| Servis mimarisi | 6 katman + SOAP + gRPC + Node.js/Vue.js + Jooble/Lever |
 | Ortam | Sadece localhost; canlıya alma yok |
 | LLM | Kapsamda (Gemini önerilir); core sonrası |
 | Google Meet | Kapsamda; core sonrası |
@@ -51,8 +50,8 @@ Kaynaklar:
 
 | Alan | Kapsam |
 |---|---|
-| DB dersi | 6+ varlık, normalizasyon, 5 constraint/3 tür, performans, 2 SP, 5 view, 2 UDF, yetki/maskeleme, Vue front-end |
-| SOA dersi | 6 katman, SOAP, gRPC, Node.js/Vue.js API, Jooble |
+| Veri katmanı | 6+ varlık, normalizasyon, 5 constraint/3 tür, performans, 2 SP, 5 view, 2 UDF, yetki/maskeleme, Vue front-end |
+| Servis katmanı | 6 katman, SOAP, gRPC, Node.js/Vue.js API, Jooble/Lever |
 | Ürün | CV, ilan, skor, başvuru, teknik test, işveren shortlist, mülakat |
 | Ek | LLM gap/özet, Google Meet linki |
 | Çıkan | SSAS, SSIS, veri ambarı, OLAP küp, .NET ADOMD köprüsü, SSDT/Visual Studio |
@@ -123,7 +122,7 @@ Localhost bileşenleri:
 - Jooble ham payload → `job_postings.raw_payload` (JSON); normalize alanlar aynı tabloda; gereksinimler `job_requirements`.
 - Meet kaydı yok.
 
-## 5. DB dersi isterleri → karşılık
+## 5. Veri katmanı isterleri → karşılık
 
 | İster | Karşılık | Kanıt |
 |---|---|---|
@@ -145,7 +144,7 @@ Notlar:
 - Stored function tablo döndüremez; gap analizi view veya SP ile yapılır.
 - Materialized view yok; özet tablo + periyodik yenileme kullanılır.
 
-## 6. SOA isterleri → karşılık
+## 6. Servis katmanı isterleri → karşılık
 
 | İster | Karşılık | Kanıt |
 |---|---|---|
@@ -183,7 +182,7 @@ Notlar:
 
 ## 8. Teslim
 
-| | DB dersi | SOA dersi |
+| | Veri katmanı | Servis katmanı |
 |---|---|---|
 | Deck | ERD, 3NF, constraint, SP/view/UDF, `EXPLAIN`, roller/maskeleme, Vue ekranı | 6 katman, WSDL/SOAP, `.proto`/gRPC, Node/Vue, Jooble |
 | Kanıt | SQL scriptleri, `EXPLAIN` çıktısı, rol demosu | WSDL, `.proto`, API çağrısı, canlı demo |
