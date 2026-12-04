@@ -1,5 +1,7 @@
 # Yapılacaklar — Proje Kalanı
 
+> Fonksiyonel ürün eksikleri ve öneri/mevcut karşılaştırması: `docs/URUN_GEREKSINIMLERI.md`.
+
 Son güncelleme: 2026-11-30  
 Durum: DB çekirdeği + SOA isterleri + auth + UI + Jooble/Lever tamam. Aşağıdaki liste teslim ve ürünü bitirme sırasına göre.
 
