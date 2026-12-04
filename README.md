@@ -8,7 +8,7 @@ Tek proje, iki ders:
 - **Veritabanı dersi:** MySQL 8.4, RDBS track (6+ varlık, normalizasyon, constraint, 5 view, 2 SP, 2 UDF, yetki/maskeleme, front-end).
 - **SOA dersi:** 6 katman, SOAP, gRPC, Node.js/Vue.js API, Jooble + Lever.
 
-Detaylı plan: `PROJE_PLANI.md`. Kalan işler: `docs/YAPILACAKLAR.md`. Kurulum: `docs/SETUP.md`.
+Detaylı plan: `PROJE_PLANI.md`. Kalan işler: `docs/YAPILACAKLAR.md`. Kurulum: `docs/SETUP.md`. Google Meet ilk aşama issue: [#1](https://github.com/samil07kocakavuk/JoBridge/issues/1).
 
 ## Durum
 

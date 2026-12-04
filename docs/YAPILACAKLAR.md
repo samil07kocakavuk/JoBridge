@@ -24,8 +24,9 @@ Durum: DB çekirdeği + SOA isterleri + auth + UI + Jooble/Lever tamam. Aşağı
 ## P0 — Teslim/demo için zorunlu
 
 ### 1. Git + GitHub + Trello
-- [ ] Bu klasörde `git init`; `.env`, `.mysql/`, `uploads/`, `dist/`, `node_modules/` dışarıda kalsın.
-- [ ] GitHub repo oluştur, README'ye repo linki ekle.
+- [x] `git init` + GitHub repo: https://github.com/samil07kocakavuk/JoBridge
+- [x] `.env`, `.mysql/`, `uploads/`, `dist/`, `node_modules/`, ders PDF'leri dışarıda.
+- [x] Collaborator davetleri: @AhmetCanYildiz, @emirersoyy, @EnginKilic16, @yaniych (kabul bekliyor).
 - [ ] Trello/board oluştur; kolonlar: Yapılacak / Devam / Bitti / Sunum.
 - [ ] İki sunuma da **görünür repo + Trello linki** koy.
 - Kabul: Temiz clone'da `npm install`, migration, seed ve uygulama ayağa kalkıyor; linkler sunumlarda var.
@@ -79,7 +80,8 @@ Durum: DB çekirdeği + SOA isterleri + auth + UI + Jooble/Lever tamam. Aşağı
 - Kabul: Başvuru sonrası test oturumu; skor başvuru detayında.
 
 ### 9. Google Calendar/Meet
-- [ ] Google Cloud OAuth client; `GOOGLE_CLIENT_ID/SECRET`.
+- İlk aşama issue: https://github.com/samil07kocakavuk/JoBridge/issues/1
+- [ ] Google Cloud OAuth client; `GOOGLE_CLIENT_ID/SECRET`. İlk aşama issue: #1
 - [ ] Mülakat durumuna geçince etkinlik + Meet linki oluştur.
 - [ ] `interviews.meet_link`, `calendar_event_id` sakla; UI'da göster.
 - Kabul: İşveren “Mülakat” yapınca gerçek Meet linki; adayda görünür.
