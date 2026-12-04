@@ -31,7 +31,8 @@ Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.
 Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.  
 Adım 21: PDF/LinkedIn ön-doldurma, canlı CV önizleme ve 2 şablon.  
 Adım 22: “Bana en uygun ilanlar” skor sıralaması + gap raporu ekranı.  
-Adım 23: İşveren aday karnesi, not/puan ve durum geçmişi.
+Adım 23: İşveren aday karnesi, not/puan ve durum geçmişi.  
+Adım 24: LLM’siz teknik test: soru bankası, süreli oturum, deterministik puanlama ve doğrulanmış skor.
 
 ## Teknoloji
 
@@ -121,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`011` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu).
+Migration: `db/migrations/001`–`012` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test).
 
 ### 4. Ortam değişkenleri
 
@@ -280,6 +281,10 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | GET | `/api/applications` | candidate | Başvurularım |
 | GET | `/api/applications/:id` | candidate | Başvuru detayı |
 | GET | `/api/applications/:id/detail` | employer | Aday karnesi + CV + not + geçmiş |
+| GET | `/api/applications/:id/test` | candidate | Test durumu / sorular |
+| POST | `/api/applications/:id/test/start` | candidate | Test başlat |
+| POST | `/api/applications/:id/test/submit` | candidate | Cevapları gönder |
+| GET | `/api/applications/:id/test-result` | employer | Teknik test sonucu |
 | PATCH | `/api/applications/:id/meta` | employer | Aday notu + 1–5 puan |
 | GET | `/api/applications/:id/history` | auth | Durum geçmişi |
 | PATCH | `/api/applications/:id/status` | employer | Shortlist / mülakat / red |
@@ -342,7 +347,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `011_employer_review.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `012_technical_tests.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

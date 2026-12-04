@@ -29,6 +29,7 @@ const routeLabels = {
   'applicant-detail': 'Aday Karnesi',
   'job-edit': 'İlan Düzenle',
   applications: 'Başvurular',
+  'technical-test': 'Teknik Test',
   profile: 'Profil'
 };
 

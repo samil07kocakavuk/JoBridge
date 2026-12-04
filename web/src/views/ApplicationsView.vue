@@ -134,6 +134,11 @@ onMounted(load);
             </div>
             <div class="cluster" style="margin-top: 12px">
               <StatusPill :status="application.status" />
+              <StatusPill
+                v-if="application.technicalScore != null"
+                tone="success"
+                :label="`Teknik ${application.technicalScore}`"
+              />
               <span v-if="application.matchedSkills?.length" class="mono small muted">
                 {{ application.matchedSkills.slice(0, 3).join(' · ') }}
               </span>
@@ -143,6 +148,13 @@ onMounted(load);
           <div class="ledger__aside">
             <ScoreMeter :score="application.matchScore" tone="olive" />
             <div class="ledger__actions">
+              <router-link
+                v-if="['applied', 'shortlisted', 'interview'].includes(application.status)"
+                :to="{ name: 'technical-test', params: { id: application.id } }"
+                class="btn btn--sm btn--primary"
+              >
+                Teknik test
+              </router-link>
               <button
                 type="button"
                 class="btn btn--sm"

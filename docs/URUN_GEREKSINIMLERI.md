@@ -30,12 +30,12 @@ Kaynaklar yeniden okundu:
 | 10 | Dinamik uyum skoru | Var ama **kural tabanlı** | Skill %60 + metin Jaccard %25 + deneyim %15; **semantik/embedding değil** |
 | 11 | En yüksek skorlu ilanlar filtresi | Var | `/jobs/recommended` + “Bana en uygun” |
 | 12 | İşveren ilan açma | Var | Kurum içi ilan CRUD |
-| 13 | Başvuranları skora göre sıralama | Var | Sadece matchScore; **teknik test puanı yok** |
-| 14 | Aday özet karnesi | Var (test hariç) | Aday karnesi + CV + not/puan + durum geçmişi; teknik test sonucu sonra |
+| 13 | Başvuranları skora göre sıralama | Var | Teknik skor öncelikli, sonra matchScore |
+| 14 | Aday özet karnesi | Var | Aday karnesi + CV + not/puan + durum geçmişi + teknik test cevapları |
 | 15 | Aday kariyer chatbotu | **Yok** | CV + hedef ilan bağlamlı sohbet |
 | 16 | İşveren/İK analiz chatbotu | **Yok** | “gRPC bilen ilk 3 aday” gibi doğal dil sorgusu |
-| 17 | Otonom teknik test | **Yok** | Test tabloları, soru üretimi, cevap ekranı, puanlama |
-| 18 | Doğrulanmış teknik skor | **Yok** | Test sonucu başvuru/işveren ekranına işlenecek |
+| 17 | Otonom teknik test | Kısmi | LLM soru üretimi yok; deterministik soru bankası çalışıyor |
+| 18 | Doğrulanmış teknik skor | Var | `applications.technical_score` + işveren karnesi |
 | 19 | LLM destekli mesajlaşma | **Yok** | conversations/messages + UI |
 | 20 | Otomatik Google Meet | **Yok** (issue #1) | Toplantı oluşturma + mülakat akışına bağlama |
 | 21 | Bildirimler | **Yok** | Başvuru/durum/mülakat bildirimleri |

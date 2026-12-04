@@ -148,6 +148,29 @@ export function updateApplicationMeta(id, data) {
   return apiFetch(`/applications/${id}/meta`, { method: 'PATCH', body: data });
 }
 
+export function getApplication(id) {
+  return apiFetch(`/applications/${id}`);
+}
+
+export function getTechnicalTest(applicationId) {
+  return apiFetch(`/applications/${applicationId}/test`);
+}
+
+export function startTechnicalTest(applicationId) {
+  return apiFetch(`/applications/${applicationId}/test/start`, { method: 'POST', body: {} });
+}
+
+export function submitTechnicalTest(applicationId, answers) {
+  return apiFetch(`/applications/${applicationId}/test/submit`, {
+    method: 'POST',
+    body: { answers }
+  });
+}
+
+export function getApplicationTestResult(applicationId) {
+  return apiFetch(`/applications/${applicationId}/test-result`);
+}
+
 export function getApplicationHistory(id) {
   return apiFetch(`/applications/${id}/history`);
 }

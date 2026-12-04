@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { applicationMetaSchema, applicationStatusSchema } from './applications.schemas.js';
+import { applicationMetaSchema, applicationStatusSchema, testSubmitSchema } from './applications.schemas.js';
 import * as applicationsService from './applications.service.js';
+import * as testService from '../tests/technical-test.service.js';
 
 const router = Router();
 
@@ -14,6 +15,43 @@ router.get(
   asyncHandler(async (req, res) => {
     const applications = await applicationsService.listApplicationsByCandidate(req.user.sub);
     res.json({ data: applications });
+  })
+);
+
+router.get(
+  '/:id/test',
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const result = await testService.getTestForCandidate(req.user.sub, req.params.id);
+    res.json({ data: result });
+  })
+);
+
+router.post(
+  '/:id/test/start',
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const result = await testService.startTest(req.user.sub, req.params.id);
+    res.status(201).json({ data: result });
+  })
+);
+
+router.post(
+  '/:id/test/submit',
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const input = testSubmitSchema.parse(req.body ?? {});
+    const result = await testService.submitTest(req.user.sub, req.params.id, input.answers);
+    res.json({ data: result });
+  })
+);
+
+router.get(
+  '/:id/test-result',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const result = await testService.getTestResultForEmployer(req.user.sub, req.params.id);
+    res.json({ data: result });
   })
 );
 

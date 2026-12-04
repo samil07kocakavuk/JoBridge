@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getApplicantDetail, updateApplicationMeta, updateApplicationStatus } from '../api';
+import { getApplicantDetail, getApplicationTestResult, updateApplicationMeta, updateApplicationStatus } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -11,6 +11,7 @@ import StatusPill from '../components/StatusPill.vue';
 const route = useRoute();
 const router = useRouter();
 const application = ref(null);
+const technical = ref(null);
 const loading = ref(true);
 const savingMeta = ref(false);
 const updating = ref(false);
@@ -44,6 +45,11 @@ async function load() {
   loading.value = true;
   try {
     fill(await getApplicantDetail(route.params.applicationId));
+    try {
+      technical.value = await getApplicationTestResult(route.params.applicationId);
+    } catch {
+      technical.value = null;
+    }
   } catch (error) {
     ElMessage.error(error.message);
     router.push({ name: 'jobs' });
@@ -189,7 +195,32 @@ onMounted(load);
 
           <section class="section">
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">03</span> İşveren notu</h2>
+              <h2 class="section__title"><span class="section__index">03</span> Teknik doğrulama</h2>
+            </div>
+            <template v-if="technical?.state === 'submitted'">
+              <div class="cluster">
+                <StatusPill tone="success" :label="`Teknik ${technical.score}/100`" />
+                <StatusPill :tone="technical.passed ? 'success' : 'danger'" :label="technical.passed ? 'Geçti' : 'Geçmedi'" />
+                <span class="mono small muted">Deneme {{ technical.attemptNo }}</span>
+              </div>
+              <div class="stack-sm" style="margin-top: 16px">
+                <div v-for="(question, index) in technical.questions" :key="question.id" class="recent-row">
+                  <div>
+                    <div class="recent-row__title">{{ String(index + 1).padStart(2, '0') }} · {{ question.prompt }}</div>
+                    <div class="recent-row__meta">
+                      Cevap: {{ question.answer || '—' }} · {{ question.pointsAwarded }}/{{ question.points }} puan
+                    </div>
+                  </div>
+                  <StatusPill :tone="question.isCorrect ? 'success' : 'danger'" :label="question.isCorrect ? 'Doğru' : 'Yanlış'" />
+                </div>
+              </div>
+            </template>
+            <p v-else class="muted">Aday henüz teknik testi tamamlamadı.</p>
+          </section>
+
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title"><span class="section__index">04</span> İşveren notu</h2>
             </div>
             <div class="stack">
               <label class="field">

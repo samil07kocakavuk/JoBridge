@@ -1,7 +1,7 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
 Son güncelleme: 2026-11-30  
-Durum: Adım 23 — Aday karnesi, not/puan ve durum geçmişi tamamlandı.
+Durum: Adım 24 — LLM’siz teknik test ve doğrulanmış skor tamamlandı.
 
 Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
 

@@ -38,6 +38,8 @@ function rowToApplication(row) {
     modelVersion: row.model_version,
     employerNote: row.employer_note ?? '',
     employerRating: row.employer_rating == null ? null : Number(row.employer_rating),
+    technicalScore: row.technical_score == null ? null : Number(row.technical_score),
+    technicalVerifiedAt: toIso(row.technical_verified_at),
     appliedAt: toIso(row.applied_at),
     updatedAt: toIso(row.updated_at)
   };

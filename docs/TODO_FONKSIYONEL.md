@@ -169,40 +169,40 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
 
 ### 5. Teknik test — LLM'siz sürüm
 
-- [ ] **Test tabloları**
+- [x] **Test tabloları** (`question_bank`, `technical_tests`, `test_answers`)
   - `technical_tests`, `test_questions`, `test_answers`, `test_results`
   - Migration + FK
   - Boyut: M
 
-- [ ] **Soru bankası**
+- [x] **Soru bankası** (21 soru)
   - Skill bazlı sorular (Node.js, Vue, MySQL, Docker, gRPC...)
   - En az 5 skill × 5 soru; çoktan seçmeli + kısa cevap
   - Seed script
   - Boyut: M
 
-- [ ] **Test üretimi**
+- [x] **Test üretimi** (ilan yetkinliklerine göre deterministik)
   - İlanın `job_requirements` skill'lerine göre deterministik soru seç
   - 10 soru, süre 20 dk
   - Kabul: her ilan için test oturumu açılıyor.
   - Boyut: M
 
-- [ ] **Aday test ekranı**
+- [x] **Aday test ekranı** (süreli)
   - Başlat, soru gez, cevap kaydet, süre bitince gönder
   - Kabul: cevaplar DB'de; tekrar gönderim engeli.
   - Boyut: L
 
-- [ ] **Puanlama**
+- [x] **Puanlama** (deterministik)
   - Çoktan seçmeli tam puan; kısa cevap anahtar kelime/ normalize eşleşme
   - `test_results.score`, `passed`
   - Kabul: sonuç otomatik hesaplanıyor.
   - Boyut: M
 
-- [ ] **İşveren doğrulanmış skor**
+- [x] **İşveren doğrulanmış skor**
   - Başvuran listesinde `technical_score` ve “doğrulandı” etiketi
   - Kabul: sıralama match + test puanına göre.
   - Boyut: M
 
-- [ ] **Tekrar deneme politikası**
+- [x] **Tekrar deneme politikası** (2 deneme)
   - İlan başına max 2 deneme; en iyi skor
   - Kabul: limit UI/DB'de uygulanıyor.
   - Boyut: S

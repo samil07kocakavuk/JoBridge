@@ -153,9 +153,11 @@ export async function listApplicantsForJob(employerId, jobId) {
     result.push({ ...application, cv: cvSummary(cv) });
   }
 
-  return result.sort(
-    (a, b) => b.matchScore - a.matchScore || a.appliedAt.localeCompare(b.appliedAt)
-  );
+  return result.sort((a, b) => {
+    const technicalDiff = (b.technicalScore ?? -1) - (a.technicalScore ?? -1);
+    if (technicalDiff !== 0) return technicalDiff;
+    return b.matchScore - a.matchScore || a.appliedAt.localeCompare(b.appliedAt);
+  });
 }
 
 export async function updateApplicationStatus(employerId, id, status) {

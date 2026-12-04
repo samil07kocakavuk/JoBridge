@@ -1330,6 +1330,96 @@ a.ledger__row:hover {
   margin-top: 10px;
 }
 
+.test-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.test-timer {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.test-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.test-question__prompt {
+  max-width: 70ch;
+  font-family: var(--serif);
+  font-size: 27px;
+  line-height: 1.12;
+}
+
+.test-options {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.test-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.test-option:hover {
+  border-color: var(--ink);
+}
+
+.test-option.is-selected {
+  border-color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.test-option input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.test-result {
+  display: grid;
+  gap: 26px;
+  max-width: 760px;
+  padding: 30px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.test-result__score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;

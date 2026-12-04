@@ -186,6 +186,11 @@ onMounted(load);
 
             <div class="rank-row__side">
               <StatusPill :status="applicant.status" />
+              <StatusPill
+                v-if="applicant.technicalScore != null"
+                tone="success"
+                :label="`Teknik ${applicant.technicalScore}`"
+              />
               <span class="rank-row__date">{{ formatDate(applicant.appliedAt) }}</span>
             </div>
           </article>
