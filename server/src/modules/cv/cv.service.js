@@ -30,6 +30,7 @@ export async function createCv(candidateId, input) {
     rawText: null,
     parsedJson: null,
     isActive: false,
+    template: input.template ?? 'editorial',
     createdAt: timestamp,
     updatedAt: timestamp
   };

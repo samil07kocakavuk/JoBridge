@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { createCv, getCv, updateCv } from '../api';
+import { createCv, getCv, previewCvImport, updateCv } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
@@ -21,8 +21,13 @@ const form = reactive({
   experiences: [],
   education: [],
   projects: [],
-  isActive: false
+  isActive: false,
+  template: 'editorial'
 });
+
+const prefillInput = ref(null);
+const prefillLoading = ref(false);
+const prefill = ref(null);
 
 const skillOptions = [
   'Node.js',
@@ -79,6 +84,58 @@ function removeProject(index) {
   form.projects.splice(index, 1);
 }
 
+async function onPrefillFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf') {
+    ElMessage.error('Sadece PDF yükleyebilirsin');
+    event.target.value = '';
+    return;
+  }
+
+  prefillLoading.value = true;
+  try {
+    prefill.value = await previewCvImport(file);
+    ElMessage.success('PDF okundu; önerileri kontrol et');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    prefillLoading.value = false;
+    event.target.value = '';
+  }
+}
+
+function applyPrefill() {
+  if (!prefill.value) return;
+  const suggested = prefill.value;
+
+  if (!form.title.trim()) form.title = suggested.title || 'İçe aktarılan CV';
+  if (!form.headline.trim()) form.headline = suggested.headline || '';
+  if (!form.summary.trim()) form.summary = suggested.summary || '';
+
+  const skills = new Set([...(form.skills ?? []), ...(suggested.skills ?? [])]);
+  form.skills = [...skills];
+
+  for (const item of suggested.education ?? []) {
+    if (!form.education.some((existing) => existing.school.toLowerCase() === item.school.toLowerCase())) {
+      form.education.push({ ...item, startDate: '', endDate: null });
+    }
+  }
+
+  for (const item of suggested.projects ?? []) {
+    if (!form.projects.some((existing) => existing.name.toLowerCase() === item.name.toLowerCase())) {
+      form.projects.push({ ...item, technologies: item.technologies ?? [] });
+    }
+  }
+
+  prefill.value = null;
+  ElMessage.success('Öneriler forma uygulandı');
+}
+
+function dismissPrefill() {
+  prefill.value = null;
+}
+
 async function load() {
   if (!isEdit.value) return;
 
@@ -104,6 +161,7 @@ async function load() {
       url: item.url ?? ''
     }));
     form.isActive = Boolean(cv.isActive);
+    form.template = cv.template ?? 'editorial';
     form.experiences = (cv.experiences ?? []).map((item) => ({
       company: item.company ?? '',
       role: item.role ?? '',
@@ -146,6 +204,7 @@ async function submit() {
           url: item.url || undefined
         })),
       isActive: form.isActive,
+      template: form.template,
       experiences: form.experiences.map((item) => ({
         company: item.company,
         role: item.role,
@@ -188,7 +247,53 @@ onMounted(load);
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <form v-else @submit.prevent="submit">
+    <div v-else class="cv-editor">
+      <form id="cv-form" @submit.prevent="submit">
+      <section class="panel" style="margin-bottom: 18px">
+        <div class="panel__head">
+          <h2 class="panel__title">İçe aktar</h2>
+          <span class="mono small muted">PDF / LinkedIn export</span>
+        </div>
+        <div class="panel__body">
+          <p class="muted small" style="margin-top: 0">
+            Mevcut PDF CV'ni veya LinkedIn “Save to PDF” çıktını yükle; e-posta, başlık, beceri, eğitim ve proje önerileri çıkarılsın.
+            LinkedIn sayfası kazınmaz; yalnızca yüklediğin PDF okunur.
+          </p>
+          <input
+            ref="prefillInput"
+            type="file"
+            accept="application/pdf"
+            hidden
+            @change="onPrefillFile"
+          />
+          <button
+            type="button"
+            class="btn btn--sm"
+            :disabled="prefillLoading"
+            @click="prefillInput?.click()"
+          >
+            {{ prefillLoading ? 'Okunuyor…' : 'PDF seç ve önerileri çıkar' }}
+          </button>
+
+          <div v-if="prefill" class="prefill-box">
+            <p class="mono small muted" style="margin: 0">
+              Bulunanlar: {{ prefill.skills?.length ?? 0 }} yetkinlik,
+              {{ prefill.education?.length ?? 0 }} eğitim,
+              {{ prefill.projects?.length ?? 0 }} proje
+              <span v-if="prefill.contact?.email"> · {{ prefill.contact.email }}</span>
+            </p>
+            <div class="prefill-box__actions">
+              <button type="button" class="btn btn--sm btn--accent" @click="applyPrefill">
+                Forma uygula
+              </button>
+              <button type="button" class="btn btn--sm btn--ghost" @click="dismissPrefill">
+                Yoksay
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="panel" style="margin-bottom: 18px">
         <div class="panel__head">
           <h2 class="panel__title">Kimlik</h2>
@@ -229,6 +334,14 @@ onMounted(load);
               <el-option v-for="skill in skillOptions" :key="skill" :label="skill" :value="skill" />
             </el-select>
             <p class="form-note">Listeden seç veya yeni bir yetkinlik yazıp Enter'a bas.</p>
+          </div>
+
+          <div class="field">
+            <span class="field__label">Şablon</span>
+            <select v-model="form.template" class="select">
+              <option value="editorial">Editoryal</option>
+              <option value="classic">Klasik</option>
+            </select>
           </div>
 
           <label class="check-row">
@@ -429,7 +542,64 @@ onMounted(load);
           {{ saving ? 'Kaydediliyor…' : isEdit ? 'Güncelle' : 'Kaydet' }}
         </button>
       </div>
-    </form>
+      </form>
+
+      <aside class="cv-preview">
+        <div class="cv-preview__bar">
+          <span class="eyebrow">Canlı önizleme</span>
+          <span class="mono small muted">{{ form.template === 'classic' ? 'Klasik' : 'Editoryal' }}</span>
+        </div>
+
+        <article class="cv-doc" :class="`cv-doc--${form.template}`">
+          <header class="cv-doc__head">
+            <p class="eyebrow eyebrow--plain">CV</p>
+            <h2>{{ form.title || 'CV başlığı' }}</h2>
+            <p class="cv-doc__headline">{{ form.headline || 'Başlık / kısa tanım' }}</p>
+            <p v-if="form.summary" class="cv-doc__summary">{{ form.summary }}</p>
+          </header>
+
+          <section v-if="form.skills.length" class="cv-doc__section">
+            <h3>Yetkinlikler</h3>
+            <div class="skills">
+              <span v-for="skill in form.skills" :key="skill" class="skill">{{ skill }}</span>
+            </div>
+          </section>
+
+          <section v-if="form.experiences.length" class="cv-doc__section">
+            <h3>Deneyim</h3>
+            <div v-for="(item, index) in form.experiences" :key="index" class="cv-doc__entry">
+              <div class="cv-doc__entry-head">
+                <strong>{{ item.role || 'Rol' }}</strong>
+                <span>{{ item.company || 'Şirket' }}</span>
+              </div>
+              <p class="cv-doc__dates">{{ item.startDate || '—' }} — {{ item.endDate || 'Devam' }}</p>
+              <p v-if="item.description" class="cv-doc__text">{{ item.description }}</p>
+            </div>
+          </section>
+
+          <section v-if="form.education.length" class="cv-doc__section">
+            <h3>Eğitim</h3>
+            <div v-for="(item, index) in form.education" :key="index" class="cv-doc__entry">
+              <div class="cv-doc__entry-head">
+                <strong>{{ item.school || 'Okul' }}</strong>
+                <span>{{ [item.degree, item.field].filter(Boolean).join(' · ') }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="form.projects.length" class="cv-doc__section">
+            <h3>Projeler</h3>
+            <div v-for="(item, index) in form.projects" :key="index" class="cv-doc__entry">
+              <div class="cv-doc__entry-head">
+                <strong>{{ item.name || 'Proje' }}</strong>
+                <span v-if="item.url">↗</span>
+              </div>
+              <p v-if="item.description" class="cv-doc__text">{{ item.description }}</p>
+            </div>
+          </section>
+        </article>
+      </aside>
+    </div>
   </div>
 </template>
 

@@ -35,7 +35,8 @@ export const cvCreateSchema = z.object({
   education: z.array(educationSchema).max(20).default([]),
   projects: z.array(projectSchema).max(50).default([]),
   skills: z.array(z.string().min(1).max(100)).max(100).default([]),
-  isActive: z.boolean().optional()
+  isActive: z.boolean().optional(),
+  template: z.enum(['editorial', 'classic']).optional()
 });
 
 export const cvUpdateSchema = z.object({
@@ -46,5 +47,6 @@ export const cvUpdateSchema = z.object({
   education: z.array(educationSchema).max(20).optional(),
   projects: z.array(projectSchema).max(50).optional(),
   skills: z.array(z.string().min(1).max(100)).max(100).optional(),
-  isActive: z.boolean().optional()
+  isActive: z.boolean().optional(),
+  template: z.enum(['editorial', 'classic']).optional()
 });

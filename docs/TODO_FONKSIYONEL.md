@@ -71,23 +71,23 @@ Not: Bu yeteneklerin **LLM'siz çalışan versiyonları** kapsam içinde. Örne�
   - Kabul: kopya başvuruda seçilebiliyor.
   - Boyut: S
 
-- [ ] **CV şablonları (en az 2)**
+- [x] **CV şablonları (en az 2)** (editoryal/klasik, önizleme)
   - Klasik + modern; PDF/print görünümü
   - Kabul: aynı veri iki şablonda görüntüleniyor.
   - Boyut: M
 
-- [ ] **Canlı CV önizleme**
+- [x] **Canlı CV önizleme** (form yanında)
   - Form sağ tarafında/altında anlık önizleme
   - Kabul: alan değişince önizleme güncelleniyor.
   - Boyut: M
 
-- [ ] **PDF ön-doldurma (kural tabanlı)**
+- [x] **PDF ön-doldurma (kural tabanlı)** (`/api/cvs/import/preview`)
   - PDF metninden e-posta, telefon, beceri, başlık çıkar
   - Form alanlarını öneri olarak doldur; kullanıcı onaylasın
   - Kabul: yüklenen PDF'den en az e-posta + beceri listesi geliyor.
   - Boyut: M
 
-- [ ] **LinkedIn PDF export yükleme**
+- [x] **LinkedIn PDF export yükleme** (aynı PDF parser; scraping yok)
   - LinkedIn “Save to PDF” dosyasını yükle
   - Kural tabanlı parse; scraping yok
   - Kabul: LinkedIn PDF'i CV alanlarına ön-dolgu sağlıyor.

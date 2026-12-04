@@ -31,7 +31,8 @@ Adım 16: Gerçek hesap sistemi: bcrypt kayıt/giriş, JWT oturum, şifre politi
 Adım 17: Jooble canlı arama paneli; benchmark seed ilanları kullanıcı feed'inden ayrıldı (`is_demo`).  
 Adım 18: Lever kaynağı (Trendyol / Peak Games / DreamGames) + çok kaynaklı canlı arama.  
 Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.  
-Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.
+Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.  
+Adım 21: PDF/LinkedIn ön-doldurma, canlı CV önizleme ve 2 şablon.
 
 ## Teknoloji
 
@@ -121,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`009` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil).
+Migration: `db/migrations/001`–`010` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu).
 
 ### 4. Ortam değişkenleri
 
@@ -185,6 +186,7 @@ Tüm CV endpoint'leri `candidate` rolü ve Bearer token ister.
 | PATCH | `/api/cvs/:id` | CV güncelle |
 | DELETE | `/api/cvs/:id` | CV sil |
 | POST | `/api/cvs/:id/activate` | Aktif CV yap |
+| POST | `/api/cvs/import/preview` | PDF/LinkedIn export’undan kural tabanlı CV önerileri (DB’ye yazmaz) |
 | POST | `/api/cvs/:id/file` | PDF yükle (multipart, `file` alanı, max 5 MB); metin çıkarılır |
 | GET | `/api/cvs/:id/soap-summary` | SOAP `GetCvSummary` çağrısı |
 | GET | `/api/cvs/:id/soap-validation` | SOAP `ValidateCv` çağrısı |
@@ -338,7 +340,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `009_profile_links.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `010_cv_template.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

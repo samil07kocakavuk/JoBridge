@@ -220,6 +220,29 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/cvs/import/preview:
+    post:
+      tags: [CV]
+      security:
+        - bearerAuth: []
+      summary: PDF/LinkedIn export'undan kural tabanlı CV önerileri
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Önerilen CV alanları; DB'ye yazmaz
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
   /api/cvs/{id}:
     parameters:
       - $ref: '#/components/parameters/CvId'
@@ -1058,6 +1081,9 @@ components:
             additionalProperties: true
         isActive:
           type: boolean
+        template:
+          type: string
+          enum: [editorial, classic]
         file:
           allOf:
             - $ref: '#/components/schemas/CvFile'
@@ -1115,6 +1141,9 @@ components:
             additionalProperties: true
         isActive:
           type: boolean
+        template:
+          type: string
+          enum: [editorial, classic]
 
     CvUpdate:
       type: object
@@ -1149,6 +1178,9 @@ components:
             additionalProperties: true
         isActive:
           type: boolean
+        template:
+          type: string
+          enum: [editorial, classic]
 
     JobSummary:
       type: object

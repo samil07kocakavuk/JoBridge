@@ -47,6 +47,7 @@ function rowToCv(row) {
     rawText: row.raw_text,
     parsedJson: parseJson(row.parsed_json, null),
     isActive: Boolean(row.is_active),
+    template: row.template ?? 'editorial',
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -108,8 +109,8 @@ async function create(cv) {
       id, candidate_id, title, headline, summary,
       experiences, education, projects, skills,
       file_original_name, file_stored_name, file_path, file_mime_type, file_size, file_sha256,
-      raw_text, parsed_json, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      raw_text, parsed_json, is_active, template, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       cv.id,
       cv.candidateId,
@@ -129,6 +130,7 @@ async function create(cv) {
       cv.rawText ?? null,
       cv.parsedJson == null ? null : JSON.stringify(cv.parsedJson),
       cv.isActive ? 1 : 0,
+      cv.template ?? 'editorial',
       toSqlDate(cv.createdAt),
       toSqlDate(cv.updatedAt)
     ]
@@ -166,6 +168,7 @@ async function update(id, patch) {
     rawText: 'raw_text',
     parsedJson: 'parsed_json',
     isActive: 'is_active',
+    template: 'template',
     updatedAt: 'updated_at'
   };
 

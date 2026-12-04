@@ -1,7 +1,7 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
 Son güncelleme: 2026-11-30  
-Durum: Adım 20 — Profil + CV eğitim/proje tamamlandı; sıradaki M1 CV/ilan işleri.
+Durum: Adım 21 — Profil, CV eğitim/proje, PDF ön-doldurma, canlı önizleme ve 2 şablon tamamlandı.
 
 Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
 

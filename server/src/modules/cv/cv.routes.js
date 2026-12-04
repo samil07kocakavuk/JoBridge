@@ -6,6 +6,7 @@ import { cvCreateSchema, cvUpdateSchema } from './cv.schemas.js';
 import * as cvService from './cv.service.js';
 import { cvUpload, describeFile, removeFile } from './cv.storage.js';
 import { extractPdfText } from './cv.parser.js';
+import { prefillCvFromText } from './cv.prefill.js';
 import { getSoapClient } from '../../soap/cv-soap-client.js';
 import { analyzeCvGrpc } from '../../grpc/cv-grpc-client.js';
 
@@ -89,6 +90,24 @@ router.get(
     await cvService.getCv(req.user.sub, req.params.id);
     const result = await analyzeCvGrpc(req.params.id);
     res.json({ data: result });
+  })
+);
+
+router.post(
+  '/import/preview',
+  cvUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError('FILE_REQUIRED', 'PDF file is required (field: file)', 400);
+    }
+
+    try {
+      const extracted = await extractPdfText(req.file.path);
+      const suggestions = prefillCvFromText(extracted.text);
+      res.json({ data: suggestions });
+    } finally {
+      await removeFile(req.file);
+    }
   })
 );
 

@@ -19,11 +19,11 @@ Kaynaklar yeniden okundu:
 | # | Önerideki vaat | Mevcut | Eksik / yapılacak |
 |---|---|---|---|
 | 1 | Manuel CV formu | Var | Deneyim, eğitim ve projeler formda düzenleniyor |
-| 2 | PDF CV içe aktarma | Var (metin çıkarma) | Metin `rawText`'e yazılıyor; deneyim/eğitim/skill'e **yapılandırılmış parse yok** |
-| 3 | LinkedIn export içe aktarma | **Yok** | LinkedIn PDF export'u yükleyip parse etme (scraping değil) |
+| 2 | PDF CV içe aktarma | Var (kural tabanlı ön-doldurma) | E-posta/başlık/skill/eğitim/proje önerileri; kullanıcı onaylıyor |
+| 3 | LinkedIn export içe aktarma | Var (PDF) | LinkedIn “Save to PDF” dosyası aynı parser ile ön-dolduruluyor; scraping yok |
 | 4 | LLM ile CV biçimlendirme | **Yok** | Gemini ile standart şemaya çevirme + guardrail |
-| 5 | Canlı CV önizleme | Kısmi (detay ekranı) | Form yanında canlı önizleme yok |
-| 6 | Birden fazla CV şablonu | **Yok** | En az 2 şablon + seçim |
+| 5 | Canlı CV önizleme | Var | Form yanında canlı önizleme |
+| 6 | Birden fazla CV şablonu | Var | Editoryal + klasik; `cvs.template` |
 | 7 | CV'yi ilana adapte etme | **Yok** | “CV'mi bu ilana uyarla”, yalnızca gerçek deneyimden üretim, guardrail |
 | 8 | Eksik yetkinlik raporu | Kısmi | Job detail'de matched/missing skill var; **ayrı gap raporu + öneri** yok |
 | 9 | Jooble canlı ilanlar | Var | Jooble + Lever; canlı arama, keyword/city filtre |
