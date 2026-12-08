@@ -142,14 +142,15 @@ npm run dev -- --host 127.0.0.1
 - **Lever:** anahtarsız public board'lar: Trendyol, Peak Games, DreamGames.
 - **Kariyer.net / LinkedIn:** resmi okuma API'si/partner izni olmadan bağlanmaz; scraping yok. Detay: `docs/sources.md`.
 
-## 10. Google Meet (henüz yok)
+## 10. Google Meet (İşveren OAuth + Mülakat Entegrasyonu)
 
-İlk aşama için Google Cloud OAuth + Calendar API gerekiyor. Ayrıntılı görev ve kabul kriterleri GitHub issue'da:
+Google Calendar API + OAuth 2.0 üzerinden her işverenin kendi Google hesabını bağlayıp gerçek Google Meet mülakatı oluşturması ve adayların işverenin Meet odasına katılması hazırdır (`015_google_meet_interviews.sql`):
 
-- Repo issue: `feat: Google Meet toplantı oluşturma (ilk aşama)`
-- `.env.example` içinde `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` hazır.
-- `googleapis` paketi henüz `server/package.json` içinde değil; issue kapsamında eklenecek.
-- Kişisel Gmail için service account değil, OAuth kullanılmalı.
+1. Google Cloud Console → **Google Calendar API** etkinleştir.
+2. OAuth Consent Screen (`Google Auth Platform`) → Scopes: `openid`, `userinfo.email`, `userinfo.profile`, `https://www.googleapis.com/auth/calendar.events`.
+3. OAuth Client (**Web application**) → Authorized redirect URI: `http://localhost:3100/auth/google/callback`.
+4. `.env` içinde `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=http://localhost:3100/auth/google/callback` alanlarını doldur (gizli anahtarlar `.env` içinde kalır, repoya girmez).
+5. İşveren kendi oturumunda `/meet` veya `/jobs/:id/applicants` üzerinden **Kendi Google hesabımı bağla** diyerek hesabını bağlar (token `user_google_tokens` tablosunda kullanıcıya özel tutulur) ve mülakat planlar (`interviews` tablosu); başvuran adaylar **Başvurular** ekranından işverenin Google Meet odasına katılır.
 
 ## 11. Test / doğrulama
 

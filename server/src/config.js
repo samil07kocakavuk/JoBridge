@@ -13,9 +13,28 @@ function required(name) {
   return value;
 }
 
+function parseOrigins(raw) {
+  const list = (raw ?? 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  for (const origin of [...list]) {
+    if (origin.includes('localhost')) {
+      const alt = origin.replace('localhost', '127.0.0.1');
+      if (!list.includes(alt)) list.push(alt);
+    } else if (origin.includes('127.0.0.1')) {
+      const alt = origin.replace('127.0.0.1', 'localhost');
+      if (!list.includes(alt)) list.push(alt);
+    }
+  }
+
+  return list;
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 3100),
-  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  corsOrigin: parseOrigins(process.env.CORS_ORIGIN),
   jwtSecret: required('JWT_SECRET'),
   soap: {
     port: Number(process.env.SOAP_PORT ?? 8081),
@@ -29,6 +48,14 @@ export const config = {
     baseUrl: process.env.JOOBLE_BASE_URL ?? 'https://tr.jooble.org',
     apiKey: process.env.JOOBLE_API_KEY ?? '',
     dailyLimit: Number(process.env.JOOBLE_DAILY_LIMIT ?? 100)
+  },
+  google: {
+    clientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
+    clientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    redirectUri: (
+      process.env.GOOGLE_REDIRECT_URI ?? 'http://localhost:3100/auth/google/callback'
+    ).trim(),
+    tokenPath: path.resolve(here, '../.google-token.json')
   },
   db: {
     driver: process.env.DB_DRIVER ?? 'mysql',

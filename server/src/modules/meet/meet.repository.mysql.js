@@ -1,0 +1,190 @@
+import { pool } from '../../db.js';
+
+function parseJson(value, fallback) {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return fallback;
+    }
+  }
+  return value;
+}
+
+function toIso(value) {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toSqlDate(value) {
+  if (!value) return null;
+  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
+}
+
+function rowToInterview(row) {
+  return {
+    id: row.id,
+    applicationId: row.application_id,
+    employerId: row.employer_id,
+    title: row.title,
+    description: row.description,
+    startAt: toIso(row.start_at),
+    endAt: toIso(row.end_at),
+    meetLink: row.meet_link,
+    eventId: row.calendar_event_id,
+    htmlLink: row.html_link,
+    organizer: row.organizer_email,
+    attendees: parseJson(row.attendees, []),
+    status: row.status,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at)
+  };
+}
+
+export const meetRepository = {
+  async getUserToken(userId) {
+    if (!userId) return null;
+    const [rows] = await pool.execute(
+      'SELECT * FROM user_google_tokens WHERE user_id = ? LIMIT 1',
+      [userId]
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      userId: row.user_id,
+      organizer: row.google_email,
+      refresh_token: row.refresh_token,
+      access_token: row.access_token,
+      expiry_date: row.expiry_date ? Number(row.expiry_date) : undefined,
+      scope: row.scope,
+      token_type: row.token_type,
+      createdAt: toIso(row.created_at),
+      updatedAt: toIso(row.updated_at)
+    };
+  },
+
+  async saveUserToken(userId, data) {
+    if (!userId) throw new Error('userId is required to store Google OAuth token');
+    const nowSql = toSqlDate(new Date().toISOString());
+    await pool.execute(
+      `INSERT INTO user_google_tokens (
+        user_id, google_email, refresh_token, access_token, expiry_date,
+        scope, token_type, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        google_email = COALESCE(VALUES(google_email), google_email),
+        refresh_token = VALUES(refresh_token),
+        access_token = VALUES(access_token),
+        expiry_date = VALUES(expiry_date),
+        scope = COALESCE(VALUES(scope), scope),
+        token_type = COALESCE(VALUES(token_type), token_type),
+        updated_at = VALUES(updated_at)`,
+      [
+        userId,
+        data.organizer ?? null,
+        data.refresh_token,
+        data.access_token ?? null,
+        data.expiry_date ?? null,
+        data.scope ?? null,
+        data.token_type ?? 'Bearer',
+        nowSql,
+        nowSql
+      ]
+    );
+    return this.getUserToken(userId);
+  },
+
+  async deleteUserToken(userId) {
+    if (!userId) return;
+    await pool.execute('DELETE FROM user_google_tokens WHERE user_id = ?', [userId]);
+  },
+
+  async upsertInterview(interview) {
+    const nowIso = new Date().toISOString();
+    const createdSql = toSqlDate(interview.createdAt ?? nowIso);
+    const updatedSql = toSqlDate(interview.updatedAt ?? nowIso);
+
+    await pool.execute(
+      `INSERT INTO interviews (
+        id, application_id, employer_id, title, description,
+        start_at, end_at, meet_link, calendar_event_id, html_link,
+        organizer_email, attendees, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        employer_id = VALUES(employer_id),
+        title = VALUES(title),
+        description = VALUES(description),
+        start_at = VALUES(start_at),
+        end_at = VALUES(end_at),
+        meet_link = VALUES(meet_link),
+        calendar_event_id = VALUES(calendar_event_id),
+        html_link = VALUES(html_link),
+        organizer_email = VALUES(organizer_email),
+        attendees = VALUES(attendees),
+        status = VALUES(status),
+        updated_at = VALUES(updated_at)`,
+      [
+        interview.id,
+        interview.applicationId ?? null,
+        interview.employerId ?? null,
+        interview.title,
+        interview.description ?? null,
+        toSqlDate(interview.startAt),
+        toSqlDate(interview.endAt),
+        interview.meetLink,
+        interview.eventId,
+        interview.htmlLink ?? null,
+        interview.organizer ?? null,
+        JSON.stringify(interview.attendees ?? []),
+        interview.status ?? 'scheduled',
+        createdSql,
+        updatedSql
+      ]
+    );
+
+    if (interview.applicationId) {
+      return this.findInterviewByApplicationId(interview.applicationId);
+    }
+
+    const [rows] = await pool.execute('SELECT * FROM interviews WHERE id = ? LIMIT 1', [
+      interview.id
+    ]);
+    return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async findInterviewByApplicationId(applicationId) {
+    const [rows] = await pool.execute(
+      'SELECT * FROM interviews WHERE application_id = ? LIMIT 1',
+      [applicationId]
+    );
+    return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async findInterviewsByApplicationIds(applicationIds) {
+    const map = new Map();
+    if (!applicationIds?.length) return map;
+    const placeholders = applicationIds.map(() => '?').join(', ');
+    const [rows] = await pool.execute(
+      `SELECT * FROM interviews WHERE application_id IN (${placeholders})`,
+      applicationIds
+    );
+    for (const row of rows) {
+      const item = rowToInterview(row);
+      if (item.applicationId) {
+        map.set(item.applicationId, item);
+      }
+    }
+    return map;
+  },
+
+  async listInterviewsByEmployer(employerId) {
+    const [rows] = employerId
+      ? await pool.execute(
+          'SELECT * FROM interviews WHERE employer_id = ? ORDER BY start_at DESC LIMIT 50',
+          [employerId]
+        )
+      : await pool.execute('SELECT * FROM interviews ORDER BY start_at DESC LIMIT 50');
+    return rows.map(rowToInterview);
+  }
+};

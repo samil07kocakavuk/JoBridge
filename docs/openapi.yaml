@@ -11,12 +11,14 @@ info:
 
 servers:
   - url: http://127.0.0.1:3100
+  - url: http://localhost:3100
 
 tags:
   - name: Auth
   - name: CV
   - name: Jobs
   - name: Applications
+  - name: Meet
 
 paths:
   /api/auth/register:
@@ -1098,6 +1100,111 @@ paths:
         '502':
           $ref: '#/components/responses/BadGateway'
 
+  /api/meet/status:
+    get:
+      tags: [Meet]
+      security:
+        - bearerAuth: []
+      summary: Oturumdaki işverenin kendi Google OAuth / Meet bağlantı durumu
+      responses:
+        '200':
+          description: Google Meet bağlantı durumu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeetStatus'
+
+  /api/meet/oauth-url:
+    get:
+      tags: [Meet]
+      security:
+        - bearerAuth: []
+      summary: İşverenin kendi Google hesabını bağlaması için OAuth URL üretir
+      parameters:
+        - name: origin
+          in: query
+          schema:
+            type: string
+        - name: returnPath
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Google OAuth consent URL
+
+  /api/meet/disconnect:
+    post:
+      tags: [Meet]
+      security:
+        - bearerAuth: []
+      summary: İşverenin kendi Google bağlantısını kaldırır
+      responses:
+        '200':
+          description: Bağlantı kaldırıldı
+
+  /api/meet/interviews:
+    get:
+      tags: [Meet]
+      security:
+        - bearerAuth: []
+      summary: İşverenin oluşturduğu Meet mülakatlarını listeler
+      responses:
+        '200':
+          description: Mülakat listesi
+
+  /api/meet/create:
+    post:
+      tags: [Meet]
+      security:
+        - bearerAuth: []
+      summary: İşverenin bağlı Google hesabıyla gerçek Google Meet toplantısı oluşturur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetCreateInput'
+      responses:
+        '201':
+          description: Oluşturulan Google Meet toplantısı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeetEvent'
+
+  /api/applications/{id}/interview:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Applications, Meet]
+      security:
+        - bearerAuth: []
+      summary: Başvuruyu mülakata alır ve işverenin kendi Google Meet odasını oluşturup adayı davet eder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetCreateInput'
+      responses:
+        '201':
+          description: Güncellenmiş başvuru + Meet mülakat bilgisi
+
+  /auth/google/callback:
+    get:
+      tags: [Meet]
+      summary: Google OAuth 2.0 callback (imzalı state ile işveren profiline kaydeder)
+      responses:
+        '200':
+          description: Bağlantı tamamlandı HTML sayfası
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1711,3 +1818,70 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Job'
+
+    MeetStatus:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        connected:
+          type: boolean
+        organizer:
+          type: string
+          nullable: true
+
+    MeetCreateInput:
+      type: object
+      required: [startAt, endAt]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        attendees:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: email
+        applicationId:
+          type: string
+          format: uuid
+
+    MeetEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          nullable: true
+        eventId:
+          type: string
+        meetLink:
+          type: string
+        htmlLink:
+          type: string
+          nullable: true
+        organizer:
+          type: string
+          nullable: true
+        attendees:
+          type: array
+          items:
+            type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time

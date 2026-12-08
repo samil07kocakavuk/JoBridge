@@ -1,8 +1,15 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getJob, listApplicants, updateApplicationStatus } from '../api';
+import {
+  getJob,
+  getMeetOauthUrl,
+  getMeetStatus,
+  listApplicants,
+  scheduleApplicationInterview,
+  updateApplicationStatus
+} from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -14,8 +21,37 @@ const router = useRouter();
 
 const job = ref(null);
 const applicants = ref([]);
+const meetStatus = ref({ configured: false, connected: false, organizer: null });
 const loading = ref(true);
 const updatingId = ref('');
+const connectingGoogle = ref(false);
+const scheduleTarget = ref(null);
+const scheduling = ref(false);
+
+function toLocalDateTimeInputValue(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+function defaultInterviewSlot() {
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  start.setMinutes(0, 0, 0);
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+  return {
+    startLocal: toLocalDateTimeInputValue(start),
+    endLocal: toLocalDateTimeInputValue(end)
+  };
+}
+
+const interviewForm = reactive({
+  title: '',
+  description: '',
+  startLocal: '',
+  endLocal: '',
+  extraAttendees: ''
+});
 
 const shortlistedCount = computed(
   () => applicants.value.filter((item) => ['shortlisted', 'interview'].includes(item.status)).length
@@ -38,11 +74,35 @@ function formatDate(value) {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
+function formatDateTime(value) {
+  if (!value) return '—';
+  try {
+    return new Date(value).toLocaleString('tr-TR', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    });
+  } catch {
+    return value;
+  }
+}
+
+function toIstanbulIso(localValue) {
+  if (!localValue) return '';
+  const withSeconds = localValue.length === 16 ? `${localValue}:00` : localValue;
+  return `${withSeconds}+03:00`;
+}
+
 async function load() {
   loading.value = true;
   try {
-    job.value = await getJob(route.params.id);
-    applicants.value = await listApplicants(route.params.id);
+    const [jobRes, applicantsRes, meetRes] = await Promise.all([
+      getJob(route.params.id),
+      listApplicants(route.params.id),
+      getMeetStatus().catch(() => ({ configured: false, connected: false, organizer: null }))
+    ]);
+    job.value = jobRes;
+    applicants.value = applicantsRes;
+    meetStatus.value = meetRes;
   } catch (error) {
     ElMessage.error(error.message);
     router.push({ name: 'jobs' });
@@ -64,7 +124,75 @@ async function setStatus(applicant, status) {
   }
 }
 
-onMounted(load);
+function openInterviewScheduler(applicant) {
+  const slot = defaultInterviewSlot();
+  scheduleTarget.value = applicant;
+  interviewForm.title = `Mülakat: ${job.value?.title ?? 'Pozisyon'} — ${displayName(applicant)}`;
+  interviewForm.description = `${job.value?.company ?? ''} · ${
+    job.value?.title ?? ''
+  } başvurusu için teknik ve tanışma mülakatı.`;
+  interviewForm.startLocal = applicant.interview?.startAt
+    ? toLocalDateTimeInputValue(new Date(applicant.interview.startAt))
+    : slot.startLocal;
+  interviewForm.endLocal = applicant.interview?.endAt
+    ? toLocalDateTimeInputValue(new Date(applicant.interview.endAt))
+    : slot.endLocal;
+  interviewForm.extraAttendees = '';
+}
+
+function closeInterviewScheduler() {
+  scheduleTarget.value = null;
+}
+
+async function connectGoogleFromApplicants() {
+  connectingGoogle.value = true;
+  try {
+    const { url } = await getMeetOauthUrl(window.location.origin, route.path);
+    window.location.href = url;
+  } catch (error) {
+    ElMessage.error(error.message);
+    connectingGoogle.value = false;
+  }
+}
+
+async function submitInterviewSchedule() {
+  if (!scheduleTarget.value) return;
+  const extra = interviewForm.extraAttendees
+    .split(/[,;\n]+/)
+    .map((e) => e.trim())
+    .filter(Boolean);
+
+  scheduling.value = true;
+  try {
+    await scheduleApplicationInterview(scheduleTarget.value.id, {
+      title: interviewForm.title,
+      description: interviewForm.description,
+      startAt: toIstanbulIso(interviewForm.startLocal),
+      endAt: toIstanbulIso(interviewForm.endLocal),
+      attendees: extra
+    });
+    ElMessage.success('Mülakat planlandı ve Google Meet linki oluşturuldu');
+    scheduleTarget.value = null;
+    await load();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    scheduling.value = false;
+  }
+}
+
+async function markInterviewWithoutMeet(applicant) {
+  closeInterviewScheduler();
+  await setStatus(applicant, 'interview');
+}
+
+onMounted(async () => {
+  await load();
+  if (route.query.connected === '1') {
+    ElMessage.success('Kendi Google hesabınız bağlandı; artık Meet mülakatı planlayabilirsiniz');
+    router.replace({ path: route.path });
+  }
+});
 </script>
 
 <template>
@@ -84,14 +212,112 @@ onMounted(load);
           <div class="page-head__meta">
             <span>{{ applicants.length }} aday</span>
             <span>{{ shortlistedCount }} kısa liste</span>
+            <span>
+              Google Meet:
+              {{
+                meetStatus.connected
+                  ? `Bağlı (${meetStatus.organizer || 'aktif'})`
+                  : meetStatus.configured
+                    ? 'Kendi hesabınız bağlı değil'
+                    : 'Yapılandırılmadı'
+              }}
+            </span>
           </div>
         </template>
         <template #actions>
+          <router-link to="/meet" class="btn btn--ghost">Google Meet hesabı</router-link>
           <button type="button" class="btn btn--ghost" @click="router.push({ name: 'job-detail', params: { id: job.id } })">
             İlana dön
           </button>
         </template>
       </PageHeader>
+
+      <section v-if="scheduleTarget" class="panel" style="margin-bottom: 24px">
+        <div class="panel__head">
+          <h2 class="panel__title">
+            Google Meet mülakat planla · {{ displayName(scheduleTarget) }}
+          </h2>
+          <button type="button" class="btn btn--ghost btn--sm" @click="closeInterviewScheduler">
+            Kapat
+          </button>
+        </div>
+
+        <div class="panel__body stack">
+          <template v-if="!meetStatus.configured">
+            <p class="muted">
+              Google OAuth <code>.env</code> içinde henüz yapılandırılmamış.
+            </p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap">
+              <router-link to="/meet" class="btn btn--primary btn--sm">Meet kurulumunu gör</router-link>
+              <button type="button" class="btn btn--warning btn--sm" @click="markInterviewWithoutMeet(scheduleTarget)">
+                Meet olmadan mülakata al
+              </button>
+            </div>
+          </template>
+
+          <template v-else-if="!meetStatus.connected">
+            <p>
+              Toplantı sahibi (organizer) olarak kendi Google Meet odanızı açmak ve adaya
+              (<code>{{ scheduleTarget.candidateEmail || 'e-posta yok' }}</code>) davet göndermek
+              için önce kendi Google hesabınızı bağlayın.
+            </p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap">
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                :disabled="connectingGoogle"
+                @click="connectGoogleFromApplicants"
+              >
+                {{ connectingGoogle ? 'Yönlendiriliyor…' : 'Kendi Google hesabımı bağla →' }}
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" @click="markInterviewWithoutMeet(scheduleTarget)">
+                Meet olmadan mülakata al
+              </button>
+            </div>
+          </template>
+
+          <form v-else class="stack" @submit.prevent="submitInterviewSchedule">
+            <p class="small muted">
+              İşveren (Meet sahibi): <strong class="mono">{{ meetStatus.organizer }}</strong> · Katılacak aday:
+              <strong class="mono">{{ scheduleTarget.candidateEmail || '—' }}</strong>
+            </p>
+
+            <div class="field-grid">
+              <label class="field">
+                <span class="field__label">Toplantı başlığı</span>
+                <input v-model="interviewForm.title" class="input" required />
+              </label>
+              <label class="field">
+                <span class="field__label">Ek katılımcılar (opsiyonel, virgülle)</span>
+                <input v-model="interviewForm.extraAttendees" class="input" placeholder="ik@sirket.com" />
+              </label>
+            </div>
+
+            <div class="field-grid">
+              <label class="field">
+                <span class="field__label">Başlangıç</span>
+                <input v-model="interviewForm.startLocal" type="datetime-local" class="input" required />
+              </label>
+              <label class="field">
+                <span class="field__label">Bitiş</span>
+                <input v-model="interviewForm.endLocal" type="datetime-local" class="input" required />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Not / Açıklama</span>
+              <textarea v-model="interviewForm.description" class="textarea" rows="2"></textarea>
+            </label>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end">
+              <button type="button" class="btn btn--ghost btn--sm" @click="closeInterviewScheduler">İptal</button>
+              <button type="submit" class="btn btn--accent btn--sm" :disabled="scheduling">
+                {{ scheduling ? 'Google Meet oluşturuluyor…' : 'Mülakatı ve Meet linkini oluştur →' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
 
       <EmptyState
         v-if="!applicants.length"
@@ -146,6 +372,39 @@ onMounted(load);
                 <SkillList :skills="applicant.missingSkills ?? []" variant="missing" label="Eksik" />
               </div>
 
+              <div
+                v-if="applicant.interview?.meetLink"
+                style="
+                  margin-top: 14px;
+                  padding: 10px 12px;
+                  border: 1px solid var(--olive);
+                  background: rgba(86, 102, 65, 0.06);
+                "
+              >
+                <p class="mono small" style="color: var(--olive)">
+                  GOOGLE MEET PLANLANDI · {{ formatDateTime(applicant.interview.startAt) }}
+                </p>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px">
+                  <a
+                    :href="applicant.interview.meetLink"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn--sm btn--success"
+                  >
+                    Mülakata katıl (Meet) →
+                  </a>
+                  <a
+                    v-if="applicant.interview.htmlLink"
+                    :href="applicant.interview.htmlLink"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn--sm btn--ghost"
+                  >
+                    Takvimde gör
+                  </a>
+                </div>
+              </div>
+
               <div class="rank-row__actions">
                 <router-link
                   :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: applicant.id } }"
@@ -171,10 +430,10 @@ onMounted(load);
                 <button
                   type="button"
                   class="btn btn--sm btn--warning"
-                  :disabled="updatingId === applicant.id || applicant.status === 'interview'"
-                  @click="setStatus(applicant, 'interview')"
+                  :disabled="updatingId === applicant.id"
+                  @click="openInterviewScheduler(applicant)"
                 >
-                  Mülakat
+                  {{ applicant.interview?.meetLink ? 'Mülakatı güncelle' : 'Mülakat planla (Meet)' }}
                 </button>
                 <button
                   type="button"

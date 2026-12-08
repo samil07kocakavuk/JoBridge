@@ -5,6 +5,12 @@ import { cvRepository } from '../cv/cv.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 import { createNotification } from '../notifications/notifications.service.js';
+import {
+  createMeetMeeting,
+  getInterviewByApplicationId,
+  getInterviewsMapByApplicationIds,
+  getMeetStatusForUser
+} from '../meet/meet.service.js';
 
 function now() {
   return new Date().toISOString();
@@ -128,11 +134,18 @@ export async function applyToJob(user, jobId, cvId) {
 
 export async function listApplicationsByCandidate(candidateId) {
   const applications = await applicationsRepository.listByCandidate(candidateId);
+  const interviewsMap = await getInterviewsMapByApplicationIds(
+    applications.map((item) => item.id)
+  );
   const result = [];
 
   for (const application of applications) {
     const job = await jobsRepository.findById(application.jobId);
-    result.push({ ...hideEmployerReview(application), job: jobSummary(job) });
+    result.push({
+      ...hideEmployerReview(application),
+      job: jobSummary(job),
+      interview: interviewsMap.get(application.id) ?? null
+    });
   }
 
   return result;
@@ -144,8 +157,11 @@ export async function getApplication(candidateId, id) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
 
-  const job = await jobsRepository.findById(application.jobId);
-  return { ...hideEmployerReview(application), job: jobSummary(job) };
+  const [job, interview] = await Promise.all([
+    jobsRepository.findById(application.jobId),
+    getInterviewByApplicationId(application.id)
+  ]);
+  return { ...hideEmployerReview(application), job: jobSummary(job), interview };
 }
 
 export async function listApplicantsForJob(employerId, jobId) {
@@ -159,11 +175,18 @@ export async function listApplicantsForJob(employerId, jobId) {
   }
 
   const applications = await applicationsRepository.listByJob(jobId);
+  const interviewsMap = await getInterviewsMapByApplicationIds(
+    applications.map((item) => item.id)
+  );
   const result = [];
 
   for (const application of applications) {
     const cv = await cvRepository.findById(application.cvId);
-    result.push({ ...application, cv: cvSummary(cv) });
+    result.push({
+      ...application,
+      cv: cvSummary(cv),
+      interview: interviewsMap.get(application.id) ?? null
+    });
   }
 
   return result.sort((a, b) => {
@@ -173,7 +196,17 @@ export async function listApplicantsForJob(employerId, jobId) {
   });
 }
 
-export async function updateApplicationStatus(employerId, id, status) {
+function defaultInterviewWindow() {
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  start.setMinutes(0, 0, 0);
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+  return {
+    startAt: start.toISOString(),
+    endAt: end.toISOString()
+  };
+}
+
+export async function updateApplicationStatus(employerId, id, status, interviewInput) {
   const application = await applicationsRepository.findById(id);
   if (!application) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
@@ -184,11 +217,63 @@ export async function updateApplicationStatus(employerId, id, status) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
 
+  let scheduledInterview = null;
+
+  if (status === 'interview') {
+    const meetStatus = await getMeetStatusForUser(employerId);
+
+    if (interviewInput) {
+      const attendees = new Set(interviewInput.attendees ?? []);
+      if (application.candidateEmail) attendees.add(application.candidateEmail);
+
+      scheduledInterview = await createMeetMeeting(
+        {
+          title:
+            interviewInput.title ||
+            `Mülakat: ${job.title} (${job.company}) — ${application.candidateName || 'Aday'}`,
+          description:
+            interviewInput.description ||
+            `${job.company} · ${job.title} pozisyonu için JoBridge mülakat görüşmesi.`,
+          startAt: interviewInput.startAt,
+          endAt: interviewInput.endAt,
+          attendees: [...attendees]
+        },
+        {
+          employerId,
+          applicationId: application.id
+        }
+      );
+    } else if (meetStatus.configured && meetStatus.connected) {
+      const existing = await getInterviewByApplicationId(application.id);
+      if (existing) {
+        scheduledInterview = existing;
+      } else {
+        const window = defaultInterviewWindow();
+        const attendees = application.candidateEmail ? [application.candidateEmail] : [];
+        scheduledInterview = await createMeetMeeting(
+          {
+            title: `Mülakat: ${job.title} (${job.company}) — ${application.candidateName || 'Aday'}`,
+            description: `${job.company} · ${job.title} pozisyonu için JoBridge mülakat görüşmesi.`,
+            startAt: window.startAt,
+            endAt: window.endAt,
+            attendees
+          },
+          {
+            employerId,
+            applicationId: application.id
+          }
+        );
+      }
+    }
+  }
+
   const updated = await applicationsRepository.update(id, {
     status,
     updatedAt: now(),
     changedBy: employerId
   });
+
+  const interview = scheduledInterview ?? (await getInterviewByApplicationId(application.id));
 
   if (updated) {
     const labels = {
@@ -196,16 +281,21 @@ export async function updateApplicationStatus(employerId, id, status) {
       rejected: 'Reddedildi',
       interview: 'Mülakat'
     };
+    const meetNote = interview?.meetLink ? ` Google Meet: ${interview.meetLink}` : '';
     await createNotification({
       userId: application.candidateId,
       type: 'application_status',
       title: `Başvuru durumu: ${labels[status] ?? status}`,
-      body: `${job.title} başvurun güncellendi.`,
+      body: `${job.title} başvurun güncellendi.${meetNote}`,
       link: '/applications'
     });
   }
 
-  return updated;
+  return updated ? { ...updated, interview } : updated;
+}
+
+export async function scheduleApplicationInterview(employerId, id, interviewInput) {
+  return updateApplicationStatus(employerId, id, 'interview', interviewInput);
 }
 
 export async function withdrawApplication(candidateId, id) {
@@ -232,11 +322,15 @@ export async function getApplicantDetail(employerId, id) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
 
-  const cv = await cvRepository.findById(application.cvId);
-  const history = await applicationsRepository.listHistory(id);
+  const [cv, history, interview] = await Promise.all([
+    cvRepository.findById(application.cvId),
+    applicationsRepository.listHistory(id),
+    getInterviewByApplicationId(application.id)
+  ]);
 
   return {
     ...application,
+    interview,
     job: jobSummary(job),
     cv: cv
       ? {

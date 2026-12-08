@@ -37,7 +37,8 @@ const routeLabels = {
   notifications: 'Bildirimler',
   analytics: 'Analitik',
   admin: 'Admin',
-  profile: 'Profil'
+  profile: 'Profil',
+  meet: 'Google Meet'
 };
 
 const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
@@ -63,14 +64,16 @@ const navItems = computed(() => {
     items.push(
       { to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] },
       { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] },
-      { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] }
+      { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] },
+      { to: '/meet', index: '05', label: 'Google Meet', names: ['meet'] }
     );
   }
 
   if (auth.isAdmin) {
     items.push(
       { to: '/analytics', index: '02', label: 'Analitik', names: ['analytics'] },
-      { to: '/admin', index: '03', label: 'Admin', names: ['admin'] }
+      { to: '/admin', index: '03', label: 'Admin', names: ['admin'] },
+      { to: '/meet', index: '04', label: 'Google Meet', names: ['meet'] }
     );
   }
 

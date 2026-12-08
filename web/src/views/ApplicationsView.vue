@@ -27,6 +27,18 @@ function formatDate(value) {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
+function formatDateTime(value) {
+  if (!value) return '—';
+  try {
+    return new Date(value).toLocaleString('tr-TR', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    });
+  } catch {
+    return value;
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -142,6 +154,42 @@ onMounted(load);
               <span v-if="application.matchedSkills?.length" class="mono small muted">
                 {{ application.matchedSkills.slice(0, 3).join(' · ') }}
               </span>
+            </div>
+
+            <div
+              v-if="application.interview?.meetLink"
+              style="
+                margin-top: 12px;
+                padding: 10px 12px;
+                border: 1px solid var(--olive);
+                background: rgba(86, 102, 65, 0.06);
+              "
+            >
+              <p class="mono small" style="color: var(--olive)">
+                İŞVEREN MÜLAKAT DAVETİ · {{ formatDateTime(application.interview.startAt) }}
+              </p>
+              <p v-if="application.interview.organizer" class="mono small muted" style="margin-top: 4px">
+                İşveren (Meet sahibi): {{ application.interview.organizer }}
+              </p>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px">
+                <a
+                  :href="application.interview.meetLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn--sm btn--success"
+                >
+                  İşverenin Google Meet'ine katıl →
+                </a>
+                <a
+                  v-if="application.interview.htmlLink"
+                  :href="application.interview.htmlLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn--sm btn--ghost"
+                >
+                  Takvim detayı
+                </a>
+              </div>
             </div>
           </div>
 

@@ -271,10 +271,39 @@ export function listApplicants(jobId) {
   return apiFetch(`/jobs/${jobId}/applicants`);
 }
 
-export function updateApplicationStatus(id, status) {
-  return apiFetch(`/applications/${id}/status`, { method: 'PATCH', body: { status } });
+export function updateApplicationStatus(id, status, interview) {
+  const body = interview ? { status, interview } : { status };
+  return apiFetch(`/applications/${id}/status`, { method: 'PATCH', body });
+}
+
+export function scheduleApplicationInterview(id, interview) {
+  return apiFetch(`/applications/${id}/interview`, { method: 'POST', body: interview });
 }
 
 export function withdrawApplication(id) {
   return apiFetch(`/applications/${id}`, { method: 'DELETE' });
+}
+
+export function getMeetStatus() {
+  return apiFetch('/meet/status');
+}
+
+export function getMeetOauthUrl(origin, returnPath) {
+  const params = new URLSearchParams();
+  if (origin) params.set('origin', origin);
+  if (returnPath) params.set('returnPath', returnPath);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/meet/oauth-url${query}`);
+}
+
+export function disconnectMeet() {
+  return apiFetch('/meet/disconnect', { method: 'POST' });
+}
+
+export function listMeetInterviews() {
+  return apiFetch('/meet/interviews');
+}
+
+export function createMeet(data) {
+  return apiFetch('/meet/create', { method: 'POST', body: data });
 }

@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { applicationMetaSchema, applicationStatusSchema, testSubmitSchema } from './applications.schemas.js';
+import {
+  applicationMetaSchema,
+  applicationStatusSchema,
+  interviewScheduleSchema,
+  testSubmitSchema
+} from './applications.schemas.js';
 import * as applicationsService from './applications.service.js';
 import * as testService from '../tests/technical-test.service.js';
 
@@ -99,13 +104,28 @@ router.patch(
   '/:id/status',
   requireRole('employer'),
   asyncHandler(async (req, res) => {
-    const { status } = applicationStatusSchema.parse(req.body);
+    const { status, interview } = applicationStatusSchema.parse(req.body);
     const application = await applicationsService.updateApplicationStatus(
       req.user.sub,
       req.params.id,
-      status
+      status,
+      interview
     );
     res.json({ data: application });
+  })
+);
+
+router.post(
+  '/:id/interview',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const interviewInput = interviewScheduleSchema.parse(req.body ?? {});
+    const application = await applicationsService.scheduleApplicationInterview(
+      req.user.sub,
+      req.params.id,
+      interviewInput
+    );
+    res.status(201).json({ data: application });
   })
 );
 

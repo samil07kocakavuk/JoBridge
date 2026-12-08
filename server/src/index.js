@@ -12,6 +12,7 @@ import messagesRoutes from './modules/messages/messages.routes.js';
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
+import { googleCallbackRouter, meetApiRouter } from './modules/meet/meet.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { startSoapServer } from './soap/cv-soap-server.js';
 import { startGrpcServer } from './grpc/cv-grpc-server.js';
@@ -43,6 +44,7 @@ app.get('/health/db', async (req, res) => {
   }
 });
 
+app.use('/auth', googleCallbackRouter);
 app.use('/api/auth', authRoutes);
 app.use('/api/cvs', cvRoutes);
 app.use('/api/jobs', jobsRoutes);
@@ -52,6 +54,7 @@ app.use('/api/conversations', messagesRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/meet', meetApiRouter);
 
 app.use(notFound);
 app.use(errorHandler);
@@ -60,8 +63,8 @@ async function main() {
   const soapServer = await startSoapServer(config.soap.port);
   const grpcServer = await startGrpcServer(config.grpc.port);
 
-  const server = app.listen(config.port, '127.0.0.1', () => {
-    console.log(`API listening on http://127.0.0.1:${config.port}`);
+  const server = app.listen(config.port, () => {
+    console.log(`API listening on http://localhost:${config.port} (and http://127.0.0.1:${config.port})`);
     console.log(`SOAP listening on ${config.soap.url}`);
     console.log(`gRPC listening on ${config.grpc.url}`);
   });

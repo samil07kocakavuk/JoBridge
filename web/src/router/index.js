@@ -18,6 +18,7 @@ import NotificationsView from '../views/NotificationsView.vue';
 import AnalyticsView from '../views/AnalyticsView.vue';
 import AdminView from '../views/AdminView.vue';
 import ApplicantsView from '../views/ApplicantsView.vue';
+import MeetView from '../views/MeetView.vue';
 
 const routes = [
   { path: '/', name: 'home', component: HomeView },
@@ -39,7 +40,8 @@ const routes = [
   { path: '/notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true } },
   { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
   { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
-  { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } }
+  { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } }
 ];
 
 const router = createRouter({
@@ -62,6 +64,10 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.employer && !auth.isEmployer) {
+    return { name: 'jobs' };
+  }
+
+  if (to.meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin)) {
     return { name: 'jobs' };
   }
 

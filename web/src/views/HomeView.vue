@@ -176,26 +176,40 @@ onMounted(async () => {
             </div>
 
             <div v-if="recentApplications.length" class="ledger">
-              <router-link
+              <div
                 v-for="application in recentApplications"
                 :key="application.id"
                 class="ledger__row"
-                :to="{ name: 'job-detail', params: { id: application.jobId } }"
               >
                 <span class="ledger__index">{{ application.matchScore }}</span>
                 <span class="ledger__body">
-                  <span class="ledger__title">{{ application.job?.title ?? 'İlan bulunamadı' }}</span>
+                  <router-link
+                    class="ledger__title"
+                    :to="{ name: 'job-detail', params: { id: application.jobId } }"
+                  >
+                    {{ application.job?.title ?? 'İlan bulunamadı' }}
+                  </router-link>
                   <span class="ledger__meta">
                     <span>{{ application.job?.company ?? '—' }}</span>
                     <span>{{ application.job?.city ?? '—' }}</span>
                     <span>{{ formatDate(application.appliedAt) }}</span>
+                  </span>
+                  <span v-if="application.interview?.meetLink" style="display: block; margin-top: 8px">
+                    <a
+                      :href="application.interview.meetLink"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn--sm btn--success"
+                    >
+                      İşverenin Meet mülakatına katıl →
+                    </a>
                   </span>
                 </span>
                 <span class="ledger__aside">
                   <StatusPill :status="application.status" />
                   <span class="mono small muted">{{ application.matchScore }}/100</span>
                 </span>
-              </router-link>
+              </div>
             </div>
 
             <EmptyState
@@ -387,6 +401,7 @@ onMounted(async () => {
             <p class="rail-card__label">Hızlı işlem</p>
             <div class="rail-actions">
               <router-link to="/jobs/new" class="btn btn--sm btn--block">Yeni ilan aç</router-link>
+              <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet hesabı</router-link>
               <router-link to="/jobs" class="btn btn--sm btn--ghost btn--block">Tüm ilanlar</router-link>
             </div>
           </div>
