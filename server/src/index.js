@@ -12,6 +12,7 @@ import messagesRoutes from './modules/messages/messages.routes.js';
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
+import eventsRoutes from './modules/events/events.routes.js';
 import { googleCallbackRouter, meetApiRouter } from './modules/meet/meet.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { startSoapServer } from './soap/cv-soap-server.js';
@@ -55,6 +56,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/meet', meetApiRouter);
+app.use('/api/events', eventsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

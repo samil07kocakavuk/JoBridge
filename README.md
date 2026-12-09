@@ -307,6 +307,7 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | GET | `/api/notifications/unread-count` | auth | Okunmamış sayısı |
 | PATCH | `/api/notifications/:id/read` | auth | Bildirimi okundu yap |
 | POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
+| GET | `/api/events/stream` | auth | SSE canlı olay akışı (`Authorization: Bearer …`) |
 | GET | `/api/analytics/overview` | employer/admin | Şehir × yetkinlik, huni, top yetkinlik |
 | GET | `/api/admin/overview` | admin | Moderasyon sayaçları + son audit |
 | GET | `/api/admin/users` | admin | Kullanıcı listesi (`q`, `role`) |
@@ -319,6 +320,13 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | GET | `/api/admin/audit` | admin | Audit log (son 100) |
 
 Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren erişir. Yeni başvuru, durum değişikliği, teknik test sonucu ve yeni mesaj `notifications` üretir. UI: `/messages`, `/notifications`, header zil sayacı.
+
+### Canlı olaylar (SSE)
+
+- `GET /api/events/stream` kullanıcıya özel `text/event-stream` açar; tarayıcı `fetch` ile `Authorization` başlığı gönderir.
+- Olaylar: `ready`, `message.created`, `notification.created`; 25 sn heartbeat.
+- Mesajlar ve bildirimler sayfa yenilemeden düşer; 15 sn polling yalnızca yedek.
+- Tek API instance'ında iki farklı PC aynı sunucuya bağlanınca çalışır. Birden fazla API replica'sı kullanılacaksa event bus için Redis Pub/Sub gerekir; aksi halde SSE bağlantısı hangi instance'a düştüyse olay yalnızca oraya gider.
 
 Ekran görüntüleri: `docs/match-score.png`, `docs/application-shortlisted.png`, `docs/applicants-shortlisted.png`.
 

@@ -11,6 +11,7 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
+import { subscribeRealtime } from '../realtime';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -24,6 +25,7 @@ const loading = ref(true);
 const threadLoading = ref(false);
 const sending = ref(false);
 let poll = null;
+let offRealtime = null;
 
 const selected = computed(
   () => conversations.value.find((conversation) => conversation.id === selectedId.value) ?? null
@@ -142,8 +144,23 @@ watch(
   }
 );
 
+function handleRealtime({ event, data }) {
+  if (event !== 'message.created' || !data?.message) return;
+  const message = data.message;
+  if (message.conversationId === selectedId.value) {
+    if (!messages.value.some((item) => item.id === message.id)) messages.value.push(message);
+    if (message.senderId !== auth.user?.id) {
+      markConversationRead(selectedId.value).catch(() => {});
+      const current = conversations.value.find((item) => item.id === selectedId.value);
+      if (current) current.unread = 0;
+    }
+  }
+  loadConversations().catch(() => {});
+}
+
 onMounted(async () => {
   await init();
+  offRealtime = subscribeRealtime(handleRealtime);
   poll = window.setInterval(async () => {
     try {
       await loadConversations();
@@ -158,11 +175,12 @@ onMounted(async () => {
     } catch {
       // Polling is best-effort; manual refresh still works.
     }
-  }, 5000);
+  }, 15000);
 });
 
 onBeforeUnmount(() => {
   if (poll) window.clearInterval(poll);
+  if (offRealtime) offRealtime();
 });
 </script>
 

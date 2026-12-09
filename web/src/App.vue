@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from './stores/auth';
 import { getUnreadNotificationCount } from './api';
+import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -11,6 +12,7 @@ const router = useRouter();
 const navOpen = ref(false);
 const unreadNotifications = ref(0);
 let unreadTimer = null;
+let offRealtime = null;
 
 const today = new Intl.DateTimeFormat('tr-TR', {
   day: '2-digit',
@@ -121,6 +123,10 @@ watch(
 onMounted(async () => {
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
+  offRealtime = subscribeRealtime(({ event }) => {
+    if (event === 'notification.created') refreshUnread();
+  });
+  if (auth.isAuthenticated) startRealtime();
   await refreshUnread();
   unreadTimer = window.setInterval(refreshUnread, 30000);
   if (!auth.token) return;
@@ -134,12 +140,18 @@ onMounted(async () => {
 
 watch(
   () => auth.isAuthenticated,
-  () => refreshUnread()
+  (authenticated) => {
+    if (authenticated) startRealtime();
+    else stopRealtime();
+    refreshUnread();
+  }
 );
 
 onBeforeUnmount(() => {
   window.removeEventListener('auth:unauthorized', handleUnauthorized);
   window.removeEventListener('notifications:refresh', refreshUnread);
+  if (offRealtime) offRealtime();
+  stopRealtime();
   if (unreadTimer) window.clearInterval(unreadTimer);
 });
 </script>

@@ -4,6 +4,7 @@ import { AppError } from '../../lib/errors.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
+import { publishToUser } from '../../realtime/event-bus.js';
 
 function toSqlDate(value) {
   return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
@@ -152,6 +153,15 @@ export async function sendMessage(user, conversationId, body) {
   const recipient = conversation.candidate_id === user.sub
     ? conversation.employer_id
     : conversation.candidate_id;
+  const message = rowToMessage({
+    id,
+    conversation_id: conversationId,
+    sender_id: user.sub,
+    body: text,
+    created_at: new Date(timestamp.replace(' ', 'T') + 'Z'),
+    read_at: null
+  });
+
   await createNotification({
     userId: recipient,
     type: 'message',
@@ -160,14 +170,10 @@ export async function sendMessage(user, conversationId, body) {
     link: `/messages?conversationId=${conversationId}`
   });
 
-  return rowToMessage({
-    id,
-    conversation_id: conversationId,
-    sender_id: user.sub,
-    body: text,
-    created_at: new Date(timestamp.replace(' ', 'T') + 'Z'),
-    read_at: null
-  });
+  publishToUser(recipient, 'message.created', { message, conversationId });
+  publishToUser(user.sub, 'message.created', { message, conversationId });
+
+  return message;
 }
 
 export async function markConversationRead(userId, conversationId) {

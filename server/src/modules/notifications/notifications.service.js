@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { publishToUser } from '../../realtime/event-bus.js';
 
 function toSqlDate(value) {
   return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
@@ -31,6 +32,15 @@ export async function createNotification({ userId, type, title, body = null, lin
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [id, userId, type, title, body, link, timestamp]
   );
+
+  publishToUser(userId, 'notification.created', {
+    id,
+    type,
+    title,
+    body,
+    link,
+    createdAt: timestamp.replace(' ', 'T') + 'Z'
+  });
   return { id };
 }
 

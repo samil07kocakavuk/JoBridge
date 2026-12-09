@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
@@ -9,11 +9,13 @@ import {
 } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
+import { subscribeRealtime } from '../realtime';
 
 const router = useRouter();
 const notifications = ref([]);
 const loading = ref(true);
 const markingAll = ref(false);
+let offRealtime = null;
 
 function formatDate(value) {
   if (!value) return '';
@@ -65,7 +67,19 @@ async function markAll() {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  offRealtime = subscribeRealtime(({ event, data }) => {
+    if (event !== 'notification.created' || !data) return;
+    if (!notifications.value.some((item) => item.id === data.id)) {
+      notifications.value = [data, ...notifications.value];
+    }
+  });
+});
+
+onBeforeUnmount(() => {
+  if (offRealtime) offRealtime();
+});
 </script>
 
 <template>
