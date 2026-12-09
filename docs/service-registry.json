@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-09",
   "note": "UDDI benzeri statik servis kaydi. Tam UDDI sunucusu degil; servis kesif metadata'si.",
   "services": [
     {
@@ -22,16 +22,18 @@
       "baseUrl": "http://127.0.0.1:3100/api/cvs",
       "contract": "docs/openapi.yaml",
       "operations": [
-        "create",
-        "list",
-        "get",
-        "update",
-        "delete",
         "activate",
-        "upload-file",
+        "create",
+        "delete",
+        "get",
+        "grpc-analysis",
+        "import-ai",
+        "import-preview",
+        "list",
         "soap-summary",
         "soap-validation",
-        "grpc-analysis"
+        "update",
+        "upload-file"
       ],
       "status": "implemented",
       "owner": "cv"
@@ -81,14 +83,18 @@
       "baseUrl": "http://127.0.0.1:3100/api/jobs",
       "contract": "docs/openapi.yaml",
       "operations": [
-        "list",
-        "get",
         "create",
-        "update",
         "delete",
-        "jooble-status",
+        "get",
+        "jooble-import",
         "jooble-search",
-        "jooble-import"
+        "jooble-status",
+        "lever-import",
+        "lever-search",
+        "list",
+        "mine",
+        "recommended",
+        "update"
       ],
       "status": "implemented",
       "owner": "jobs"
@@ -98,7 +104,7 @@
       "protocol": "MySQL 8.4 / TCP",
       "endpoint": "127.0.0.1:3306",
       "database": "employment_oltp",
-      "schema": "db/migrations/001_init.sql, 002_core_schema.sql",
+      "schema": "db/migrations/001_init.sql … 017_message_sender_fk.sql",
       "status": "implemented",
       "owner": "platform"
     },
@@ -134,21 +140,125 @@
     },
     {
       "name": "test-service",
-      "protocol": "gRPC/REST (planned)",
-      "status": "planned",
-      "owner": "test"
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/applications",
+      "operations": [
+        "get-test",
+        "start-test",
+        "submit-test",
+        "test-result"
+      ],
+      "status": "implemented",
+      "owner": "tests",
+      "note": "Deterministik soru bankası; LLM soru üretimi henüz yok."
     },
     {
-      "name": "chat-llm-service",
-      "protocol": "REST (planned)",
-      "status": "planned",
-      "owner": "chat"
+      "name": "ai-assistant",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/ai",
+      "operations": [
+        "assistant",
+        "jobs",
+        "applicants-rank",
+        "interview-plan",
+        "jobs-recommend",
+        "cv-assist",
+        "message-rewrite"
+      ],
+      "status": "implemented",
+      "owner": "ai",
+      "provider": "Gemini",
+      "note": "Fallback model + JSON guardrail; global rol/bağlam duyarlı asistan."
     },
     {
       "name": "interview-meet-service",
-      "protocol": "REST (planned)",
-      "status": "planned",
-      "owner": "interview"
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/meet",
+      "operations": [
+        "status",
+        "oauth-url",
+        "disconnect",
+        "interviews",
+        "create"
+      ],
+      "status": "implemented",
+      "owner": "interview",
+      "provider": "Google Calendar/Meet OAuth",
+      "note": "OAuth token AES-256-GCM ile şifreli; etkinlik + Meet linki."
+    },
+    {
+      "name": "messaging-service",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/conversations",
+      "operations": [
+        "list",
+        "start",
+        "messages",
+        "send",
+        "read"
+      ],
+      "status": "implemented",
+      "owner": "messaging"
+    },
+    {
+      "name": "notifications-service",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/notifications",
+      "operations": [
+        "list",
+        "unread-count",
+        "mark-read",
+        "read-all"
+      ],
+      "status": "implemented",
+      "owner": "notifications"
+    },
+    {
+      "name": "events-sse",
+      "protocol": "SSE over HTTP",
+      "baseUrl": "http://127.0.0.1:3100/api/events/stream",
+      "operations": [
+        "stream"
+      ],
+      "status": "implemented",
+      "owner": "realtime",
+      "note": "message.created, notification.created; JWT header ile."
+    },
+    {
+      "name": "admin-api",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/admin",
+      "operations": [
+        "overview",
+        "users",
+        "jobs",
+        "applications",
+        "audit"
+      ],
+      "status": "implemented",
+      "owner": "admin"
+    },
+    {
+      "name": "analytics-api",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/analytics",
+      "operations": [
+        "overview"
+      ],
+      "status": "implemented",
+      "owner": "analytics"
+    },
+    {
+      "name": "profile-api",
+      "protocol": "REST",
+      "baseUrl": "http://127.0.0.1:3100/api/profile",
+      "operations": [
+        "get",
+        "update",
+        "photo"
+      ],
+      "status": "implemented",
+      "owner": "profile"
     }
   ]
 }

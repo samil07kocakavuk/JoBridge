@@ -33,12 +33,12 @@ Durum: Doküman/plan var; ürün akışı CV ve ilan tarafında çalışıyor.
 
 | Süreç | Adımlar | Durum |
 |---|---|---|
-| CV intake | Profil/CV oluştur → PDF yükle → metin çıkar → yetkinlikler | Çalışıyor |
+| CV intake | Profil/CV oluştur → PDF/DOCX/TXT yükle → metin → Gemini JSON | Çalışıyor |
 | İlan ingest | Jooble REST → normalize → upsert → ilan havuzu | Çalışıyor (canlı) |
 | Eşleştirme | CV ↔ ilan skoru → eksik skiller | Çalışıyor |
 | Başvuru | Başvuru → skor snapshot → işveren shortlist | Çalışıyor |
-| Teknik test | Test üret → uygula → puanla | Planlı |
-| Mülakat | Meet linki → takvim → bildirim | Planlı |
+| Teknik test | Soru seç → uygula → puanla | Çalışıyor (deterministik soru bankası) |
+| Mülakat | Meet linki → takvim → bildirim | Çalışıyor |
 
 ### Katman 3 — Business Services
 
@@ -51,9 +51,12 @@ Durum: Doküman/plan var; ürün akışı CV ve ilan tarafında çalışıyor.
 | Jooble adapter | REST (dış) | `https://tr.jooble.org/api/{key}` | Çalışıyor (canlı) |
 | Matching Service | REST | `/api/jobs/:id/match` | Çalışıyor |
 | Application Service | REST | `/api/jobs/:id/apply`, `/api/applications` | Çalışıyor |
-| Test Service | gRPC/REST | Planlı | Planlı |
-| Chat / LLM Service | REST | Planlı | Planlı |
-| Interview / Meet Service | REST | Planlı | Planlı |
+| Test Service | REST | `/api/applications/:id/test*` | Çalışıyor |
+| Messaging Service | REST | `/api/conversations` | Çalışıyor |
+| Notification Service | REST | `/api/notifications` | Çalışıyor |
+| Realtime Events | SSE | `/api/events/stream` | Çalışıyor |
+| AI Assistant / LLM | REST | `/api/ai/assistant`, `/api/ai/*` | Çalışıyor (Gemini, fallback) |
+| Interview / Meet Service | REST | `/api/meet/*`, `/api/applications/:id/interview` | Çalışıyor |
 | Auth Service | REST/JWT | `/api/auth/register`, `/api/auth/login`, `/api/auth/me` — bcrypt + JWT | Çalışıyor |
 
 ### Katman 4 — Infrastructure Services
@@ -63,17 +66,18 @@ Slayttaki alt kırılımlarla:
 | Alt tür | Projedeki karşılık |
 |---|---|
 | Technical utility | JWT doğrulama, Express middleware, zod validation, hata yönetimi, morgan log |
-| Access services | Jooble adapter, SOAP client, gRPC client |
+| Access services | Jooble adapter, SOAP client, gRPC client, Gemini client, Google Calendar client |
 | Management & monitoring | `/health`, `/health/db`, `/api/jobs/jooble/status` |
-| Interaction services | Vue 3 SPA (aday/işveren ekranları) |
+| Interaction services | Vue 3 SPA, rol bazlı aday/işveren panelleri, global AI asistanı, SSE |
 
 ### Katman 5 — Component Realization
 
 - Node/Express modülleri: auth (bcrypt + JWT), CV, jobs, applications, matching, SOAP server/client, gRPC server/client.
 - Vue 3: login, CV, ilan, başvuru, başvuran ekranları.
 - SQL migration: `db/migrations/001_init.sql`; MySQL repository'leri (`DB_DRIVER=mysql`).
-- LLM adapter: planlı (Gemini).
-- PDF parser: `pdf-parse`.
+- LLM adapter: Gemini (JSON çıktı + fallback model).
+- PDF/DOCX/TXT parser: `pdf-parse`, `mammoth`.
+- SSE event bus + Google OAuth/Calendar client.
 
 ### Katman 6 — Operational Systems
 
@@ -81,8 +85,8 @@ Slayttaki alt kırılımlarla:
 |---|---|
 | MySQL (`employment_oltp`) | Çalışıyor (8.4.9, local) |
 | Jooble REST | Canlı |
-| Google Calendar/Meet | Planlı |
-| Gemini API | Planlı |
+| Google Calendar/Meet | Çalışıyor (OAuth bağlıysa) |
+| Gemini API | Çalışıyor (fallback ile) |
 | Dosya deposu (`server/uploads/cv`) | Çalışıyor |
 
 ## 3. Süreç akışı
@@ -97,11 +101,11 @@ sequenceDiagram
   participant S as SOAP
   participant G as gRPC
   participant J as Jooble
-  participant DB as MySQL (planlı)
+  participant DB as MySQL
 
   C->>V: CV oluştur / PDF yükle
   V->>N: /api/cvs
-  N->>DB: CV kaydet (şimdilik memory)
+  N->>DB: CV kaydet
 
   E->>V: İlan oluştur / Jooble'dan çek
   V->>N: /api/jobs
@@ -136,7 +140,7 @@ Not: UDDI tam bir sunucu olarak kurulmadı; slayttaki keşif kavramı statik reg
 | Reusability | Ortak auth, hata, validation, Jooble adapter |
 | Composability | Node, Jooble + CV + SOAP/gRPC servislerini birleştirir |
 | Platform independence | XML/SOAP, proto/gRPC, JSON/REST; Node/Vue |
-| Statelessness | JWT; durum DB'de (planlı) |
+| Statelessness | JWT; durum MySQL'de |
 | Well-defined interface | WSDL, `.proto`, REST route'ları; OpenAPI planlı |
 | QoS | Health endpoint'leri, timeout, cache, hata kodları |
 | Interoperability | REST + SOAP + gRPC birlikte |
@@ -162,10 +166,29 @@ Not: UDDI tam bir sunucu olarak kurulmadı; slayttaki keşif kavramı statik reg
 | İşveren shortlist | `docs/applicants-shortlisted.png` |
 | CV ekranları | `docs/cv-list.png`, `docs/cv-detail.png`, `docs/cv-pdf-text.png` |
 | Servis registry | `docs/service-registry.json` |
+| AI / Meet / SSE | `server/src/modules/ai`, `server/src/modules/meet`, `server/src/modules/events` |
 
-## 7. Eksikler / sıradaki işler
+## 7. Ders isterleri karşısında durum
 
-1. DB dersi seed + `EXPLAIN ANALYZE` performans kanıtı + DB deck.
-2. Teknik test + chat/LLM + Meet servisleri.
-3. Fiziksel servis ayrımı kararı: şimdilik aynı Node process, ayrı portlar.
-4. BPEL: süreç orkestrasyonu Node'da; BPEL engine yok. Hoca beklerse ayrıca ele alınacak.
+| İster | Durum |
+|---|---|
+| CV oluşturma / PDF / LLM biçimlendirme | ✅ Manuel form, PDF/DOCX/TXT AI import, canlı önizleme |
+| Jooble canlı ilan + skor + sıralama | ✅ Jooble/Lever, kural tabanlı skor, AI öneri |
+| İlana özel CV adaptasyonu | ⚠️ CV AI iyileştirme var; ilan hedefli otomatik adaptasyon henüz yok |
+| Yetkinlik açığı | ✅ Gap raporu |
+| İşveren ilan + sıralı havuz + karne | ✅ |
+| Çift yönlü chatbot | ✅ Global rol/bağlam duyarlı asistan |
+| Otonom teknik test | ⚠️ Deterministik soru bankası; LLM soru üretimi/değerlendirmesi yok |
+| Mesajlaşma + Meet | ✅ SSE mesajlaşma, AI mesaj düzeltme, Calendar/Meet |
+| 6 katmanlı SOA | ✅ |
+| REST + SOAP + gRPC | ✅ |
+| Semantik/embedding eşleştirme | ⚠️ Kural tabanlı; embedding yok |
+| BPEL / tam UDDI | ⚠️ Node orkestrasyonu + statik registry |
+
+## 8. Sıradaki işler
+
+1. İlan hedefli CV adaptasyon servisi ve guardrail UI.
+2. LLM/embedding hibrit skor.
+3. LLM soru üretimi/değerlendirmesi (deterministik puan korunarak).
+4. BPEL/UDDI bekleniyorsa ayrı sunum katmanı.
+5. Fiziksel servis ayrımı: şimdilik aynı Node process, ayrı portlar.
