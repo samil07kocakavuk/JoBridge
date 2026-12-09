@@ -122,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`016` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı).
+Migration: `db/migrations/001`–`017` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı).
 
 ### 4. Ortam değişkenleri
 
@@ -402,7 +402,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `016_profile_photo.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `017_message_sender_fk.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).
