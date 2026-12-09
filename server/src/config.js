@@ -57,6 +57,9 @@ export const config = {
     ).trim(),
     tokenPath: path.resolve(here, '../.google-token.json')
   },
+  security: {
+    tokenEncryptionKey: (process.env.TOKEN_ENCRYPTION_KEY ?? '').trim()
+  },
   gemini: {
     apiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
     model: (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),

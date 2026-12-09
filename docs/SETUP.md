@@ -150,7 +150,12 @@ Google Calendar API + OAuth 2.0 üzerinden her işverenin kendi Google hesabın�
 2. OAuth Consent Screen (`Google Auth Platform`) → Scopes: `openid`, `userinfo.email`, `userinfo.profile`, `https://www.googleapis.com/auth/calendar.events`.
 3. OAuth Client (**Web application**) → Authorized redirect URI: `http://localhost:3100/auth/google/callback`.
 4. `.env` içinde `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=http://localhost:3100/auth/google/callback` alanlarını doldur (gizli anahtarlar `.env` içinde kalır, repoya girmez).
-5. İşveren kendi oturumunda `/meet` veya `/jobs/:id/applicants` üzerinden **Kendi Google hesabımı bağla** diyerek hesabını bağlar (token `user_google_tokens` tablosunda kullanıcıya özel tutulur) ve mülakat planlar (`interviews` tablosu); başvuran adaylar **Başvurular** ekranından işverenin Google Meet odasına katılır.
+5. Token şifreleme için 64 hex karakterlik `TOKEN_ENCRYPTION_KEY` üret:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Bu değeri `.env` içine `TOKEN_ENCRYPTION_KEY=...` olarak ekle. Repoya girme.
+6. İşveren kendi oturumunda `/meet` veya `/jobs/:id/applicants` üzerinden **Kendi Google hesabımı bağla** diyerek hesabını bağlar (token `user_google_tokens` tablosunda kullanıcıya özel tutulur) ve mülakat planlar (`interviews` tablosu); başvuran adaylar **Başvurular** ekranından işverenin Google Meet odasına katılır.
 
 ## 11. Test / doğrulama
 

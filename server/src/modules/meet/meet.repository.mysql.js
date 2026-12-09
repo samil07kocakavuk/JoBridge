@@ -1,4 +1,5 @@
 import { pool } from '../../db.js';
+import { decryptToken, encryptToken } from '../../lib/token-cipher.js';
 
 function parseJson(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -54,8 +55,8 @@ export const meetRepository = {
     return {
       userId: row.user_id,
       organizer: row.google_email,
-      refresh_token: row.refresh_token,
-      access_token: row.access_token,
+      refresh_token: decryptToken(row.refresh_token),
+      access_token: decryptToken(row.access_token),
       expiry_date: row.expiry_date ? Number(row.expiry_date) : undefined,
       scope: row.scope,
       token_type: row.token_type,
@@ -83,8 +84,8 @@ export const meetRepository = {
       [
         userId,
         data.organizer ?? null,
-        data.refresh_token,
-        data.access_token ?? null,
+        encryptToken(data.refresh_token),
+        data.access_token == null ? null : encryptToken(data.access_token),
         data.expiry_date ?? null,
         data.scope ?? null,
         data.token_type ?? 'Bearer',

@@ -347,6 +347,10 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 
 Ekran görüntüleri: `docs/match-score.png`, `docs/application-shortlisted.png`, `docs/applicants-shortlisted.png`.
 
+## Veritabanı güvenliği
+
+Ayrıntılar: `docs/db-security.md` (JWT/rol ayrımı, view maskeleme, AES-256-GCM token şifreleme, normalizasyon notu).
+
 ## SOAP ve gRPC
 
 Aynı Node process içinde, ayrı portlarda çalışır; ana API gerçek ağ çağrısıyla tüketir.
