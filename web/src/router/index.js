@@ -23,6 +23,8 @@ import MeetView from '../views/MeetView.vue';
 
 const routes = [
   { path: '/', name: 'home', component: HomeView },
+  { path: '/candidate', name: 'candidate-home', component: HomeView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/employer', name: 'employer-home', component: HomeView, meta: { requiresAuth: true, employer: true } },
   { path: '/login', name: 'login', component: LoginView },
   { path: '/cvs', name: 'cvs', component: CvListView, meta: { requiresAuth: true, candidate: true } },
   { path: '/cvs/new', name: 'cv-new', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
@@ -62,15 +64,20 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.candidate && !auth.isCandidate) {
-    return { name: 'home' };
+    return { name: auth.isAdmin ? 'admin' : 'employer-home' };
   }
 
   if (to.meta.employer && !auth.isEmployer) {
-    return { name: 'jobs' };
+    return { name: auth.isAdmin ? 'admin' : 'candidate-home' };
   }
 
   if (to.name === 'jobs' && auth.isEmployer) {
     return { name: 'employer-jobs' };
+  }
+
+  if (to.name === 'home' && auth.isAuthenticated) {
+    if (auth.isAdmin) return { name: 'admin' };
+    return auth.isCandidate ? { name: 'candidate-home' } : { name: 'employer-home' };
   }
 
   if (to.meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin)) {
@@ -91,7 +98,7 @@ router.beforeEach((to) => {
 
   if (to.name === 'login' && auth.isAuthenticated) {
     if (auth.isAdmin) return { name: 'admin' };
-    return auth.isCandidate ? { name: 'cvs' } : { name: 'jobs' };
+    return auth.isCandidate ? { name: 'candidate-home' } : { name: 'employer-home' };
   }
 
   return true;

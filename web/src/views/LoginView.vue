@@ -87,7 +87,7 @@ async function submit() {
     if (redirect) {
       router.push(redirect);
     } else {
-      router.push(targetRole === 'admin' ? { name: 'admin' } : targetRole === 'employer' ? { name: 'jobs' } : { name: 'cvs' });
+      router.push(targetRole === 'admin' ? { name: 'admin' } : targetRole === 'employer' ? { name: 'employer-home' } : { name: 'candidate-home' });
     }
   } catch (requestError) {
     error.value = requestError.message;

@@ -51,7 +51,7 @@ const roleLabel = computed(() => (auth.isAdmin ? 'Admin' : auth.isEmployer ? 'İ
 const navItems = computed(() => {
   const items = [];
   if (!auth.isAdmin) {
-    items.push({ to: '/', index: '00', label: 'Genel Bakış', names: ['home'] });
+    items.push({ to: auth.isEmployer ? '/employer' : '/candidate', index: '00', label: 'Genel Bakış', names: ['candidate-home', 'employer-home', 'home'] });
   }
   items.push({
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
       </router-link>
 
       <div class="sidebar__section">
-        <p class="sidebar__label">Masa</p>
+        <p class="sidebar__label">{{ auth.isEmployer ? 'İşveren masası' : 'Aday masası' }}</p>
         <nav class="sidebar__nav" aria-label="Ana menü">
           <router-link
             v-for="item in navItems"

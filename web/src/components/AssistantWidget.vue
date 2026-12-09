@@ -14,12 +14,11 @@ const input = ref('');
 const sending = ref(false);
 const confirming = ref('');
 const scrollBox = ref(null);
-const messages = ref([
-  {
-    role: 'assistant',
-    text: 'Merhaba. İlan açabilir, adayları sıralayabilir, Meet planlayabilir veya CV/mesaj konusunda yardım isteyebilirsin.'
-  }
-]);
+const assistantTitle = computed(() => (auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Aday Asistanı' : 'Masa Asistanı'));
+const greeting = () => auth.isEmployer
+  ? 'Merhaba. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
+  : 'Merhaba. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
+const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
   const jobId =
@@ -41,8 +40,15 @@ const contextLabel = computed(() => {
   if (context.value.jobId) return 'İlan bağlamı açık';
   if (context.value.cvId) return 'CV bağlamı açık';
   if (context.value.conversationId) return 'Konuşma bağlamı açık';
-  return roleLabel.value;
+  return assistantTitle.value;
 });
+
+watch(
+  () => auth.user?.role,
+  () => {
+    messages.value = [{ role: 'assistant', text: greeting() }];
+  }
+);
 
 const quickPrompts = computed(() => {
   if (auth.isEmployer) {
@@ -159,7 +165,7 @@ watch(open, (value) => {
     <section v-else class="assistant__panel" aria-label="Masa asistanı">
       <header class="assistant__head">
         <div>
-          <p class="mono small muted">Masa Asistanı</p>
+          <p class="mono small muted">{{ assistantTitle }}</p>
           <strong>{{ contextLabel }}</strong>
         </div>
         <button type="button" class="assistant__close" aria-label="Kapat" @click="open = false">×</button>

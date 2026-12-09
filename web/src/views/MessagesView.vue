@@ -27,6 +27,11 @@ const sending = ref(false);
 let poll = null;
 let offRealtime = null;
 
+const pageTitle = computed(() => (auth.isEmployer ? 'İşveren Mesajları' : 'Aday Mesajları'));
+const pageLead = computed(() => (auth.isEmployer
+  ? 'Adaylarla başvuru üzerinden yazış; AI asistanı mesaj tonunu düzeltebilir.'
+  : 'İşverenlerle başvuru üzerinden yazış; AI asistanı mesaj tonunu düzeltebilir.'));
+
 const selected = computed(
   () => conversations.value.find((conversation) => conversation.id === selectedId.value) ?? null
 );
@@ -188,8 +193,8 @@ onBeforeUnmount(() => {
   <div class="page">
     <PageHeader
       eyebrow="Masa / Mesajlar"
-      title="Mesajlar"
-      lead="Başvuruya bağlı aday ↔ işveren yazışması. Mesaj gönderince karşı tarafa bildirim düşer."
+      :title="pageTitle"
+      :lead="pageLead"
     >
       <template #actions>
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'notifications' })">
