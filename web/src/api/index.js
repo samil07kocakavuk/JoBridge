@@ -20,6 +20,12 @@ export function updateProfile(data) {
   return apiFetch('/profile', { method: 'PATCH', body: data });
 }
 
+export function uploadProfilePhoto(file) {
+  const form = new FormData();
+  form.append('photo', file);
+  return apiFetch('/profile/photo', { method: 'POST', body: form });
+}
+
 export function listCvs() {
   return apiFetch('/cvs');
 }
@@ -267,6 +273,30 @@ export function deleteAdminApplication(id) {
 
 export function listAdminAudit(params = {}) {
   return apiFetch(`/admin/audit${adminQuery(params)}`);
+}
+
+export function aiCreateJob(prompt) {
+  return apiFetch('/ai/jobs', { method: 'POST', body: { prompt } });
+}
+
+export function aiRankApplicants(jobId, prompt = '') {
+  return apiFetch('/ai/applicants/rank', { method: 'POST', body: { jobId, prompt } });
+}
+
+export function aiPlanInterview(jobId, prompt) {
+  return apiFetch('/ai/interview/plan', { method: 'POST', body: { jobId, prompt } });
+}
+
+export function aiRecommendJobs(prompt) {
+  return apiFetch('/ai/jobs/recommend', { method: 'POST', body: { prompt } });
+}
+
+export function aiAssistCv(cvId, prompt) {
+  return apiFetch('/ai/cv/assist', { method: 'POST', body: { cvId, prompt } });
+}
+
+export function aiRewriteMessage(text, tone = 'profesyonel') {
+  return apiFetch('/ai/message/rewrite', { method: 'POST', body: { text, tone } });
 }
 
 export function listApplications() {

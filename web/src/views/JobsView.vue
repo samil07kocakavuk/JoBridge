@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { applyToJob, getJoobleStatus, getRecommendedJobs, importJoobleJobs, importLeverJobs, listApplications, listJobs, searchJoobleLive, searchLeverLive } from '../api';
+import { aiRecommendJobs, applyToJob, getJoobleStatus, getRecommendedJobs, importJoobleJobs, importLeverJobs, listApplications, listJobs, searchJoobleLive, searchLeverLive } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -26,6 +26,9 @@ const liveQuery = ref({ q: '', city: '', source: 'jooble' });
 const visibleCount = ref(12);
 const mode = ref('all');
 const recommendedCv = ref(null);
+const aiPrompt = ref('');
+const aiRecommendation = ref(null);
+const aiLoading = ref(false);
 
 const filters = reactive({ q: '', city: '' });
 
@@ -210,6 +213,21 @@ async function apply(job) {
   }
 }
 
+async function recommendWithAi() {
+  if (aiPrompt.value.trim().length < 3) {
+    ElMessage.warning('Nasıl bir iş aradığını kısaca yaz');
+    return;
+  }
+  aiLoading.value = true;
+  try {
+    aiRecommendation.value = await aiRecommendJobs(aiPrompt.value);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
 function showMore() {
   visibleCount.value += 12;
 }
@@ -298,6 +316,50 @@ onMounted(async () => {
         <router-link to="/cvs">CV'lerim <span class="arrow">→</span></router-link>
       </span>
     </div>
+
+    <section v-if="auth.isCandidate" class="panel" style="margin-bottom: 20px">
+      <div class="panel__head">
+        <div>
+          <h2 class="panel__title">AI kariyer asistanı</h2>
+          <p class="form-note">“Uzaktan çalışabileceğim Node.js ilanları” veya “beni en çok geliştirecek backend işleri” yaz.</p>
+        </div>
+        <span class="pill pill--success">Gemini</span>
+      </div>
+      <div class="panel__body stack">
+        <div class="field-grid">
+          <label class="field">
+            <span class="field__label">İş isteğin</span>
+            <input v-model="aiPrompt" class="input" placeholder="Bana uygun işleri bul…" @keyup.enter="recommendWithAi" />
+          </label>
+          <div class="field" style="justify-content: flex-end">
+            <span class="field__label">&nbsp;</span>
+            <button type="button" class="btn btn--primary" :disabled="aiLoading" @click="recommendWithAi">
+              {{ aiLoading ? 'Aranıyor…' : 'AI ile iş bul' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="aiRecommendation" class="prefill-box">
+          <p class="small" style="margin: 0">{{ aiRecommendation.summary || 'AI önerileri' }}</p>
+          <div class="ledger">
+            <router-link
+              v-for="(job, index) in aiRecommendation.jobs"
+              :key="job.id"
+              :to="{ name: 'job-detail', params: { id: job.id } }"
+              class="ledger__row"
+              style="padding: 10px 0"
+            >
+              <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
+              <span class="ledger__body">
+                <span class="ledger__title">{{ job.title }}</span>
+                <span class="ledger__meta">{{ job.company }} · {{ job.city || 'Uzaktan' }} · {{ job.reason }}</span>
+              </span>
+              <span class="ledger__aside mono small">{{ job.match?.score ?? '—' }}/100</span>
+            </router-link>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div class="jooble-line">
       <span>

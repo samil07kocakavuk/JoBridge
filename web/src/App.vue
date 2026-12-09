@@ -28,6 +28,7 @@ const routeLabels = {
   'cv-edit': 'CV Düzenle',
   jobs: 'İlanlar',
   'job-new': 'Yeni İlan',
+  'employer-jobs': 'İlanlarım',
   'job-detail': 'İlan Detayı',
   'job-applicants': 'Başvuranlar',
   'job-gap': 'Gap Raporu',
@@ -51,7 +52,12 @@ const navItems = computed(() => {
   if (!auth.isAdmin) {
     items.push({ to: '/', index: '00', label: 'Genel Bakış', names: ['home'] });
   }
-  items.push({ to: '/jobs', index: '01', label: 'İlanlar', names: ['jobs', 'job-detail', 'job-edit', 'job-applicants'] });
+  items.push({
+    to: auth.isEmployer ? '/employer/jobs' : '/jobs',
+    index: '01',
+    label: 'İlanlar',
+    names: ['jobs', 'employer-jobs', 'job-detail', 'job-edit', 'job-applicants']
+  });
 
   if (auth.isCandidate) {
     items.push(

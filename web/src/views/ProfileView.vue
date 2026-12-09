@@ -2,13 +2,15 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getProfile, updateProfile } from '../api';
+import { getProfile, updateProfile, uploadProfilePhoto } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 
 const router = useRouter();
 const loading = ref(true);
 const saving = ref(false);
 const profile = ref(null);
+const photoInput = ref(null);
+const photoUploading = ref(false);
 
 const form = reactive({
   headline: '',
@@ -40,6 +42,26 @@ async function load() {
     router.push({ name: 'home' });
   } finally {
     loading.value = false;
+  }
+}
+
+async function uploadPhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    ElMessage.error('JPG, PNG veya WEBP yükle');
+    event.target.value = '';
+    return;
+  }
+  photoUploading.value = true;
+  try {
+    profile.value = await uploadProfilePhoto(file);
+    ElMessage.success('Profil fotoğrafı güncellendi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    photoUploading.value = false;
+    event.target.value = '';
   }
 }
 
@@ -94,6 +116,18 @@ onMounted(load);
             <span class="mono small muted">01 / görünür bilgi</span>
           </div>
           <div class="panel__body stack">
+            <div class="profile-photo-row">
+              <img v-if="profile?.photoUrl" :src="profile.photoUrl" alt="Profil fotoğrafı" class="profile-avatar" />
+              <div v-else class="profile-avatar profile-avatar--empty">{{ (profile?.name || 'A').slice(0, 1) }}</div>
+              <div>
+                <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto" />
+                <button type="button" class="btn btn--sm" :disabled="photoUploading" @click="photoInput?.click()">
+                  {{ photoUploading ? 'Yükleniyor…' : 'Profil fotoğrafı yükle' }}
+                </button>
+                <p class="form-note">JPG/PNG/WEBP · maksimum 3 MB. İşverenler başvurularda ve mesajlarda görür.</p>
+              </div>
+            </div>
+
             <dl class="meta-list">
               <div class="meta-list__row"><dt>Ad</dt><dd>{{ profile?.name || '—' }}</dd></div>
               <div class="meta-list__row"><dt>E-posta</dt><dd>{{ profile?.email || '—' }}</dd></div>

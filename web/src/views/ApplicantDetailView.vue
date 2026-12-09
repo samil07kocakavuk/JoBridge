@@ -101,6 +101,12 @@ onMounted(load);
       <PageHeader eyebrow="İşveren masası / Aday karne">
         <template #title>
           <h1 class="detail-title">
+            <img
+              v-if="application.candidatePhotoUrl"
+              :src="application.candidatePhotoUrl"
+              alt="Aday fotoğrafı"
+              class="person-avatar person-avatar--detail"
+            />
             {{ application.candidateName || application.candidateEmail || 'Aday' }}
             <StatusPill :status="application.status" />
           </h1>

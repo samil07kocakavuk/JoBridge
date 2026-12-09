@@ -1,4 +1,5 @@
 import { pool } from '../../db.js';
+import { photoUrlFor } from './profile.storage.js';
 
 function toIso(value) {
   return value instanceof Date ? value.toISOString() : value ? new Date(value).toISOString() : null;
@@ -23,7 +24,7 @@ async function getProfile(userId) {
   const [rows] = await pool.execute(
     `SELECT
        u.id AS user_id, u.name, u.email,
-       cp.headline, cp.summary, cp.city_id,
+       cp.headline, cp.summary, cp.photo_path, cp.city_id,
        cp.linkedin_url, cp.github_url, cp.portfolio_url,
        cp.updated_at,
        c.name AS city
@@ -55,6 +56,7 @@ async function getProfile(userId) {
     email: row.email,
     headline: row.headline ?? '',
     summary: row.summary ?? '',
+    photoUrl: photoUrlFor(row.photo_path),
     city: row.city ?? '',
     cityId: row.city_id ?? null,
     linkedinUrl: row.linkedin_url ?? '',
@@ -110,4 +112,30 @@ async function updateProfile(userId, patch) {
   return getProfile(userId);
 }
 
-export const profileService = { getProfile, updateProfile };
+async function setPhoto(userId, photoPath) {
+  const timestamp = new Date().toISOString().slice(0, 23).replace('T', ' ');
+  await pool.execute(
+    'INSERT IGNORE INTO candidate_profiles (user_id, created_at, updated_at) VALUES (?, ?, ?)',
+    [userId, timestamp, timestamp]
+  );
+  await pool.execute(
+    'UPDATE candidate_profiles SET photo_path = ?, updated_at = ? WHERE user_id = ?',
+    [photoPath, timestamp, userId]
+  );
+  return getProfile(userId);
+}
+
+async function getPhotoMap(userIds) {
+  const ids = [...new Set((userIds ?? []).filter(Boolean))];
+  const map = new Map();
+  if (!ids.length) return map;
+  const placeholders = ids.map(() => '?').join(', ');
+  const [rows] = await pool.execute(
+    `SELECT user_id, photo_path FROM candidate_profiles WHERE user_id IN (${placeholders})`,
+    ids
+  );
+  for (const row of rows) map.set(row.user_id, photoUrlFor(row.photo_path));
+  return map;
+}
+
+export const profileService = { getProfile, updateProfile, setPhoto, getPhotoMap };

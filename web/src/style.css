@@ -885,6 +885,55 @@ button:hover .arrow {
 }
 
 
+.person-avatar {
+  display: inline-block;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.person-avatar--sm {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+}
+
+.person-avatar--xs {
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+}
+
+.conversation-item__identity {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.profile-photo-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.profile-avatar {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+}
+
+.profile-avatar--empty {
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 38px;
+  color: var(--muted);
+}
+
 .profile-score {
   display: flex;
   align-items: baseline;
@@ -1115,6 +1164,10 @@ a.ledger__row:hover {
   border-top: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line-strong);
   margin-bottom: 34px;
+}
+
+.stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .stat {
@@ -1585,6 +1638,12 @@ a.ledger__row:hover {
 
 .message.is-mine .message__meta {
   color: #a49b8d;
+}
+
+.compose-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
 }
 
 .message-compose {
@@ -2624,6 +2683,11 @@ button.text-link {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
+}
+
+.person-avatar--detail {
+  width: 56px;
+  height: 56px;
 }
 
 .detail-title h1 {

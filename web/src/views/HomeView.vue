@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
-import { getJoobleStatus, listApplications, listCvs, listJobs } from '../api';
+import { listApplications, listCvs, listJobs } from '../api';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 
@@ -11,7 +11,6 @@ const loading = ref(false);
 const cvs = ref([]);
 const applications = ref([]);
 const jobs = ref([]);
-const jooble = ref(null);
 
 const displayName = computed(() => {
   const raw = auth.user?.name?.trim();
@@ -28,6 +27,7 @@ const interviewCount = computed(
 );
 const ownJobs = computed(() => jobs.value.filter((job) => job.employerId === auth.user?.id));
 const openOwnJobs = computed(() => ownJobs.value.filter((job) => job.status === 'open').length);
+const closedOwnJobs = computed(() => ownJobs.value.filter((job) => job.status === 'closed').length);
 const latestJobs = computed(() => jobs.value.slice(0, 4));
 const recentApplications = computed(() => applications.value.slice(0, 4));
 
@@ -48,12 +48,7 @@ async function loadCandidate() {
 }
 
 async function loadEmployer() {
-  const [jobResult, statusResult] = await Promise.all([
-    listJobs().catch(() => []),
-    getJoobleStatus().catch(() => null)
-  ]);
-  jobs.value = jobResult;
-  jooble.value = statusResult;
+  jobs.value = await listJobs().catch(() => []);
 }
 
 onMounted(async () => {
@@ -303,12 +298,12 @@ onMounted(async () => {
       <h1>İlanlarınız <em>masada.</em></h1>
       <div class="hero__foot">
         <p class="lede">
-          Kurum içi ilan aç, Jooble hattını yönet ve başvuranları uyum skoruna
-          göre oku.
+          Kurum içi ilan aç, başvuranları uyum skoruna göre oku ve
+          mülakatları yönet.
         </p>
         <div class="hero__actions">
           <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan <span class="arrow">→</span></router-link>
-          <router-link to="/jobs" class="btn btn--ghost">Tüm ilanlar</router-link>
+          <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
         </div>
       </div>
     </section>
@@ -319,7 +314,7 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <div class="stats">
+      <div class="stats stats--three">
         <div class="stat">
           <p class="stat__label">İlanlarınız</p>
           <p class="stat__value">{{ ownJobs.length }}</p>
@@ -331,14 +326,9 @@ onMounted(async () => {
           <p class="stat__note">Başvuruya açık</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Masadaki ilan</p>
-          <p class="stat__value">{{ jobs.length }}</p>
-          <p class="stat__note">Jooble dahil</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">Jooble hattı</p>
-          <p class="stat__value" style="font-size: 30px">{{ jooble?.provider === 'jooble' ? 'Canlı' : 'Fixture' }}</p>
-          <p class="stat__note">Günlük {{ jooble?.dailyLimit ?? 100 }} istek</p>
+          <p class="stat__label">Kapalı ilan</p>
+          <p class="stat__value">{{ closedOwnJobs }}</p>
+          <p class="stat__note">Arşiv</p>
         </div>
       </div>
 
@@ -386,23 +376,22 @@ onMounted(async () => {
 
         <aside class="rail">
           <div class="rail-card rail-card--dark">
-            <p class="rail-card__label">Jooble hattı</p>
-            <h3>{{ jooble?.provider === 'jooble' ? 'Canlı hat açık.' : 'Fixture hattı.' }}</h3>
+            <p class="rail-card__label">İlan yönetimi</p>
+            <h3>İlanların masada.</h3>
             <p class="muted small" style="margin-top: 8px">
-              {{ jooble?.configured ? 'API key yapılandırıldı.' : 'API key yok; demo verisi kullanılıyor.' }}
+              Doğal dille yeni ilan aç, başvuranları AI ile sırala ve Meet mülakatı planla.
             </p>
-            <dl class="meta-list" style="margin-top: 14px">
-              <div class="meta-list__row"><dt>Günlük limit</dt><dd>{{ jooble?.dailyLimit ?? 100 }}</dd></div>
-              <div class="meta-list__row"><dt>Kaynak</dt><dd>{{ jooble?.provider ?? '—' }}</dd></div>
-            </dl>
+            <div class="rail-actions" style="margin-top: 14px">
+              <router-link to="/employer/jobs" class="btn btn--sm btn--block">İlanlarım</router-link>
+              <router-link to="/jobs/new" class="btn btn--sm btn--ghost btn--block">Formla ilan aç</router-link>
+            </div>
           </div>
 
           <div class="rail-card">
             <p class="rail-card__label">Hızlı işlem</p>
             <div class="rail-actions">
-              <router-link to="/jobs/new" class="btn btn--sm btn--block">Yeni ilan aç</router-link>
+              <router-link to="/employer/jobs" class="btn btn--sm btn--block">İlanlarım</router-link>
               <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet hesabı</router-link>
-              <router-link to="/jobs" class="btn btn--sm btn--ghost btn--block">Tüm ilanlar</router-link>
             </div>
           </div>
         </aside>

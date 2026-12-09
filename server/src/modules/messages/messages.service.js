@@ -88,6 +88,7 @@ export async function listConversations(userId) {
        j.company AS job_company,
        uc.name AS candidate_name,
        uc.email AS candidate_email,
+       ucp.photo_path AS candidate_photo,
        ue.name AS employer_name,
        ue.email AS employer_email,
        (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_body,
@@ -98,6 +99,7 @@ export async function listConversations(userId) {
      JOIN applications a ON a.id = c.application_id
      JOIN job_postings j ON j.id = a.job_id
      LEFT JOIN users uc ON uc.id = c.candidate_id
+     LEFT JOIN candidate_profiles ucp ON ucp.user_id = c.candidate_id
      LEFT JOIN users ue ON ue.id = c.employer_id
      WHERE c.candidate_id = ? OR c.employer_id = ?
      ORDER BY c.updated_at DESC`,
@@ -113,6 +115,7 @@ export async function listConversations(userId) {
     jobCompany: row.job_company,
     candidateName: row.candidate_name,
     candidateEmail: row.candidate_email,
+    candidatePhotoUrl: row.candidate_photo ? `/uploads/profile/${row.candidate_photo.split(/[\\/]/).pop()}` : '',
     employerName: row.employer_name,
     employerEmail: row.employer_email,
     lastMessage: row.last_body,

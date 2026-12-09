@@ -1,4 +1,6 @@
 import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config.js';
@@ -13,14 +15,17 @@ import notificationsRoutes from './modules/notifications/notifications.routes.js
 import adminRoutes from './modules/admin/admin.routes.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
 import eventsRoutes from './modules/events/events.routes.js';
+import aiRoutes from './modules/ai/ai.routes.js';
 import { googleCallbackRouter, meetApiRouter } from './modules/meet/meet.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { startSoapServer } from './soap/cv-soap-server.js';
 import { startGrpcServer } from './grpc/cv-grpc-server.js';
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
 app.use(cors({ origin: config.corsOrigin }));
+app.use('/uploads/profile', express.static(path.resolve(here, '../uploads/profile')));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
 
@@ -57,6 +62,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/meet', meetApiRouter);
 app.use('/api/events', eventsRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

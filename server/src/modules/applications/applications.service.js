@@ -5,6 +5,7 @@ import { cvRepository } from '../cv/cv.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 import { createNotification } from '../notifications/notifications.service.js';
+import { profileService } from '../profile/profile.service.js';
 import {
   createMeetMeeting,
   getInterviewByApplicationId,
@@ -175,15 +176,17 @@ export async function listApplicantsForJob(employerId, jobId) {
   }
 
   const applications = await applicationsRepository.listByJob(jobId);
-  const interviewsMap = await getInterviewsMapByApplicationIds(
-    applications.map((item) => item.id)
-  );
+  const [interviewsMap, photoMap] = await Promise.all([
+    getInterviewsMapByApplicationIds(applications.map((item) => item.id)),
+    profileService.getPhotoMap(applications.map((item) => item.candidateId))
+  ]);
   const result = [];
 
   for (const application of applications) {
     const cv = await cvRepository.findById(application.cvId);
     result.push({
       ...application,
+      candidatePhotoUrl: photoMap.get(application.candidateId) ?? '',
       cv: cvSummary(cv),
       interview: interviewsMap.get(application.id) ?? null
     });
@@ -322,14 +325,16 @@ export async function getApplicantDetail(employerId, id) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
 
-  const [cv, history, interview] = await Promise.all([
+  const [cv, history, interview, photoMap] = await Promise.all([
     cvRepository.findById(application.cvId),
     applicationsRepository.listHistory(id),
-    getInterviewByApplicationId(application.id)
+    getInterviewByApplicationId(application.id),
+    profileService.getPhotoMap([application.candidateId])
   ]);
 
   return {
     ...application,
+    candidatePhotoUrl: photoMap.get(application.candidateId) ?? '',
     interview,
     job: jobSummary(job),
     cv: cv
