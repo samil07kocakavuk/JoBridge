@@ -308,6 +308,18 @@ function assistantHelp(role, context) {
 
 export async function assistantReply(user, { message, context = {} } = {}) {
   const role = user.role;
+  const normalizedMessage = normalizeIntentText(message);
+
+  if (
+    role === 'employer' &&
+    /(is|ilan).*(bul|ara|goster)|basvur|is ariyorum|uygun is/.test(normalizedMessage)
+  ) {
+    return {
+      reply: 'Şu an işveren hesabındasınız. İş ilanı arayıp başvurmak için aday hesabıyla giriş yapmalısınız. Demo aday hesabı: demo.candidate@jobbridge.dev / DemoAday123!',
+      data: null
+    };
+  }
+
   const intent = detectIntent(message, role, context);
   const jobId = context.jobId || null;
   const cvId = context.cvId || null;
