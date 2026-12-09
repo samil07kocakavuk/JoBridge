@@ -43,10 +43,42 @@ function isoOrNull(date) {
   return date ? date.toISOString() : null;
 }
 
-export async function createJobFromPrompt(employerId, prompt) {
+function assertJobPromptSafe(prompt) {
+  const text = normalizeIntentText(prompt);
+  const reasons = [];
+
+  if (/\b(?:[0-9]|1[0-7])\s*yas(?:inda|larinda)?\b/.test(text)) {
+    reasons.push('18 yaş altı çalışan hedefi yasal değil.');
+  }
+  if (/gunde\s*(?:1[2-9]|[2-9][0-9])\s*saat|(?:1[2-9]|[2-9][0-9])\s*saat\s*(?:calis|mesai)/.test(text)) {
+    reasons.push('Günlük 11 saati aşan çalışma hedefi ilan edilemez.');
+  }
+  if (/haftada\s*(?:4[6-9]|[5-9][0-9]|[0-9]{3,})\s*saat/.test(text)) {
+    reasons.push('Haftalık 45 saati aşan çalışma hedefi ilan edilemez.');
+  }
+  if (/(tatil|izin|bayram|mola)\s*(yok|olmayacak)|(yok|olmayacak)\s*(tatil|izin|bayram|mola)/.test(text)) {
+    reasons.push('Tatil/izin/mola hakkını kaldıran ifade kullanılamaz.');
+  }
+  if (/\b(kole|angarya|zorla calistir|kacak isci)\b/.test(text)) {
+    reasons.push('Kölelik/angarya veya kaçak çalıştırma ifadesi kullanılamaz.');
+  }
+
+  if (reasons.length) {
+    throw new AppError(
+      'JOB_CONTENT_UNSAFE',
+      `İlan metni güvenlik kontrolünden geçemedi: ${reasons.join(' ')}`,
+      422,
+      { reasons }
+    );
+  }
+}
+
+export async function draftJobFromPrompt(employerId, prompt) {
+  assertJobPromptSafe(prompt);
+
   const parsed = await generateJson({
     systemInstruction: `Sen bir iş ilanı editörüsün. Kullanıcının doğal dil isteğinden sadece JSON üret.
-Kurallar: metinde verilmeyen kritik bilgileri uydurma; eksikse null/boş bırak. Açıklama profesyonel, Türkçe ve 3000 karakteri geçmesin. skills kısa teknik yetkinlik adları olsun. Sadece JSON döndür.
+Kurallar: kullanıcının verdiği somut başlık, şehir, maaş, çalışma tipi ve yetkinlikleri koru. Metinde olmayan şirket, konum, yan hak veya deneyim uydurma; eksik alanları null/boş bırak. "Şirketimiz bünyesinde" gibi genel kalıp ekleme. Açıklama profesyonel, Türkçe ve 3000 karakteri geçmesin. skills kısa teknik yetkinlik adları olsun. Sadece JSON döndür.
 Şema: {"title":"","company":"","city":"","salary":"","employmentType":"Tam zamanlı","description":"","skills":[],"status":"open"}`,
     userPrompt: `İşveren isteği:\n---\n${prompt}\n---`,
     maxOutputTokens: 2500
@@ -54,7 +86,7 @@ Kurallar: metinde verilmeyen kritik bilgileri uydurma; eksikse null/boş bırak.
 
   const ownJobs = await jobsService.listJobs({});
   const previousCompany = ownJobs.find((job) => job.employerId === employerId && job.company)?.company;
-  const input = {
+  const draft = {
     title: clean(parsed.title, 200) || 'Yeni İlan',
     company: clean(parsed.company, 200) || previousCompany || 'Şirketim',
     city: clean(parsed.city, 100) ?? '',
@@ -64,8 +96,13 @@ Kurallar: metinde verilmeyen kritik bilgileri uydurma; eksikse null/boş bırak.
     skills: cleanSkills(parsed.skills),
     status: parsed.status === 'closed' ? 'closed' : 'open'
   };
-  const job = await jobsService.createJob(employerId, input);
-  return { job, draft: input };
+  return { draft };
+}
+
+export async function createJobFromPrompt(employerId, prompt) {
+  const { draft } = await draftJobFromPrompt(employerId, prompt);
+  const job = await jobsService.createJob(employerId, draft);
+  return { job, draft };
 }
 
 export async function rankApplicantsForJob(employerId, jobId, prompt = '', limit = 5) {
@@ -324,10 +361,10 @@ export async function assistantReply(user, { message, context = {} } = {}) {
 
   if (intent === 'job.create') {
     if (role !== 'employer') return assistantHelp(role, context);
+    const { draft } = await draftJobFromPrompt(user.sub, message);
     return {
-      reply: 'İlanı doğal dil isteğinle oluşturacağım. Onaylarsan taslağı gerçek ilana çeviriyorum.',
-      action: { type: 'create_job', prompt: message },
-      data: null
+      reply: 'İlan taslağını hazırladım. Alanları kontrol edip yayınlayabilirsin.',
+      data: { type: 'job_draft', draft }
     };
   }
 

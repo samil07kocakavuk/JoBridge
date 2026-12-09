@@ -273,6 +273,10 @@ export function aiAssistant(message, context = {}) {
   return apiFetch('/ai/assistant', { method: 'POST', body: { message, context } });
 }
 
+export function aiDraftJob(prompt) {
+  return apiFetch('/ai/jobs/draft', { method: 'POST', body: { prompt } });
+}
+
 export function aiCreateJob(prompt) {
   return apiFetch('/ai/jobs', { method: 'POST', body: { prompt } });
 }

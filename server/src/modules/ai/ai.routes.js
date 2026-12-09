@@ -24,6 +24,15 @@ router.post(
 );
 
 router.post(
+  '/jobs/draft',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const { prompt } = jobPromptSchema.parse(req.body ?? {});
+    res.json({ data: await aiService.draftJobFromPrompt(req.user.sub, prompt) });
+  })
+);
+
+router.post(
   '/jobs',
   requireRole('employer'),
   asyncHandler(async (req, res) => {

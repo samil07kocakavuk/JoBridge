@@ -311,7 +311,8 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
 | GET | `/api/events/stream` | auth | SSE canlı olay akışı (`Authorization: Bearer …`) |
 | POST | `/api/ai/assistant` | auth | Tek global asistan: rol + sayfa bağlamına göre işlem yönlendirir |
-| POST | `/api/ai/jobs` | employer | Doğal dilden ilan oluştur |
+| POST | `/api/ai/jobs/draft` | employer | Doğal dilden ilan taslağı üretir (yayınlamaz) |
+| POST | `/api/ai/jobs` | employer | Doğal dilden ilan oluştur (guardrail + taslak) |
 | POST | `/api/ai/applicants/rank` | employer | Başvurulardan en uygun adayları seç |
 | POST | `/api/ai/interview/plan` | employer | Doğal dilden Meet mülakatı planla |
 | POST | `/api/ai/jobs/recommend` | candidate | Doğal dil + CV ile iş öner |
@@ -332,11 +333,12 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 
 ### AI asistanı
 
-- İşveren ilanlarında `/employer/jobs`: doğal dilden ilan açma.
+- İşveren ilanlarında `/employer/jobs`: doğal dilden ilan **taslağı**; kullanıcı alanları düzenleyip yayınlar.
 - Başvuranlar ekranında: AI ile en uygun adayları sıralama ve doğal dilden Meet planlama.
 - Aday ilan akışında: AI kariyer asistanı; CV düzenleme ekranında: AI ile CV iyileştirme.
 - Sağ alttaki **Masa Asistanı**: ilan açma, aday sıralama, Meet planlama, iş önerme, CV düzenleme ve mesaj düzeltmeyi tek panelde toplar.
 - Tümü Gemini JSON + şema doğrulaması kullanır; anahtar `.env` içinde tutulur.
+- İlan guardrail'i 18 yaş altı, günlük 11 saat / haftalık 45 saat üstü, tatil/izin hakkını kaldıran ve kölelik/angarya içeren metinleri reddeder.
 
 ### Canlı olaylar (SSE)
 

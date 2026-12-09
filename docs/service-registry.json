@@ -157,18 +157,20 @@
       "protocol": "REST",
       "baseUrl": "http://127.0.0.1:3100/api/ai",
       "operations": [
-        "assistant",
-        "jobs",
         "applicants-rank",
-        "interview-plan",
-        "jobs-recommend",
+        "assistant",
         "cv-assist",
+        "interview-plan",
+        "jobs",
+        "jobs-create",
+        "jobs-draft",
+        "jobs-recommend",
         "message-rewrite"
       ],
       "status": "implemented",
       "owner": "ai",
       "provider": "Gemini",
-      "note": "Fallback model + JSON guardrail; global rol/bağlam duyarlı asistan."
+      "note": "Taslak önizleme + yasal/etik guardrail; fallback model; rol/bağlam duyarlı asistan."
     },
     {
       "name": "interview-meet-service",

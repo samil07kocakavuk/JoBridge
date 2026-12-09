@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { aiAssistant, aiCreateJob, aiPlanInterview } from '../api';
+import { aiAssistant, aiPlanInterview, createJob } from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -13,6 +13,7 @@ const open = ref(false);
 const input = ref('');
 const sending = ref(false);
 const confirming = ref('');
+const publishing = ref(false);
 const scrollBox = ref(null);
 const assistantTitle = computed(() => (auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Aday Asistanı' : 'Masa Asistanı'));
 const greeting = () => auth.isEmployer
@@ -92,21 +93,41 @@ async function send(text = input.value) {
   }
 }
 
+function updateDraftSkills(draft, event) {
+  draft.skills = String(event.target.value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+async function publishDraft(message) {
+  if (publishing.value) return;
+  publishing.value = true;
+  try {
+    const draft = message.data.draft;
+    const job = await createJob({
+      ...draft,
+      skills: draft.skills ?? [],
+      status: draft.status || 'open'
+    });
+    message.data = { type: 'created_job', job };
+    message.text = `İlan oluşturuldu: ${job.title}.`;
+    await router.push({ name: 'job-detail', params: { id: job.id } });
+    ElMessage.success('İlan yayınlandı');
+  } catch (error) {
+    messages.value.push({ role: 'assistant', text: error.message });
+  } finally {
+    publishing.value = false;
+  }
+}
+
 async function confirmAction(message) {
+
   const action = message.action;
   if (!action || confirming.value) return;
   confirming.value = action.type;
   try {
-    if (action.type === 'create_job') {
-      const result = await aiCreateJob(action.prompt);
-      messages.value.push({
-        role: 'assistant',
-        text: `İlan oluşturuldu: ${result.job.title}`,
-        data: { type: 'created_job', job: result.job }
-      });
-      message.action = null;
-      await router.push({ name: 'job-detail', params: { id: result.job.id } });
-    } else if (action.type === 'plan_interview') {
+    if (action.type === 'plan_interview') {
       const result = await aiPlanInterview(action.jobId, action.prompt);
       messages.value.push({
         role: 'assistant',
@@ -216,6 +237,46 @@ watch(open, (value) => {
           <div v-if="message.data?.type === 'message'" class="assistant__list">
             <p class="assistant__rewrite">{{ message.data.text }}</p>
             <button type="button" class="btn btn--sm btn--ghost" @click="copyText(message.data.text)">Kopyala</button>
+          </div>
+
+          <div v-if="message.data?.type === 'job_draft'" class="assistant__form">
+            <label>
+              <span>Başlık</span>
+              <input v-model="message.data.draft.title" class="input" />
+            </label>
+            <label>
+              <span>Şirket</span>
+              <input v-model="message.data.draft.company" class="input" />
+            </label>
+            <div class="assistant__form-grid">
+              <label>
+                <span>Şehir</span>
+                <input v-model="message.data.draft.city" class="input" />
+              </label>
+              <label>
+                <span>Maaş</span>
+                <input v-model="message.data.draft.salary" class="input" />
+              </label>
+            </div>
+            <label>
+              <span>Çalışma tipi</span>
+              <input v-model="message.data.draft.employmentType" class="input" />
+            </label>
+            <label>
+              <span>Yetkinlikler (virgülle)</span>
+              <input
+                :value="(message.data.draft.skills || []).join(', ')"
+                class="input"
+                @input="updateDraftSkills(message.data.draft, $event)"
+              />
+            </label>
+            <label>
+              <span>Açıklama</span>
+              <textarea v-model="message.data.draft.description" class="textarea" rows="4"></textarea>
+            </label>
+            <button type="button" class="btn btn--sm btn--accent" :disabled="publishing" @click="publishDraft(message)">
+              {{ publishing ? 'Yayınlanıyor…' : 'İlanı yayınla' }}
+            </button>
           </div>
 
           <div v-if="message.data?.type === 'created_job'" class="assistant__list">
