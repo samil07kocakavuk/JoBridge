@@ -260,8 +260,6 @@ function normalizeIntentText(value) {
 
 function detectIntent(message, role, context = {}) {
   const text = normalizeIntentText(message);
-  const hasJob = Boolean(context.jobId);
-  const hasCv = Boolean(context.cvId);
 
   if (role === 'employer') {
     if (/(ilan|is ilani).*(ac|olustur|yayinla)|(ac|olustur|yayinla).*(ilan)/.test(text)) return 'job.create';

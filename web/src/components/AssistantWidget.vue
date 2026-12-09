@@ -35,7 +35,6 @@ const context = computed(() => {
   };
 });
 
-const roleLabel = computed(() => (auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Masa'));
 const contextLabel = computed(() => {
   if (context.value.jobId) return 'İlan bağlamı açık';
   if (context.value.cvId) return 'CV bağlamı açık';

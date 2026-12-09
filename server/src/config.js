@@ -54,8 +54,7 @@ export const config = {
     clientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
     redirectUri: (
       process.env.GOOGLE_REDIRECT_URI ?? 'http://localhost:3100/auth/google/callback'
-    ).trim(),
-    tokenPath: path.resolve(here, '../.google-token.json')
+    ).trim()
   },
   security: {
     tokenEncryptionKey: (process.env.TOKEN_ENCRYPTION_KEY ?? '').trim()

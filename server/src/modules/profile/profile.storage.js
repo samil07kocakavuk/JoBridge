@@ -39,8 +39,3 @@ export function photoUrlFor(pathValue) {
   if (!pathValue) return '';
   return `/uploads/profile/${path.basename(pathValue)}`;
 }
-
-export async function removePhotoFile(pathValue) {
-  if (!pathValue) return;
-  await fs.promises.unlink(path.resolve(serverRoot, pathValue)).catch(() => {});
-}

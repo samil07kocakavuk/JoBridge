@@ -323,7 +323,7 @@ onMounted(async () => {
         v-if="!applicants.length"
         index="04"
         title="Havuz henüz boş."
-        text="Bu ilana henüz başvuru yok. İlanı paylaş veya Jooble hattından aday çek."
+        text="Bu ilana henüz başvuru yok. İlanı paylaş veya adayları doğrudan davet et."
       >
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'job-detail', params: { id: job.id } })">
           İlana dön

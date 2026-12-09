@@ -41,7 +41,7 @@ onMounted(load);
     <PageHeader
       eyebrow="İşveren masası / İlanlarım"
       title="İlanlarım"
-      lead="Yalnızca kendi ilanların. Doğal dille anlat, AI ilan taslağını oluşturup yayınlasın."
+      lead="Yalnızca kendi ilanların. Sağ alttaki İşveren Asistanı ile doğal dilden ilan açabilirsin."
     >
       <template #meta>
         <div class="page-head__meta">
@@ -63,7 +63,7 @@ onMounted(load);
       v-else-if="!ownJobs.length"
       index="01"
       title="Henüz ilanın yok."
-      text="AI ile doğal dilden ilan oluştur veya formu kullan."
+      text="Sağ alttaki asistanla doğal dilden ilan oluştur veya formu kullan."
     >
       <router-link to="/jobs/new" class="btn btn--primary">Formla ilan aç</router-link>
     </EmptyState>

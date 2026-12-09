@@ -1640,12 +1640,7 @@ a.ledger__row:hover {
   color: #a49b8d;
 }
 
-.compose-tools {
-  display: flex;
-  flex: 0 0 100%;
-  justify-content: flex-end;
-  margin-bottom: 6px;
-}
+
 
 .message-compose {
   display: flex;

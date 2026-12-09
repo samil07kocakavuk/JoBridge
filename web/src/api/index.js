@@ -30,12 +30,6 @@ export function listCvs() {
   return apiFetch('/cvs');
 }
 
-export function previewCvImport(file) {
-  const form = new FormData();
-  form.append('file', file);
-  return apiFetch('/cvs/import/preview', { method: 'POST', body: form });
-}
-
 export function previewCvImportAi(file) {
   const form = new FormData();
   form.append('file', file);

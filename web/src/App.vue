@@ -23,6 +23,8 @@ const today = new Intl.DateTimeFormat('tr-TR', {
 
 const routeLabels = {
   home: 'Genel Bakış',
+  'candidate-home': 'Aday Masası',
+  'employer-home': 'İşveren Masası',
   cvs: "CV'ler",
   'cv-new': 'Yeni CV',
   'cv-detail': 'CV Detayı',
@@ -47,6 +49,7 @@ const routeLabels = {
 
 const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
 const roleLabel = computed(() => (auth.isAdmin ? 'Admin' : auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'));
+const sidebarLabel = computed(() => (auth.isAdmin ? 'Yönetim masası' : auth.isEmployer ? 'İşveren masası' : 'Aday masası'));
 
 const navItems = computed(() => {
   const items = [];
@@ -181,7 +184,7 @@ onBeforeUnmount(() => {
       </router-link>
 
       <div class="sidebar__section">
-        <p class="sidebar__label">{{ auth.isEmployer ? 'İşveren masası' : 'Aday masası' }}</p>
+        <p class="sidebar__label">{{ sidebarLabel }}</p>
         <nav class="sidebar__nav" aria-label="Ana menü">
           <router-link
             v-for="item in navItems"
