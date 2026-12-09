@@ -57,6 +57,11 @@ export const config = {
     ).trim(),
     tokenPath: path.resolve(here, '../.google-token.json')
   },
+  gemini: {
+    apiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
+    model: (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
+    baseUrl: (process.env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '')
+  },
   db: {
     driver: process.env.DB_DRIVER ?? 'mysql',
     host: process.env.DB_HOST ?? '127.0.0.1',

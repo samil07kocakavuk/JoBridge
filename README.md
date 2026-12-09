@@ -196,6 +196,7 @@ Tüm CV endpoint'leri `candidate` rolü ve Bearer token ister.
 | DELETE | `/api/cvs/:id` | CV sil |
 | POST | `/api/cvs/:id/activate` | Aktif CV yap |
 | POST | `/api/cvs/import/preview` | PDF/LinkedIn export’undan kural tabanlı CV önerileri (DB’ye yazmaz) |
+| POST | `/api/cvs/import/ai` | PDF/DOCX/TXT → Gemini ile yapılandırılmış CV JSON (DB’ye yazmaz) |
 | POST | `/api/cvs/:id/file` | PDF yükle (multipart, `file` alanı, max 5 MB); metin çıkarılır |
 | GET | `/api/cvs/:id/soap-summary` | SOAP `GetCvSummary` çağrısı |
 | GET | `/api/cvs/:id/soap-validation` | SOAP `ValidateCv` çağrısı |
@@ -228,7 +229,7 @@ Notlar:
 - PDF dosyaları `server/uploads/cv/` altında; DB'de sadece metadata/hash tutulacak.
 - PDF yüklenince metin `pdf-parse` ile çıkarılır ve `rawText` olarak saklanır; detay ekranında ilk 2000 karakter gösterilir.
 - Liste endpoint'i `rawText` döndürmez; payload şişmesin.
-- LLM ile yapılandırılmış parse (deneyim/eğitim/skill çıkarımı) henüz yok; Gemini key gelince.
+- Gemini ile PDF/DOCX/TXT parse çalışıyor: `POST /api/cvs/import/ai`; model varsayılanı `gemini-3.5-flash-lite`. Anahtar `.env` içinde tutulur, repoya girmez. Sonuç forma uygulanır; kullanıcı kaydetmeden önce kontrol edebilir.
 
 Ekran görüntüleri: `docs/cv-list.png`, `docs/cv-detail.png`, `docs/cv-pdf-text.png`, `docs/cv-protocols.png`, `docs/jobs-list.png`, `docs/job-employer.png`.
 

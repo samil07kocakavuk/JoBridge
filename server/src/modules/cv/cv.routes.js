@@ -4,9 +4,10 @@ import { asyncHandler } from '../../lib/async-handler.js';
 import { AppError } from '../../lib/errors.js';
 import { cvCreateSchema, cvUpdateSchema } from './cv.schemas.js';
 import * as cvService from './cv.service.js';
-import { cvUpload, describeFile, removeFile } from './cv.storage.js';
+import { cvImportUpload, cvUpload, describeFile, removeFile } from './cv.storage.js';
 import { extractPdfText } from './cv.parser.js';
 import { prefillCvFromText } from './cv.prefill.js';
+import { previewCvWithGemini } from './cv.ai.service.js';
 import { getSoapClient } from '../../soap/cv-soap-client.js';
 import { analyzeCvGrpc } from '../../grpc/cv-grpc-client.js';
 
@@ -108,6 +109,18 @@ router.post(
     } finally {
       await removeFile(req.file);
     }
+  })
+);
+
+router.post(
+  '/import/ai',
+  cvImportUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError('FILE_REQUIRED', 'Dosya gerekli (field: file)', 400);
+    }
+    const result = await previewCvWithGemini(req.file);
+    res.json({ data: result });
   })
 );
 

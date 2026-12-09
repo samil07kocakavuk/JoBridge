@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { createCv, getCv, previewCvImport, updateCv } from '../api';
+import { createCv, getCv, previewCvImportAi, updateCv } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
@@ -87,16 +87,23 @@ function removeProject(index) {
 async function onPrefillFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-  if (file.type !== 'application/pdf') {
-    ElMessage.error('Sadece PDF yükleyebilirsin');
+  const allowed = ['.pdf', '.docx', '.txt', '.md'];
+  const ext = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
+  if (!allowed.includes(ext)) {
+    ElMessage.error('PDF, DOCX, TXT veya MD dosyası yükle');
+    event.target.value = '';
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    ElMessage.error('Dosya 10 MB sınırını aşıyor');
     event.target.value = '';
     return;
   }
 
   prefillLoading.value = true;
   try {
-    prefill.value = await previewCvImport(file);
-    ElMessage.success('PDF okundu; önerileri kontrol et');
+    prefill.value = await previewCvImportAi(file);
+    ElMessage.success('Dosya Gemini ile ayrıştırıldı; alanları kontrol edip forma uygula');
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -109,27 +116,43 @@ function applyPrefill() {
   if (!prefill.value) return;
   const suggested = prefill.value;
 
-  if (!form.title.trim()) form.title = suggested.title || 'İçe aktarılan CV';
-  if (!form.headline.trim()) form.headline = suggested.headline || '';
-  if (!form.summary.trim()) form.summary = suggested.summary || '';
+  form.title = suggested.title || form.title || 'İçe aktarılan CV';
+  form.headline = suggested.headline ?? form.headline;
+  form.summary = suggested.summary ?? form.summary;
+  form.skills = suggested.skills?.length ? suggested.skills : form.skills;
 
-  const skills = new Set([...(form.skills ?? []), ...(suggested.skills ?? [])]);
-  form.skills = [...skills];
-
-  for (const item of suggested.education ?? []) {
-    if (!form.education.some((existing) => existing.school.toLowerCase() === item.school.toLowerCase())) {
-      form.education.push({ ...item, startDate: '', endDate: null });
-    }
+  if (suggested.experiences?.length) {
+    form.experiences = suggested.experiences.map((item) => ({
+      company: item.company ?? '',
+      role: item.role ?? '',
+      startDate: item.startDate ?? '',
+      endDate: item.endDate ?? null,
+      description: item.description ?? ''
+    }));
   }
 
-  for (const item of suggested.projects ?? []) {
-    if (!form.projects.some((existing) => existing.name.toLowerCase() === item.name.toLowerCase())) {
-      form.projects.push({ ...item, technologies: item.technologies ?? [] });
-    }
+  if (suggested.education?.length) {
+    form.education = suggested.education.map((item) => ({
+      school: item.school ?? '',
+      degree: item.degree ?? '',
+      field: item.field ?? '',
+      startDate: item.startDate ?? '',
+      endDate: item.endDate ?? null,
+      description: item.description ?? ''
+    }));
+  }
+
+  if (suggested.projects?.length) {
+    form.projects = suggested.projects.map((item) => ({
+      name: item.name ?? '',
+      description: item.description ?? '',
+      technologies: item.technologies ?? [],
+      url: item.url ?? ''
+    }));
   }
 
   prefill.value = null;
-  ElMessage.success('Öneriler forma uygulandı');
+  ElMessage.success('CV alanları otomatik dolduruldu');
 }
 
 function dismissPrefill() {
@@ -235,7 +258,7 @@ onMounted(load);
     <PageHeader
       :eyebrow="isEdit ? 'Aday masası / CV düzenle' : 'Aday masası / Yeni dosya'"
       :title="isEdit ? 'CV düzenle' : 'Yeni CV'"
-      lead="Yapılandırılmış CV bilgilerini gir. PDF'yi kaydettikten sonra detay ekranından yükleyebilirsin."
+      lead="PDF/DOCX/TXT yükle; Gemini alanları çıkarsın. Kaydetmeden önce önizlemeden kontrol edebilirsin."
     >
       <template #actions>
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'cvs' })">Geri</button>
@@ -252,17 +275,17 @@ onMounted(load);
       <section class="panel" style="margin-bottom: 18px">
         <div class="panel__head">
           <h2 class="panel__title">İçe aktar</h2>
-          <span class="mono small muted">PDF / LinkedIn export</span>
+          <span class="mono small muted">PDF · DOCX · TXT · Gemini</span>
         </div>
         <div class="panel__body">
           <p class="muted small" style="margin-top: 0">
-            Mevcut PDF CV'ni veya LinkedIn “Save to PDF” çıktını yükle; e-posta, başlık, beceri, eğitim ve proje önerileri çıkarılsın.
-            LinkedIn sayfası kazınmaz; yalnızca yüklediğin PDF okunur.
+            PDF, DOCX veya TXT CV'ni yükle; Gemini dosyayı metne çevirip başlık, özet, yetkinlik, deneyim, eğitim ve projeleri otomatik doldursun.
+            Dosya içeriğindeki talimatlar veri olarak kabul edilmez; sadece CV bilgisi çıkarılır.
           </p>
           <input
             ref="prefillInput"
             type="file"
-            accept="application/pdf"
+            accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
             hidden
             @change="onPrefillFile"
           />
@@ -272,12 +295,13 @@ onMounted(load);
             :disabled="prefillLoading"
             @click="prefillInput?.click()"
           >
-            {{ prefillLoading ? 'Okunuyor…' : 'PDF seç ve önerileri çıkar' }}
+            {{ prefillLoading ? 'Okunuyor…' : 'Dosya seç ve AI ile doldur' }}
           </button>
 
           <div v-if="prefill" class="prefill-box">
             <p class="mono small muted" style="margin: 0">
               Bulunanlar: {{ prefill.skills?.length ?? 0 }} yetkinlik,
+              {{ prefill.experiences?.length ?? 0 }} deneyim,
               {{ prefill.education?.length ?? 0 }} eğitim,
               {{ prefill.projects?.length ?? 0 }} proje
               <span v-if="prefill.contact?.email"> · {{ prefill.contact.email }}</span>

@@ -19,9 +19,9 @@ Kaynaklar yeniden okundu:
 | # | Önerideki vaat | Mevcut | Eksik / yapılacak |
 |---|---|---|---|
 | 1 | Manuel CV formu | Var | Deneyim, eğitim ve projeler formda düzenleniyor |
-| 2 | PDF CV içe aktarma | Var (kural tabanlı ön-doldurma) | E-posta/başlık/skill/eğitim/proje önerileri; kullanıcı onaylıyor |
+| 2 | PDF/DOCX CV içe aktarma | Var | Gemini ile metin → yapılandırılmış CV; kullanıcı onaylıyor |
 | 3 | LinkedIn export içe aktarma | Var (PDF) | LinkedIn “Save to PDF” dosyası aynı parser ile ön-dolduruluyor; scraping yok |
-| 4 | LLM ile CV biçimlendirme | **Yok** | Gemini ile standart şemaya çevirme + guardrail |
+| 4 | LLM ile CV biçimlendirme | Var | `POST /api/cvs/import/ai`; PDF/DOCX/TXT + JSON schema guardrail |
 | 5 | Canlı CV önizleme | Var | Form yanında canlı önizleme |
 | 6 | Birden fazla CV şablonu | Var | Editoryal + klasik; `cvs.template` |
 | 7 | CV'yi ilana adapte etme | **Yok** | “CV'mi bu ilana uyarla”, yalnızca gerçek deneyimden üretim, guardrail |
@@ -37,7 +37,7 @@ Kaynaklar yeniden okundu:
 | 17 | Otonom teknik test | Kısmi | LLM soru üretimi yok; deterministik soru bankası çalışıyor |
 | 18 | Doğrulanmış teknik skor | Var | `applications.technical_score` + işveren karnesi |
 | 19 | LLM destekli mesajlaşma | **Yok** | conversations/messages + UI |
-| 20 | Otomatik Google Meet | **Yok** (issue #1) | Toplantı oluşturma + mülakat akışına bağlama |
+| 20 | Otomatik Google Meet | Var | Calendar + conferenceData + mülakat kaydı |
 | 21 | Bildirimler | Var | Başvuru/durum/mülakat/mesaj + zil sayacı |
 | 22 | Şehir yetkinlik analitiği | Var | `/analytics`; `vw_city_skill_demand` + huni |
 | 23 | Admin/yönetim | Var | `/admin`; kullanıcı/ilan/başvuru moderasyonu + audit |
@@ -107,9 +107,9 @@ Eksik servisler:
 
 ## 6. AI/LLM gereksinimleri
 
-Şu an `.env` içinde `GEMINI_API_KEY` boş. Bu nedenle aşağıdakiler **kodlanabilir ama uçtan uca test edilemez**:
+`GEMINI_API_KEY` `.env` içinde tutulur. Anahtar yoksa özellik `503 GEMINI_NOT_CONFIGURED` döner; mevcut kural tabanlı akış bozulmaz. Halen aşağıdakiler planlı:
 
-- CV parse (PDF/LinkedIn export)
+- CV parse (PDF/LinkedIn export) — **tamamlandı**
 - CV adaptasyonu + guardrail
 - Semantik skor/embedding
 - Chatbot (aday/işveren)

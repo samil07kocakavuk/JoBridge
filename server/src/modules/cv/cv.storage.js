@@ -26,6 +26,25 @@ export const cvUpload = multer({
   }
 });
 
+const importExtensions = new Set(['.pdf', '.docx', '.txt', '.md']);
+const importMimeTypes = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain'
+]);
+
+export const cvImportUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname ?? '').toLowerCase();
+    if (!importExtensions.has(ext) && !importMimeTypes.has(file.mimetype)) {
+      return cb(new AppError('INVALID_FILE_TYPE', 'Desteklenen dosyalar: PDF, DOCX, TXT', 415));
+    }
+    return cb(null, true);
+  }
+});
+
 export async function describeFile(file) {
   const bytes = await fs.promises.readFile(file.path);
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
