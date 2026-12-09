@@ -247,3 +247,126 @@ Anlamı değiştirme, yeni bilgi ekleme, alıcıya hakaret/abartı ekleme. Sadec
   if (!rewritten) throw new AppError('AI_REWRITE_EMPTY', 'AI mesajı yeniden yazamadı', 502);
   return { text: rewritten };
 }
+
+function normalizeIntentText(value) {
+  return String(value ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ı/g, 'i')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function detectIntent(message, role, context = {}) {
+  const text = normalizeIntentText(message);
+  const hasJob = Boolean(context.jobId);
+  const hasCv = Boolean(context.cvId);
+
+  if (role === 'employer') {
+    if (/(ilan|is ilani).*(ac|olustur|yayinla)|(ac|olustur|yayinla).*(ilan)/.test(text)) return 'job.create';
+    if (/(aday|basvuru).*(sec|sirala|uygun|incele|goster|puanla)|en uygun.*(aday|basvuru)/.test(text)) return 'applicants.rank';
+    if (/(meet|mulakat|toplanti).*(planla|ayarla|olustur|kur|yap)|(planla|ayarla|olustur|kur).*(meet|mulakat|toplanti)/.test(text)) return 'interview.plan';
+    if (/(mesaj|metin).*(duzelt|profesyonel|resmi|yaz|iyilestir)/.test(text)) return 'message.rewrite';
+    return 'help';
+  }
+
+  if (role === 'candidate') {
+    if (/(is|ilan).*(bul|oner|goster|ara)|bana uygun|uygun is/.test(text)) return 'jobs.recommend';
+    if (/(cv|ozgecmis).*(duzelt|duzenle|iyilestir|ozet|yaz|gelistir)/.test(text)) return 'cv.assist';
+    if (/(mesaj|metin).*(duzelt|profesyonel|resmi|yaz|iyilestir)/.test(text)) return 'message.rewrite';
+    return 'help';
+  }
+
+  return 'help';
+}
+
+function rewriteTextFromMessage(message) {
+  const raw = String(message ?? '').trim();
+  const colon = raw.indexOf(':');
+  if (colon >= 0) return raw.slice(colon + 1).trim();
+  const dash = raw.indexOf('—');
+  if (dash >= 0) return raw.slice(dash + 1).trim();
+  return '';
+}
+
+function assistantHelp(role, context) {
+  if (role === 'employer') {
+    return {
+      reply: 'İşveren asistanı hazır. Örnekler: “İstanbul’da Node.js ilanı aç”, “Bu ilandaki en uygun 5 adayı göster”, “Ayşe ile yarın 14:00 Meet planla”.',
+      data: null
+    };
+  }
+  if (role === 'candidate') {
+    return {
+      reply: 'Aday asistanı hazır. Örnekler: “Bana uygun Node.js işlerini bul”, “CV’mi daha teknik yap”, “Şu mesajı düzelt: selam mülakata gelir misin?”.',
+      data: null
+    };
+  }
+  return { reply: 'Bu asistan aday ve işveren hesapları için çalışır.', data: null };
+}
+
+export async function assistantReply(user, { message, context = {} } = {}) {
+  const role = user.role;
+  const intent = detectIntent(message, role, context);
+  const jobId = context.jobId || null;
+  const cvId = context.cvId || null;
+
+  if (intent === 'job.create') {
+    if (role !== 'employer') return assistantHelp(role, context);
+    return {
+      reply: 'İlanı doğal dil isteğinle oluşturacağım. Onaylarsan taslağı gerçek ilana çeviriyorum.',
+      action: { type: 'create_job', prompt: message },
+      data: null
+    };
+  }
+
+  if (intent === 'applicants.rank') {
+    if (!jobId) {
+      return { reply: 'Hangi ilan için adayları sıralayacağımı bilmiyorum. Önce bir ilanın başvuranlar ekranını aç.', data: null };
+    }
+    const result = await rankApplicantsForJob(user.sub, jobId, message);
+    return {
+      reply: result.summary || 'En uygun adayları sıraladım.',
+      data: { type: 'applicants', jobId, ...result }
+    };
+  }
+
+  if (intent === 'interview.plan') {
+    if (!jobId) {
+      return { reply: 'Hangi ilandaki aday için Meet planlayacağımı bilmiyorum. Önce bir ilanın başvuranlar ekranını aç.', data: null };
+    }
+    return {
+      reply: 'Meet mülakatını planlamak için onayını bekliyorum.',
+      action: { type: 'plan_interview', jobId, prompt: message },
+      data: null
+    };
+  }
+
+  if (intent === 'jobs.recommend') {
+    const result = await recommendJobsFromPrompt(user.sub, message);
+    return {
+      reply: result.summary || 'CV’ine ve isteğine göre ilanları seçtim.',
+      data: { type: 'jobs', ...result }
+    };
+  }
+
+  if (intent === 'cv.assist') {
+    const result = await assistCv(user.sub, { cvId, prompt: message });
+    return {
+      reply: result.message,
+      data: { type: 'cv', ...result }
+    };
+  }
+
+  if (intent === 'message.rewrite') {
+    const text = rewriteTextFromMessage(message);
+    if (!text) {
+      return { reply: 'Mesajı şu formatta yaz: “Şu mesajı düzelt: selam mülakata gelir misin?”', data: null };
+    }
+    const result = await rewriteMessage(text);
+    return { reply: 'Mesajı yeniden yazdım.', data: { type: 'message', ...result } };
+  }
+
+  return assistantHelp(role, context);
+}

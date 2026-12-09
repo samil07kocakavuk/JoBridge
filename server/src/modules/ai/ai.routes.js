@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
+  assistantSchema,
   cvAssistSchema,
   interviewPlanSchema,
   jobPromptSchema,
@@ -13,6 +14,14 @@ import * as aiService from './ai.service.js';
 
 const router = Router();
 router.use(requireAuth);
+
+router.post(
+  '/assistant',
+  asyncHandler(async (req, res) => {
+    const input = assistantSchema.parse(req.body ?? {});
+    res.json({ data: await aiService.assistantReply(req.user, input) });
+  })
+);
 
 router.post(
   '/jobs',

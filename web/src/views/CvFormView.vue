@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { aiAssistCv, createCv, getCv, previewCvImportAi, updateCv } from '../api';
+import { createCv, getCv, previewCvImportAi, updateCv } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
@@ -28,9 +28,6 @@ const form = reactive({
 const prefillInput = ref(null);
 const prefillLoading = ref(false);
 const prefill = ref(null);
-const aiPrompt = ref('');
-const aiLoading = ref(false);
-const aiResult = ref(null);
 
 const skillOptions = [
   'Node.js',
@@ -162,32 +159,6 @@ function dismissPrefill() {
   prefill.value = null;
 }
 
-async function askAiToEdit() {
-  if (aiPrompt.value.trim().length < 3) {
-    ElMessage.warning('CV ile ilgili isteğini yaz');
-    return;
-  }
-  aiLoading.value = true;
-  try {
-    aiResult.value = await aiAssistCv(id.value, aiPrompt.value);
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    aiLoading.value = false;
-  }
-}
-
-function applyAiSuggestions() {
-  const suggestions = aiResult.value?.suggestions;
-  if (!suggestions) return;
-  if (suggestions.headline) form.headline = suggestions.headline;
-  if (suggestions.summary) form.summary = suggestions.summary;
-  if (suggestions.skills?.length) form.skills = suggestions.skills;
-  aiResult.value = null;
-  aiPrompt.value = '';
-  ElMessage.success('AI önerileri forma uygulandı');
-}
-
 async function load() {
   if (!isEdit.value) return;
 
@@ -279,7 +250,23 @@ async function submit() {
   }
 }
 
-onMounted(load);
+function applyAssistantCv(event) {
+  const suggestions = event.detail;
+  if (!suggestions) return;
+  if (suggestions.headline) form.headline = suggestions.headline;
+  if (suggestions.summary) form.summary = suggestions.summary;
+  if (suggestions.skills?.length) form.skills = suggestions.skills;
+  ElMessage.success('AI önerileri CV formuna uygulandı');
+}
+
+onMounted(() => {
+  load();
+  window.addEventListener('assistant:apply-cv', applyAssistantCv);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('assistant:apply-cv', applyAssistantCv);
+});
 </script>
 
 <template>
@@ -341,42 +328,6 @@ onMounted(load);
               </button>
               <button type="button" class="btn btn--sm btn--ghost" @click="dismissPrefill">
                 Yoksay
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section v-if="isEdit" class="panel" style="margin-bottom: 18px">
-        <div class="panel__head">
-          <div>
-            <h2 class="panel__title">CV'yi AI ile düzenle</h2>
-            <p class="form-note">“Daha kısa ve teknik yap”, “özeti güçlendir”, “eksik yetkinlikleri öner” gibi yaz.</p>
-          </div>
-          <span class="pill pill--success">Gemini</span>
-        </div>
-        <div class="panel__body stack">
-          <div class="field-grid">
-            <label class="field">
-              <span class="field__label">İsteğin</span>
-              <input v-model="aiPrompt" class="input" placeholder="CV'mi daha profesyonel yap…" @keyup.enter="askAiToEdit" />
-            </label>
-            <div class="field" style="justify-content: flex-end">
-              <span class="field__label">&nbsp;</span>
-              <button type="button" class="btn btn--primary" :disabled="aiLoading" @click="askAiToEdit">
-                {{ aiLoading ? 'Düzenleniyor…' : 'AI ile düzenle' }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="aiResult" class="prefill-box">
-            <p class="small" style="margin: 0">{{ aiResult.message }}</p>
-            <div v-if="aiResult.suggestions" class="stack-xs" style="margin-top: 10px">
-              <p v-if="aiResult.suggestions.headline" class="small"><strong>Başlık:</strong> {{ aiResult.suggestions.headline }}</p>
-              <p v-if="aiResult.suggestions.summary" class="small"><strong>Özet:</strong> {{ aiResult.suggestions.summary }}</p>
-              <p v-if="aiResult.suggestions.skills?.length" class="small"><strong>Yetkinlikler:</strong> {{ aiResult.suggestions.skills.join(', ') }}</p>
-              <button type="button" class="btn btn--sm btn--accent" style="align-self: flex-start" @click="applyAiSuggestions">
-                Önerileri forma uygula
               </button>
             </div>
           </div>

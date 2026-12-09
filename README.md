@@ -310,6 +310,7 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | PATCH | `/api/notifications/:id/read` | auth | Bildirimi okundu yap |
 | POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
 | GET | `/api/events/stream` | auth | SSE canlı olay akışı (`Authorization: Bearer …`) |
+| POST | `/api/ai/assistant` | auth | Tek global asistan: rol + sayfa bağlamına göre işlem yönlendirir |
 | POST | `/api/ai/jobs` | employer | Doğal dilden ilan oluştur |
 | POST | `/api/ai/applicants/rank` | employer | Başvurulardan en uygun adayları seç |
 | POST | `/api/ai/interview/plan` | employer | Doğal dilden Meet mülakatı planla |
@@ -334,7 +335,7 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 - İşveren ilanlarında `/employer/jobs`: doğal dilden ilan açma.
 - Başvuranlar ekranında: AI ile en uygun adayları sıralama ve doğal dilden Meet planlama.
 - Aday ilan akışında: AI kariyer asistanı; CV düzenleme ekranında: AI ile CV iyileştirme.
-- Mesajlar ekranında: “AI ile düzelt”.
+- Sağ alttaki **Masa Asistanı**: ilan açma, aday sıralama, Meet planlama, iş önerme, CV düzenleme ve mesaj düzeltmeyi tek panelde toplar.
 - Tümü Gemini JSON + şema doğrulaması kullanır; anahtar `.env` içinde tutulur.
 
 ### Canlı olaylar (SSE)

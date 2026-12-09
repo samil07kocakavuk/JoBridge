@@ -7,8 +7,7 @@ import {
   listMessages,
   markConversationRead,
   sendMessage,
-  startConversation,
-  aiRewriteMessage
+  startConversation
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
@@ -25,7 +24,6 @@ const body = ref('');
 const loading = ref(true);
 const threadLoading = ref(false);
 const sending = ref(false);
-const rewriting = ref(false);
 let poll = null;
 let offRealtime = null;
 
@@ -106,21 +104,6 @@ async function ensureConversation() {
   if (route.query.conversationId) {
     selectedId.value = route.query.conversationId;
     await loadThread();
-  }
-}
-
-async function polishMessage() {
-  const text = body.value.trim();
-  if (!text) return;
-  rewriting.value = true;
-  try {
-    const result = await aiRewriteMessage(text);
-    body.value = result.text;
-    ElMessage.success('Mesaj AI ile düzenlendi');
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    rewriting.value = false;
   }
 }
 
@@ -284,16 +267,6 @@ onBeforeUnmount(() => {
           </div>
 
           <form class="message-compose" @submit.prevent="send">
-            <div class="compose-tools">
-              <button
-                type="button"
-                class="btn btn--sm btn--ghost"
-                :disabled="rewriting || !body.trim()"
-                @click="polishMessage"
-              >
-                {{ rewriting ? 'Düzeltiliyor…' : 'AI ile düzelt' }}
-              </button>
-            </div>
             <textarea
               v-model="body"
               class="textarea"

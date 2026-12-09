@@ -27,3 +27,17 @@ export const messageRewriteSchema = z.object({
   text: z.string().trim().min(1).max(4000),
   tone: z.enum(['profesyonel', 'samimi', 'kısa', 'resmi']).optional().default('profesyonel')
 });
+
+export const assistantSchema = z.object({
+  message: z.string().trim().min(2).max(3000),
+  context: z
+    .object({
+      route: z.string().max(300).optional(),
+      jobId: z.string().uuid().optional().nullable(),
+      cvId: z.string().uuid().optional().nullable(),
+      applicationId: z.string().uuid().optional().nullable(),
+      conversationId: z.string().uuid().optional().nullable()
+    })
+    .optional()
+    .default({})
+});

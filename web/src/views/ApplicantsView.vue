@@ -3,8 +3,6 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
-  aiPlanInterview,
-  aiRankApplicants,
   getJob,
   getMeetOauthUrl,
   getMeetStatus,
@@ -29,11 +27,6 @@ const updatingId = ref('');
 const connectingGoogle = ref(false);
 const scheduleTarget = ref(null);
 const scheduling = ref(false);
-const aiPrompt = ref('');
-const aiRanking = ref(null);
-const aiRankingLoading = ref(false);
-const aiInterviewPrompt = ref('');
-const aiInterviewLoading = ref(false);
 
 function toLocalDateTimeInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -188,37 +181,6 @@ async function submitInterviewSchedule() {
   }
 }
 
-async function rankWithAi() {
-  aiRankingLoading.value = true;
-  try {
-    aiRanking.value = await aiRankApplicants(job.value.id, aiPrompt.value);
-    ElMessage.success('AI aday sıralaması hazır');
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    aiRankingLoading.value = false;
-  }
-}
-
-async function planWithAi() {
-  const prompt = aiInterviewPrompt.value.trim();
-  if (!prompt) {
-    ElMessage.warning('Kimi, hangi gün ve saatte planlayacağını yaz');
-    return;
-  }
-  aiInterviewLoading.value = true;
-  try {
-    await aiPlanInterview(job.value.id, prompt);
-    ElMessage.success('AI mülakatı planladı ve Meet bağlantısını oluşturdu');
-    aiInterviewPrompt.value = '';
-    await load();
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    aiInterviewLoading.value = false;
-  }
-}
-
 async function markInterviewWithoutMeet(applicant) {
   closeInterviewScheduler();
   await setStatus(applicant, 'interview');
@@ -269,63 +231,6 @@ onMounted(async () => {
           </button>
         </template>
       </PageHeader>
-
-      <section class="panel" style="margin-bottom: 24px">
-        <div class="panel__head">
-          <div>
-            <h2 class="panel__title">AI aday asistanı</h2>
-            <p class="form-note">“Teknik skoru yüksek, Node.js bilen en uygun 5 adayı göster” gibi yaz.</p>
-          </div>
-          <span class="pill pill--success">Gemini</span>
-        </div>
-        <div class="panel__body stack">
-          <div class="field-grid">
-            <label class="field">
-              <span class="field__label">Aday seçim isteği (opsiyonel)</span>
-              <input v-model="aiPrompt" class="input" placeholder="En uygun 5 adayı seç" />
-            </label>
-            <div class="field" style="justify-content: flex-end">
-              <span class="field__label">&nbsp;</span>
-              <button type="button" class="btn btn--primary" :disabled="aiRankingLoading" @click="rankWithAi">
-                {{ aiRankingLoading ? 'Seçiliyor…' : 'En uygun 5 adayı seç' }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="aiRanking" class="prefill-box" style="margin-top: 4px">
-            <p class="small" style="margin: 0">{{ aiRanking.summary || 'AI sıralaması' }}</p>
-            <div class="stack-xs" style="margin-top: 10px">
-              <router-link
-                v-for="(candidate, index) in aiRanking.candidates"
-                :key="candidate.applicationId"
-                :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: candidate.applicationId } }"
-                class="ledger__row"
-                style="padding: 10px 0"
-              >
-                <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
-                <span class="ledger__body">
-                  <span class="ledger__title">{{ candidate.candidateName || candidate.candidateEmail }}</span>
-                  <span class="ledger__meta">{{ candidate.reason }}</span>
-                </span>
-                <span class="ledger__aside mono small">{{ candidate.matchScore }}/100</span>
-              </router-link>
-            </div>
-          </div>
-
-          <div class="field-grid" style="margin-top: 8px">
-            <label class="field">
-              <span class="field__label">AI ile Meet planla</span>
-              <input v-model="aiInterviewPrompt" class="input" placeholder="Ayşe ile yarın 14:00’te 30 dakikalık Meet planla" />
-            </label>
-            <div class="field" style="justify-content: flex-end">
-              <span class="field__label">&nbsp;</span>
-              <button type="button" class="btn btn--accent" :disabled="aiInterviewLoading" @click="planWithAi">
-                {{ aiInterviewLoading ? 'Planlanıyor…' : 'AI ile Meet planla' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <section v-if="scheduleTarget" class="panel" style="margin-bottom: 24px">
         <div class="panel__head">

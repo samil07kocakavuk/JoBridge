@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import { useAuthStore } from './stores/auth';
 import { getUnreadNotificationCount } from './api';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
+import AssistantWidget from './components/AssistantWidget.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -248,5 +249,7 @@ onBeforeUnmount(() => {
         <span>YZM 3101 · YZM 3219</span>
       </footer>
     </div>
+
+    <AssistantWidget />
   </div>
 </template>
