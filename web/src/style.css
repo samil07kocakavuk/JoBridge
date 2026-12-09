@@ -1642,12 +1642,14 @@ a.ledger__row:hover {
 
 .compose-tools {
   display: flex;
+  flex: 0 0 100%;
   justify-content: flex-end;
   margin-bottom: 6px;
 }
 
 .message-compose {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-end;
   padding: 14px 18px;
