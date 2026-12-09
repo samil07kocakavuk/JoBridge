@@ -33,8 +33,10 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
     );
   }
 
-  const model = config.gemini.model.replace(/^models\//, '');
-  const url = `${config.gemini.baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
+  const models = [...new Set([
+    config.gemini.model.replace(/^models\//, ''),
+    config.gemini.fallbackModel.replace(/^models\//, '')
+  ].filter(Boolean))];
   const timeout = AbortSignal.timeout(45_000);
 
   const requestBody = JSON.stringify({
@@ -47,31 +49,44 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
     }
   });
 
-  let response;
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': config.gemini.apiKey
-        },
-        signal: timeout,
-        body: requestBody
-      });
-    } catch (error) {
-      if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-        throw new AppError('GEMINI_TIMEOUT', 'Gemini yanıtı zaman aşımına uğradı', 504);
-      }
-      if (attempt < 3) {
-        await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
-        continue;
-      }
-      throw new AppError('GEMINI_UNAVAILABLE', 'Gemini servisine ulaşılamadı', 502);
-    }
+  let response = null;
+  let networkFailure = null;
 
-    if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 3) break;
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+  outer: for (const model of models) {
+    const url = `${config.gemini.baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': config.gemini.apiKey
+          },
+          signal: timeout,
+          body: requestBody
+        });
+      } catch (error) {
+        networkFailure = error;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          continue;
+        }
+        continue outer;
+      }
+
+      if (response.ok) break outer;
+      if (![429, 500, 502, 503, 504].includes(response.status)) break outer;
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+      }
+    }
+  }
+
+  if (!response) {
+    if (networkFailure?.name === 'TimeoutError' || networkFailure?.name === 'AbortError') {
+      throw new AppError('GEMINI_TIMEOUT', 'Gemini yanıtı zaman aşımına uğradı', 504);
+    }
+    throw new AppError('GEMINI_UNAVAILABLE', 'Gemini servisine ulaşılamadı', 502);
   }
 
   const payload = await response.json().catch(() => null);

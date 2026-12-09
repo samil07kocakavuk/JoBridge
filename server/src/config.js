@@ -60,6 +60,7 @@ export const config = {
   gemini: {
     apiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
     model: (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
+    fallbackModel: (process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-flash-lite-latest').trim(),
     baseUrl: (process.env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '')
   },
   db: {
