@@ -84,9 +84,7 @@ async function submit() {
 
     const targetRole = auth.user?.role;
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null;
-    if (auth.user?.emailVerified === false) {
-      router.push({ name: 'verify-email' });
-    } else if (redirect) {
+    if (redirect) {
       router.push(redirect);
     } else {
       router.push(targetRole === 'admin' ? { name: 'admin' } : targetRole === 'employer' ? { name: 'employer-home' } : { name: 'candidate-home' });

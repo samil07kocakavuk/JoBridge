@@ -407,6 +407,14 @@ kbd {
   letter-spacing: 0.06em;
 }
 
+.topbar__verify {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .topbar__bell {
   position: relative;
   color: var(--muted);

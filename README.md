@@ -184,7 +184,7 @@ cd server
 npm run create-admin -- --email admin@example.com --password "Admin123!" --name "Masa Admin"
 ```
 
-E-posta doğrulama: yeni kayıtlarda 6 haneli kod gönderilir; `/verify-email` ekranında doğrulanır. Varsayılan `MAIL_MODE=console` kodun sunucu terminalinde görünmesini sağlar; gerçek mail için `MAIL_MODE=smtp` + SMTP ayarları gerekir.
+E-posta doğrulama: yeni kayıtlarda 6 haneli kod gönderilir. Doğrulanmamış kullanıcı sisteme girebilir; aday profili veya işveren Hesap ekranından kodu girerek doğrular. Varsayılan `MAIL_MODE=console` kodun sunucu terminalinde görünmesini sağlar; gerçek mail için `MAIL_MODE=smtp` + SMTP ayarları gerekir.
 
 Admin paneli `/admin`, analitik ekranı `/analytics`. Admin kullanıcı kapatma, ilan kapatma/silme ve başvuru silme işlemleri `audit_log` tablosuna yazılır. Kapatılan hesap giriş yapamaz; `/api/auth/me` de 403 döner.
 

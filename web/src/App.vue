@@ -44,6 +44,7 @@ const routeLabels = {
   messages: 'Mesajlar',
   notifications: 'Bildirimler',
   'verify-email': 'E-posta Doğrulama',
+  account: 'Hesap',
   analytics: 'Analitik',
   admin: 'Admin',
   profile: 'Profil',
@@ -80,7 +81,8 @@ const navItems = computed(() => {
       { to: '/employer/applications', index: '02', label: 'Başvurular', names: ['employer-applications'] },
       { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] },
       { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] },
-      { to: '/meet', index: '05', label: 'Google Meet', names: ['meet'] }
+      { to: '/meet', index: '05', label: 'Google Meet', names: ['meet'] },
+      { to: '/account', index: '06', label: 'Hesap', names: ['account'] }
     );
   }
 
@@ -237,6 +239,13 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="topbar__right">
+          <router-link
+            v-if="auth.user?.emailVerified === false"
+            to="/verify-email"
+            class="topbar__verify"
+          >
+            E-postanı doğrula
+          </router-link>
           <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler">
             Bildirimler
             <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>

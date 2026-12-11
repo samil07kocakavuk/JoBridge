@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/auth';
 import HomeView from '../views/HomeView.vue';
 import LoginView from '../views/LoginView.vue';
 import VerifyEmailView from '../views/VerifyEmailView.vue';
+import AccountView from '../views/AccountView.vue';
 import CvListView from '../views/CvListView.vue';
 import CvFormView from '../views/CvFormView.vue';
 import CvDetailView from '../views/CvDetailView.vue';
@@ -30,6 +31,7 @@ const routes = [
   { path: '/employer', name: 'employer-home', component: HomeView, meta: { requiresAuth: true, employer: true } },
   { path: '/login', name: 'login', component: LoginView },
   { path: '/verify-email', name: 'verify-email', component: VerifyEmailView, meta: { requiresAuth: true } },
+  { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true, employer: true } },
   { path: '/cvs', name: 'cvs', component: CvListView, meta: { requiresAuth: true, candidate: true } },
   { path: '/cvs/new', name: 'cv-new', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
   { path: '/cvs/:id', name: 'cv-detail', component: CvDetailView, meta: { requiresAuth: true, candidate: true } },
@@ -69,14 +71,6 @@ router.beforeEach((to) => {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
 
-  if (
-    auth.isAuthenticated &&
-    auth.user?.emailVerified === false &&
-    to.name !== 'verify-email' &&
-    to.name !== 'login'
-  ) {
-    return { name: 'verify-email' };
-  }
 
   if (to.meta.candidate && !auth.isCandidate) {
     return { name: auth.isAdmin ? 'admin' : 'employer-home' };

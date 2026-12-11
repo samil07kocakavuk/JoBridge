@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getProfile, updateProfile, uploadProfilePhoto } from '../api';
 import PageHeader from '../components/PageHeader.vue';
+import EmailVerificationCard from '../components/EmailVerificationCard.vue';
 
 const router = useRouter();
 const loading = ref(true);
@@ -149,6 +150,8 @@ onMounted(load);
             </div>
           </div>
         </section>
+
+        <EmailVerificationCard />
 
         <section class="panel">
           <div class="panel__head">
