@@ -33,6 +33,7 @@ const routeLabels = {
   'job-new': 'Yeni İlan',
   'employer-jobs': 'İlanlarım',
   'employer-applications': 'Başvurular',
+  'employer-job-detail': 'İlan Detayı',
   'job-detail': 'İlan Detayı',
   'job-applicants': 'Başvuranlar',
   'job-gap': 'Gap Raporu',
@@ -62,7 +63,7 @@ const navItems = computed(() => {
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
     index: '01',
     label: auth.isEmployer ? 'İlanlarım' : 'İlanlar',
-    names: ['jobs', 'employer-jobs', 'job-detail', 'job-edit', 'job-applicants']
+    names: ['jobs', 'employer-jobs', 'employer-job-detail', 'job-detail', 'job-edit', 'job-applicants']
   });
 
   if (auth.isCandidate) {

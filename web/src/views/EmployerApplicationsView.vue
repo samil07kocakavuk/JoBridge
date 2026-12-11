@@ -144,7 +144,12 @@ onMounted(load);
                 </div>
               </td>
               <td>
-                {{ application.jobTitle }}
+                <router-link
+                  :to="{ name: 'employer-job-detail', params: { id: application.jobId } }"
+                  class="text-link"
+                >
+                  {{ application.jobTitle }}
+                </router-link>
                 <span class="table-sub">{{ application.jobCompany }} · {{ application.jobCity || 'Uzaktan' }}</span>
               </td>
               <td><StatusPill :status="application.status" /></td>

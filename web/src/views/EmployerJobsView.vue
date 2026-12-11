@@ -73,7 +73,7 @@ onMounted(load);
       <router-link
         v-for="(job, index) in ownJobs"
         :key="job.id"
-        :to="{ name: 'job-detail', params: { id: job.id } }"
+        :to="{ name: 'employer-job-detail', params: { id: job.id } }"
         class="ledger__row"
       >
         <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>

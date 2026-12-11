@@ -382,7 +382,7 @@ onMounted(async () => {
                 v-for="job in ownJobs"
                 :key="job.id"
                 class="ledger__row"
-                :to="{ name: 'job-detail', params: { id: job.id } }"
+                :to="{ name: 'employer-job-detail', params: { id: job.id } }"
               >
                 <span class="ledger__index">{{ job.status === 'open' ? 'AÇIK' : 'KAPALI' }}</span>
                 <span class="ledger__body">
