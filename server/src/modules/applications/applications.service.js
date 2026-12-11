@@ -165,6 +165,10 @@ export async function getApplication(candidateId, id) {
   return { ...hideEmployerReview(application), job: jobSummary(job), interview };
 }
 
+export async function listApplicationsForEmployer(employerId) {
+  return applicationsRepository.listByEmployer(employerId);
+}
+
 export async function listApplicantsForJob(employerId, jobId) {
   const job = await getJobOrThrow(jobId);
 

@@ -309,6 +309,10 @@ export function aiRewriteMessage(text, tone = 'profesyonel') {
   return apiFetch('/ai/message/rewrite', { method: 'POST', body: { text, tone } });
 }
 
+export function listEmployerApplications() {
+  return apiFetch('/applications/employer');
+}
+
 export function listApplications() {
   return apiFetch('/applications');
 }

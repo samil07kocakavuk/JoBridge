@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { pool } from '../../db.js';
 
 function parseJson(value, fallback) {
@@ -88,6 +89,35 @@ async function listByCandidate(candidateId) {
     [candidateId]
   );
   return rows.map(rowToApplication);
+}
+
+async function listByEmployer(employerId) {
+  const [rows] = await pool.execute(
+    `SELECT
+       a.*,
+       j.title AS job_title,
+       j.company AS job_company,
+       j.city AS job_city,
+       j.status AS job_status,
+       cp.photo_path AS candidate_photo
+     FROM applications a
+     JOIN job_postings j ON j.id = a.job_id
+     LEFT JOIN candidate_profiles cp ON cp.user_id = a.candidate_id
+     WHERE j.employer_id = ? AND j.source = 'internal'
+     ORDER BY a.applied_at DESC`,
+    [employerId]
+  );
+
+  return rows.map((row) => ({
+    ...rowToApplication(row),
+    jobTitle: row.job_title,
+    jobCompany: row.job_company,
+    jobCity: row.job_city,
+    jobStatus: row.job_status,
+    candidatePhotoUrl: row.candidate_photo
+      ? `/uploads/profile/${path.basename(row.candidate_photo)}`
+      : ''
+  }));
 }
 
 async function listByJob(jobId) {
@@ -182,6 +212,7 @@ export const applicationsRepository = {
   findById,
   findByCandidateJob,
   listByCandidate,
+  listByEmployer,
   listByJob,
   update,
   updateMeta,

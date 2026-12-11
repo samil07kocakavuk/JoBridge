@@ -1,0 +1,175 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { listEmployerApplications } from '../api';
+import PageHeader from '../components/PageHeader.vue';
+import EmptyState from '../components/EmptyState.vue';
+import StatusPill from '../components/StatusPill.vue';
+
+const router = useRouter();
+const applications = ref([]);
+const loading = ref(true);
+const status = ref('');
+const search = ref('');
+
+const filtered = computed(() => {
+  const needle = search.value.trim().toLocaleLowerCase('tr-TR');
+  return applications.value.filter((item) => {
+    const statusOk = !status.value || item.status === status.value;
+    const text = `${item.candidateName ?? ''} ${item.candidateEmail ?? ''} ${item.jobTitle ?? ''} ${item.jobCompany ?? ''}`.toLocaleLowerCase('tr-TR');
+    return statusOk && (!needle || text.includes(needle));
+  });
+});
+
+const shortlisted = computed(
+  () => applications.value.filter((item) => ['shortlisted', 'interview'].includes(item.status)).length
+);
+const interviews = computed(
+  () => applications.value.filter((item) => item.status === 'interview').length
+);
+
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('tr-TR');
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    applications.value = await listEmployerApplications();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="page">
+    <PageHeader
+      eyebrow="İşveren masası / Başvurular"
+      title="Başvurular"
+      lead="Tüm ilanlarındaki adayları tek yerde incele. Karnesini aç, mesaj gönder veya mülakata al."
+    >
+      <template #actions>
+        <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
+        <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan</router-link>
+      </template>
+    </PageHeader>
+
+    <template v-if="loading">
+      <div class="stack-sm">
+        <div class="skeleton skeleton--row"></div>
+        <div class="skeleton skeleton--row"></div>
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="stats stats--three">
+        <div class="stat">
+          <p class="stat__label">Toplam başvuru</p>
+          <p class="stat__value">{{ applications.length }}</p>
+          <p class="stat__note">İlanlarınızdaki adaylar</p>
+        </div>
+        <div class="stat">
+          <p class="stat__label">Kısa liste</p>
+          <p class="stat__value">{{ shortlisted }}</p>
+          <p class="stat__note">Olumlu ilerleyen</p>
+        </div>
+        <div class="stat">
+          <p class="stat__label">Mülakat</p>
+          <p class="stat__value">{{ interviews }}</p>
+          <p class="stat__note">Planlanan görüşme</p>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <label class="field">
+          <span class="field__label">Ara</span>
+          <input v-model="search" class="input" placeholder="Aday, e-posta veya ilan" />
+        </label>
+        <label class="field">
+          <span class="field__label">Durum</span>
+          <select v-model="status" class="select">
+            <option value="">Tümü</option>
+            <option value="applied">Başvurdu</option>
+            <option value="shortlisted">Kısa liste</option>
+            <option value="interview">Mülakat</option>
+            <option value="rejected">Reddedildi</option>
+            <option value="withdrawn">Geri çekildi</option>
+          </select>
+        </label>
+      </div>
+
+      <EmptyState
+        v-if="!filtered.length"
+        index="BAŞVURU"
+        title="Başvuru bulunamadı."
+        text="Filtreyi temizle veya yeni bir ilan aç."
+      >
+        <button type="button" class="btn btn--ghost" @click="search = ''; status = ''">Filtreyi temizle</button>
+      </EmptyState>
+
+      <div v-else class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Aday</th>
+              <th>İlan</th>
+              <th>Durum</th>
+              <th>Uyum</th>
+              <th>Teknik</th>
+              <th>Tarih</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="application in filtered" :key="application.id">
+              <td>
+                <div class="application-person">
+                  <img
+                    v-if="application.candidatePhotoUrl"
+                    :src="application.candidatePhotoUrl"
+                    alt="Aday fotoğrafı"
+                    class="person-avatar person-avatar--xs"
+                  />
+                  <div>
+                    <strong>{{ application.candidateName || 'Aday' }}</strong>
+                    <span class="table-sub">{{ application.candidateEmail }}</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                {{ application.jobTitle }}
+                <span class="table-sub">{{ application.jobCompany }} · {{ application.jobCity || 'Uzaktan' }}</span>
+              </td>
+              <td><StatusPill :status="application.status" /></td>
+              <td>{{ application.matchScore }}</td>
+              <td>{{ application.technicalScore ?? '—' }}</td>
+              <td>{{ formatDate(application.appliedAt) }}</td>
+              <td class="table-actions">
+                <router-link
+                  :to="{ name: 'applicant-detail', params: { jobId: application.jobId, applicationId: application.id } }"
+                  class="btn btn--sm"
+                >
+                  Karne
+                </router-link>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+                >
+                  Mesaj
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </div>
+</template>

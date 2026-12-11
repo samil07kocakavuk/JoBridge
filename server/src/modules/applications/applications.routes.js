@@ -15,6 +15,15 @@ const router = Router();
 router.use(requireAuth);
 
 router.get(
+  '/employer',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const applications = await applicationsService.listApplicationsForEmployer(req.user.sub);
+    res.json({ data: applications });
+  })
+);
+
+router.get(
   '/',
   requireRole('candidate'),
   asyncHandler(async (req, res) => {

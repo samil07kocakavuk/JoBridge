@@ -32,6 +32,7 @@ const routeLabels = {
   jobs: 'İlanlar',
   'job-new': 'Yeni İlan',
   'employer-jobs': 'İlanlarım',
+  'employer-applications': 'Başvurular',
   'job-detail': 'İlan Detayı',
   'job-applicants': 'Başvuranlar',
   'job-gap': 'Gap Raporu',
@@ -60,7 +61,7 @@ const navItems = computed(() => {
   items.push({
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
     index: '01',
-    label: 'İlanlar',
+    label: auth.isEmployer ? 'İlanlarım' : 'İlanlar',
     names: ['jobs', 'employer-jobs', 'job-detail', 'job-edit', 'job-applicants']
   });
 
@@ -75,7 +76,7 @@ const navItems = computed(() => {
 
   if (auth.isEmployer) {
     items.push(
-      { to: '/jobs/new', index: '02', label: 'İlan aç', names: ['job-new'] },
+      { to: '/employer/applications', index: '02', label: 'Başvurular', names: ['employer-applications'] },
       { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] },
       { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] },
       { to: '/meet', index: '05', label: 'Google Meet', names: ['meet'] }

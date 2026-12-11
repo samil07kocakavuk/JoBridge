@@ -294,6 +294,7 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | POST | `/api/jobs/:id/apply` | candidate | Başvuru (skor snapshot) |
 | GET | `/api/jobs/:id/applicants` | employer | Başvuranlar (skora göre sıralı) |
 | GET | `/api/applications` | candidate | Başvurularım |
+| GET | `/api/applications/employer` | employer | Tüm ilanlarımdaki başvurular |
 | GET | `/api/applications/:id` | candidate | Başvuru detayı |
 | GET | `/api/applications/:id/detail` | employer | Aday karnesi + CV + not + geçmiş |
 | GET | `/api/applications/:id/test` | candidate | Test durumu / sorular |
@@ -340,6 +341,7 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 - İşveren ilanlarında `/employer/jobs`: doğal dilden ilan **taslağı**; kullanıcı alanları düzenleyip yayınlar.
 - Başvuranlar ekranında: AI ile en uygun adayları sıralama ve doğal dilden Meet planlama.
 - Aday ilan akışında: AI kariyer asistanı; CV düzenleme ekranında: AI ile CV iyileştirme.
+- İşveren `/employer`: üç adımlı işe alım akışı, `/employer/applications` tek başvuru merkezi.
 - Sağ alttaki **Masa Asistanı**: ilan açma, aday sıralama, Meet planlama, iş önerme, CV düzenleme ve mesaj düzeltmeyi tek panelde toplar.
 - Tümü Gemini JSON + şema doğrulaması kullanır; anahtar `.env` içinde tutulur.
 - İlan guardrail'i 18 yaş altı, günlük 11 saat / haftalık 45 saat üstü, tatil/izin hakkını kaldıran ve kölelik/angarya içeren metinleri reddeder.

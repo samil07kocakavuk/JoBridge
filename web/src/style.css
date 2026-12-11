@@ -1166,6 +1166,53 @@ a.ledger__row:hover {
   margin-bottom: 34px;
 }
 
+.workflow-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 22px 0 28px;
+  border: 1px solid var(--line-strong);
+  background: var(--line-strong);
+}
+
+.workflow-step {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.workflow-step:hover {
+  background: var(--white);
+}
+
+.workflow-step__index {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.workflow-step strong {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 400;
+}
+
+.workflow-step small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.application-person {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .stats--three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -3691,6 +3738,10 @@ button.text-link {
   }
 
   .messages-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-strip {
     grid-template-columns: 1fr;
   }
 

@@ -8,6 +8,7 @@ import CvFormView from '../views/CvFormView.vue';
 import CvDetailView from '../views/CvDetailView.vue';
 import JobsView from '../views/JobsView.vue';
 import EmployerJobsView from '../views/EmployerJobsView.vue';
+import EmployerApplicationsView from '../views/EmployerApplicationsView.vue';
 import JobFormView from '../views/JobFormView.vue';
 import JobDetailView from '../views/JobDetailView.vue';
 import ApplicationsView from '../views/ApplicationsView.vue';
@@ -34,6 +35,7 @@ const routes = [
   { path: '/cvs/:id/edit', name: 'cv-edit', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
   { path: '/jobs', name: 'jobs', component: JobsView, meta: { requiresAuth: true } },
   { path: '/employer/jobs', name: 'employer-jobs', component: EmployerJobsView, meta: { requiresAuth: true, employer: true } },
+  { path: '/employer/applications', name: 'employer-applications', component: EmployerApplicationsView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/new', name: 'job-new', component: JobFormView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id', name: 'job-detail', component: JobDetailView, meta: { requiresAuth: true } },
   { path: '/jobs/:id/applicants', name: 'job-applicants', component: ApplicantsView, meta: { requiresAuth: true, employer: true } },

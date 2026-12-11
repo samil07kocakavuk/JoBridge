@@ -50,7 +50,8 @@ onMounted(load);
         </div>
       </template>
       <template #actions>
-        <router-link to="/jobs/new" class="btn btn--ghost">Formla aç</router-link>
+        <router-link to="/employer/applications" class="btn btn--ghost">Başvurular</router-link>
+        <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan</router-link>
       </template>
     </PageHeader>
 

@@ -132,6 +132,24 @@ onMounted(async () => {
       </div>
     </section>
 
+    <div class="workflow-strip">
+      <router-link to="/cvs/new" class="workflow-step">
+        <span class="workflow-step__index">01</span>
+        <strong>CV oluştur</strong>
+        <small>CV’ni yükle veya formla tamamla.</small>
+      </router-link>
+      <router-link to="/jobs" class="workflow-step">
+        <span class="workflow-step__index">02</span>
+        <strong>İlan bul</strong>
+        <small>Masayı, Jooble’ı ve şirket kariyerlerini ara.</small>
+      </router-link>
+      <router-link to="/applications" class="workflow-step">
+        <span class="workflow-step__index">03</span>
+        <strong>Başvurularını izle</strong>
+        <small>Mülakat, teknik test ve mesajları takip et.</small>
+      </router-link>
+    </div>
+
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
@@ -303,10 +321,29 @@ onMounted(async () => {
         </p>
         <div class="hero__actions">
           <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan <span class="arrow">→</span></router-link>
+          <router-link to="/employer/applications" class="btn btn--accent">Başvuruları incele</router-link>
           <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
         </div>
       </div>
     </section>
+
+    <div class="workflow-strip">
+      <router-link to="/jobs/new" class="workflow-step">
+        <span class="workflow-step__index">01</span>
+        <strong>İlan aç</strong>
+        <small>Doğal dille veya formla yeni pozisyon oluştur.</small>
+      </router-link>
+      <router-link to="/employer/applications" class="workflow-step">
+        <span class="workflow-step__index">02</span>
+        <strong>Başvuruları incele</strong>
+        <small>Tüm ilanlardaki adayları tek listede gör.</small>
+      </router-link>
+      <router-link to="/meet" class="workflow-step">
+        <span class="workflow-step__index">03</span>
+        <strong>Mülakat planla</strong>
+        <small>Google Meet bağlantısını bağla ve görüşme oluştur.</small>
+      </router-link>
+    </div>
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>

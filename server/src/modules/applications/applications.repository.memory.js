@@ -25,6 +25,10 @@ export const applicationsRepository = {
       .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt));
   },
 
+  async listByEmployer() {
+    return [];
+  },
+
   async listByJob(jobId) {
     return [...store.values()].filter((application) => application.jobId === jobId);
   },
