@@ -56,6 +56,14 @@ export const config = {
       process.env.GOOGLE_REDIRECT_URI ?? 'http://localhost:3100/auth/google/callback'
     ).trim()
   },
+  mail: {
+    mode: (process.env.MAIL_MODE ?? 'console').trim().toLowerCase(),
+    from: (process.env.MAIL_FROM ?? 'JoBridge <no-reply@jobbridge.local>').trim(),
+    host: (process.env.SMTP_HOST ?? '').trim(),
+    port: Number(process.env.SMTP_PORT ?? 587),
+    user: (process.env.SMTP_USER ?? '').trim(),
+    pass: (process.env.SMTP_PASS ?? '').trim()
+  },
   security: {
     tokenEncryptionKey: (process.env.TOKEN_ENCRYPTION_KEY ?? '').trim()
   },

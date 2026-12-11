@@ -41,6 +41,7 @@ const routeLabels = {
   'technical-test': 'Teknik Test',
   messages: 'Mesajlar',
   notifications: 'Bildirimler',
+  'verify-email': 'E-posta Doğrulama',
   analytics: 'Analitik',
   admin: 'Admin',
   profile: 'Profil',

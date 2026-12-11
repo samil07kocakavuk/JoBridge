@@ -173,3 +173,18 @@ Google Calendar API + OAuth 2.0 üzerinden her işverenin kendi Google hesabın�
 - **Jooble 502/limit:** günlük 100 istek; cache 10 dk. Fixture fallback anahtarsız çalışır.
 - **Port dolu:** API 3100, SOAP 8081, gRPC 50051, Vite 5173.
 - **E-posta zaten kayıtlı:** giriş yap veya farklı e-posta kullan; eski `dev-*` hesapları parolasız olduğu için giriş yapamaz.
+
+## 12. E-posta doğrulama
+
+Yeni kayıtlarda 6 haneli kod üretilir ve `email_verification_codes` tablosunda HMAC-SHA256 ile saklanır. Varsayılan `MAIL_MODE=console` geliştirme içindir; kod sunucu terminalinde görünür. Gerçek gönderim için `.env`:
+
+```dotenv
+MAIL_MODE=smtp
+MAIL_FROM="JoBridge <no-reply@sizindomain.com>"
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=...
+SMTP_PASS=...
+```
+
+Kod 10 dakika geçerlidir; 5 hatalı denemeden sonra yeni kod istenir. `/verify-email` ekranından girilir.

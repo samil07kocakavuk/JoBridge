@@ -7,6 +7,7 @@ import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
+import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 
 const router = Router();
 
@@ -49,7 +50,8 @@ function publicUser(user) {
     id: user.id,
     email: user.email,
     role: user.role,
-    name: user.name
+    name: user.name,
+    emailVerified: Boolean(user.emailVerified)
   };
 }
 
@@ -94,8 +96,16 @@ router.post('/register', async (req, res, next) => {
       throw error;
     }
 
+    let verificationSent = false;
+    try {
+      const issued = await issueVerificationCode(user);
+      verificationSent = Boolean(issued.sent);
+    } catch (error) {
+      console.warn('Verification mail could not be sent:', error.message);
+    }
+
     res.status(201).json({
-      data: { token: issueToken(user), user: publicUser(user) }
+      data: { token: issueToken(user), user: publicUser(user), verificationSent }
     });
   } catch (error) {
     next(error);
@@ -140,5 +150,35 @@ router.get('/me', requireAuth, async (req, res, next) => {
     next(error);
   }
 });
+
+router.post(
+  '/verify-email/confirm',
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const code = String(req.body?.code ?? '').trim();
+      await verifyEmailCode(req.user.sub, code);
+      const user = await usersRepository.findById(req.user.sub);
+      res.json({ data: { verified: true, user: publicUser(user) } });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  '/verify-email/resend',
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const user = await usersRepository.findById(req.user.sub);
+      if (!user) throw new AppError('UNAUTHENTICATED', 'Kullanıcı bulunamadı', 401);
+      const result = await issueVerificationCode(user);
+      res.json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 export default router;

@@ -12,6 +12,14 @@ export function me() {
   return apiFetch('/auth/me');
 }
 
+export function verifyEmail(code) {
+  return apiFetch('/auth/verify-email/confirm', { method: 'POST', body: { code } });
+}
+
+export function resendVerificationEmail() {
+  return apiFetch('/auth/verify-email/resend', { method: 'POST' });
+}
+
 export function getProfile() {
   return apiFetch('/profile');
 }

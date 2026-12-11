@@ -122,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`017` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı).
+Migration: `db/migrations/001`–`018` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı, e-posta doğrulama).
 
 ### 4. Ortam değişkenleri
 
@@ -168,6 +168,8 @@ Gerçek hesap sistemi. Şifreler **bcrypt cost 12** ile hashlenir; ham şifre sa
 | POST | `/api/auth/register` | Hesap oluştur (`name`, `email`, `password`, `role`) |
 | POST | `/api/auth/login` | E-posta + şifre ile giriş |
 | GET | `/api/auth/me` | Oturum kullanıcısı (DB'den) |
+| POST | `/api/auth/verify-email/confirm` | 6 haneli e-posta doğrulama kodu |
+| POST | `/api/auth/verify-email/resend` | Yeni doğrulama kodu gönder |
 | GET | `/api/profile` | Aday profili |
 | PATCH | `/api/profile` | Aday profili güncelle |
 | POST | `/api/profile/photo` | Profil fotoğrafı yükle (multipart `photo`, JPG/PNG/WEBP, max 3 MB) |
@@ -181,6 +183,8 @@ Admin hesabı CLI ile oluşturulur:
 cd server
 npm run create-admin -- --email admin@example.com --password "Admin123!" --name "Masa Admin"
 ```
+
+E-posta doğrulama: yeni kayıtlarda 6 haneli kod gönderilir; `/verify-email` ekranında doğrulanır. Varsayılan `MAIL_MODE=console` kodun sunucu terminalinde görünmesini sağlar; gerçek mail için `MAIL_MODE=smtp` + SMTP ayarları gerekir.
 
 Admin paneli `/admin`, analitik ekranı `/analytics`. Admin kullanıcı kapatma, ilan kapatma/silme ve başvuru silme işlemleri `audit_log` tablosuna yazılır. Kapatılan hesap giriş yapamaz; `/api/auth/me` de 403 döner.
 
@@ -408,7 +412,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `017_message_sender_fk.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `018_email_verification.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

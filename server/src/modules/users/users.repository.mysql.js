@@ -15,6 +15,7 @@ function toPublicUser(row) {
     role: row.role,
     name: row.name,
     isActive: row.is_active !== 0,
+    emailVerified: Boolean(row.email_verified_at),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
