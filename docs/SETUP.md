@@ -176,15 +176,27 @@ Google Calendar API + OAuth 2.0 üzerinden her işverenin kendi Google hesabın�
 
 ## 12. E-posta doğrulama
 
-Yeni kayıtlarda 6 haneli kod üretilir ve `email_verification_codes` tablosunda HMAC-SHA256 ile saklanır. Varsayılan `MAIL_MODE=console` geliştirme içindir; kod sunucu terminalinde görünür. Gerçek gönderim için `.env`:
+Yeni kayıtlarda 6 haneli kod üretilir ve `email_verification_codes` tablosunda HMAC-SHA256 ile saklanır. Varsayılan `MAIL_MODE=console` geliştirme içindir; kod sunucu terminalinde görünür. Gerçek gönderim için **Brevo SMTP** önerilir (Gmail SMTP kullanmak zorunda değiliz):
+
+1. https://www.brevo.com üzerinden ücretsiz hesap aç (300 mail/gün).
+2. **Senders & IPs → Senders** bölümünde gönderen adresini doğrula.
+3. **SMTP & API → SMTP Keys** bölümünden yeni bir SMTP anahtarı oluştur.
+4. `.env`:
 
 ```dotenv
 MAIL_MODE=smtp
-MAIL_FROM="JoBridge <no-reply@sizindomain.com>"
-SMTP_HOST=smtp.example.com
+MAIL_FROM="JoBridge <dogrulanmis-gonderen@example.com>"
+SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
-SMTP_USER=...
-SMTP_PASS=...
+SMTP_USER=brevo-hesap-emailin
+SMTP_PASS=brevo-smtp-key
 ```
 
-Kod 10 dakika geçerlidir; 5 hatalı denemeden sonra yeni kod istenir. Doğrulanmamış kullanıcı sisteme girebilir. Aday `Profil`, işveren `Hesap` ekranından kodu girebilir. Gmail için normal şifre değil, 2FA sonrası oluşturulan **uygulama şifresi** kullanılmalıdır.
+5. API’yi yeniden başlat ve test et:
+
+```bash
+cd server
+npm run test-mail -- kendi-mailin@example.com
+```
+
+Kod 10 dakika geçerlidir; 5 hatalı denemeden sonra yeni kod istenir. Doğrulanmamış kullanıcı sisteme girebilir. Aday `Profil`, işveren `Hesap` ekranından kodu girebilir.
