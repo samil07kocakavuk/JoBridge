@@ -96,16 +96,9 @@ router.post('/register', async (req, res, next) => {
       throw error;
     }
 
-    let verificationSent = false;
-    try {
-      const issued = await issueVerificationCode(user);
-      verificationSent = Boolean(issued.sent);
-    } catch (error) {
-      console.warn('Verification mail could not be sent:', error.message);
-    }
-
+    // Verification code is sent only when the user asks for it from Profile/Account.
     res.status(201).json({
-      data: { token: issueToken(user), user: publicUser(user), verificationSent }
+      data: { token: issueToken(user), user: publicUser(user), verificationSent: false }
     });
   } catch (error) {
     next(error);
@@ -146,6 +139,23 @@ router.get('/me', requireAuth, async (req, res, next) => {
       throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
     }
     res.json({ data: publicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/account', requireAuth, async (req, res, next) => {
+  try {
+    const password = String(req.body?.password ?? '');
+    if (!password) {
+      throw new AppError('PASSWORD_REQUIRED', 'Hesabı silmek için şifreni gir', 400);
+    }
+    const user = await usersRepository.findByEmailWithPassword(req.user.email);
+    if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
+      throw new AppError('INVALID_PASSWORD', 'Şifre hatalı', 401);
+    }
+    await usersRepository.deleteAccount(req.user.sub);
+    res.status(204).end();
   } catch (error) {
     next(error);
   }

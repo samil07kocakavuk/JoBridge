@@ -71,8 +71,30 @@ async function createWithPassword({ id, email, role, name, passwordHash }) {
   return findById(id);
 }
 
+
+async function deleteAccount(id) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      "DELETE FROM job_postings WHERE employer_id = ? AND source = 'internal'",
+      [id]
+    );
+    await connection.execute('DELETE FROM applications WHERE candidate_id = ?', [id]);
+    await connection.execute('DELETE FROM cvs WHERE candidate_id = ?', [id]);
+    await connection.execute('DELETE FROM users WHERE id = ?', [id]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export const usersRepository = {
   createWithPassword,
+  deleteAccount,
   findById,
   findByEmailWithPassword
 };

@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
           :disabled="resending || cooldown > 0"
           @click="resend"
         >
-          {{ cooldown > 0 ? `Tekrar gönder (${cooldown}s)` : resending ? 'Gönderiliyor…' : 'Kodu tekrar gönder' }}
+          {{ cooldown > 0 ? `Tekrar gönder (${cooldown}s)` : resending ? 'Gönderiliyor…' : 'Doğrulama kodu gönder' }}
         </button>
       </template>
       <p v-else class="muted small" style="margin: 0">

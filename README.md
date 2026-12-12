@@ -170,6 +170,7 @@ Gerçek hesap sistemi. Şifreler **bcrypt cost 12** ile hashlenir; ham şifre sa
 | GET | `/api/auth/me` | Oturum kullanıcısı (DB'den) |
 | POST | `/api/auth/verify-email/confirm` | 6 haneli e-posta doğrulama kodu |
 | POST | `/api/auth/verify-email/resend` | Yeni doğrulama kodu gönder |
+| DELETE | `/api/auth/account` | Hesabı ve bağlı kayıtları sil (şifre onaylı) |
 | GET | `/api/profile` | Aday profili |
 | PATCH | `/api/profile` | Aday profili güncelle |
 | POST | `/api/profile/photo` | Profil fotoğrafı yükle (multipart `photo`, JPG/PNG/WEBP, max 3 MB) |

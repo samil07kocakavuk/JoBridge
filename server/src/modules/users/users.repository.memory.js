@@ -33,6 +33,10 @@ async function createWithPassword({ id, email, role, name, passwordHash }) {
 }
 
 export const usersRepository = {
+  async deleteAccount(id) {
+    store.delete(id);
+  },
+
   createWithPassword,
   findById,
   findByEmailWithPassword

@@ -1,12 +1,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
-import { getProfile, updateProfile, uploadProfilePhoto } from '../api';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { deleteAccount, getProfile, updateProfile, uploadProfilePhoto } from '../api';
 import PageHeader from '../components/PageHeader.vue';
+import { useAuthStore } from '../stores/auth';
 import EmailVerificationCard from '../components/EmailVerificationCard.vue';
 
 const router = useRouter();
+const auth = useAuthStore();
 const loading = ref(true);
 const saving = ref(false);
 const profile = ref(null);
@@ -63,6 +65,27 @@ async function uploadPhoto(event) {
   } finally {
     photoUploading.value = false;
     event.target.value = '';
+  }
+}
+
+async function removeAccount() {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      'Hesabını ve tüm CV/başvuru kayıtlarını kalıcı olarak silmek için şifreni gir.',
+      'Profili sil',
+      {
+        inputType: 'password',
+        confirmButtonText: 'Kalıcı olarak sil',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning'
+      }
+    );
+    await deleteAccount(value);
+    auth.logout();
+    ElMessage.success('Hesap silindi');
+    router.push({ name: 'login' });
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message);
   }
 }
 
@@ -195,6 +218,7 @@ onMounted(load);
 
         <div class="form-actions">
           <button type="button" class="btn btn--ghost" @click="router.push({ name: 'home' })">İptal</button>
+          <button type="button" class="btn btn--danger" @click="removeAccount">Profili sil</button>
           <button type="submit" class="btn btn--accent" :disabled="saving">
             {{ saving ? 'Kaydediliyor…' : 'Profili kaydet' }}
           </button>

@@ -12,6 +12,10 @@ export function me() {
   return apiFetch('/auth/me');
 }
 
+export function deleteAccount(password) {
+  return apiFetch('/auth/account', { method: 'DELETE', body: { password } });
+}
+
 export function verifyEmail(code) {
   return apiFetch('/auth/verify-email/confirm', { method: 'POST', body: { code } });
 }
