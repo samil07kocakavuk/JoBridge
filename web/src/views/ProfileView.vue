@@ -36,6 +36,7 @@ function fillForm(data) {
 }
 
 async function load() {
+  if (!auth.isAuthenticated) return;
   loading.value = true;
   try {
     profile.value = await getProfile();
