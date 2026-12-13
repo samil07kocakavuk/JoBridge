@@ -10,7 +10,8 @@
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
     "create-admin": "node scripts/create-admin.js",
-    "test-mail": "node scripts/test-mail.js"
+    "test-mail": "node scripts/test-mail.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -28,7 +29,7 @@
     "nodemailer": "^10.6.6",
     "pdf-parse": "^2.4.5",
     "soap": "^1.14.2",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

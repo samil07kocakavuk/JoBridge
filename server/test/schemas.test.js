@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cvCreateSchema } from '../src/modules/cv/cv.schemas.js';
+import { applicationStatusSchema } from '../src/modules/applications/applications.schemas.js';
+import { messageCreateSchema } from '../src/modules/messages/messages.schemas.js';
+import { adminUserUpdateSchema } from '../src/modules/admin/admin.schemas.js';
+
+test('CV schema accepts a minimal valid CV', () => {
+  const result = cvCreateSchema.safeParse({ title: 'Backend CV', skills: ['Node.js'] });
+  assert.equal(result.success, true);
+});
+
+test('CV schema rejects an invalid month', () => {
+  const result = cvCreateSchema.safeParse({
+    title: 'Backend CV',
+    experiences: [{ company: 'Acme', role: 'Dev', startDate: '2022-13' }]
+  });
+  assert.equal(result.success, false);
+});
+
+test('application status accepts interview and rejects arbitrary status', () => {
+  assert.equal(applicationStatusSchema.safeParse({ status: 'interview' }).success, true);
+  assert.equal(applicationStatusSchema.safeParse({ status: 'hired' }).success, false);
+});
+
+test('message schema trims and rejects empty bodies', () => {
+  const valid = messageCreateSchema.safeParse({ body: '  Merhaba  ' });
+  assert.equal(valid.success, true);
+  assert.equal(valid.data.body, 'Merhaba');
+  assert.equal(messageCreateSchema.safeParse({ body: '   ' }).success, false);
+});
+
+test('admin schema requires at least one update field', () => {
+  assert.equal(adminUserUpdateSchema.safeParse({}).success, false);
+  assert.equal(adminUserUpdateSchema.safeParse({ isActive: false }).success, true);
+});

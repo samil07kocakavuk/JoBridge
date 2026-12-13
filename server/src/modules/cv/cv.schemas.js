@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const month = z.string().regex(/^\d{4}-\d{2}$/, 'Format: YYYY-MM');
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format: YYYY-MM');
 
 export const experienceSchema = z.object({
   company: z.string().min(1).max(200),
