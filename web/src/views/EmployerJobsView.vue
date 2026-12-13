@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { listJobs } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -9,7 +8,6 @@ import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const auth = useAuthStore();
-const router = useRouter();
 const jobs = ref([]);
 const loading = ref(true);
 

@@ -356,6 +356,17 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 
 Ekran görüntüleri: `docs/match-score.png`, `docs/application-shortlisted.png`, `docs/applicants-shortlisted.png`.
 
+## Sağlık kontrolleri
+
+```bash
+cd server && npm run check   # eslint + node:test
+cd web && npm run check      # eslint + vite build
+cd server && npm audit --omit=dev
+cd web && npm audit --omit=dev
+```
+
+Zod >=4.6.7 kullanılır; CV ay alanları 01–12 aralığında doğrulanır. Vue rotaları lazy-load edilir.
+
 ## Veritabanı güvenliği
 
 Ayrıntılar: `docs/db-security.md` (JWT/rol ayrımı, view maskeleme, AES-256-GCM token şifreleme, normalizasyon notu).

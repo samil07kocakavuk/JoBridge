@@ -8,7 +8,7 @@ const MAX_TEXT_LENGTH = 100_000;
 
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/\u0000/g, '')
+    .replaceAll('\u0000', '')
     .replace(/\r\n/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
     .trim();

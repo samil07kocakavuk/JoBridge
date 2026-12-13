@@ -1,7 +1,7 @@
 const store = new Map();
 
 function toPublicUser(user) {
-  const { passwordHash, ...publicUser } = user;
+  const { passwordHash: _passwordHash, ...publicUser } = user;
   return publicUser;
 }
 

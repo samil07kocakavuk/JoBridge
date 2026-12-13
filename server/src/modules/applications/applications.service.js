@@ -56,7 +56,7 @@ function jobSummary(job) {
 }
 
 function hideEmployerReview(application) {
-  const { employerNote, employerRating, ...visible } = application;
+  const { employerNote: _employerNote, employerRating: _employerRating, ...visible } = application;
   return visible;
 }
 

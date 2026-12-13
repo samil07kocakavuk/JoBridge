@@ -11,7 +11,9 @@
     "start": "node src/index.js",
     "create-admin": "node scripts/create-admin.js",
     "test-mail": "node scripts/test-mail.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "lint": "eslint src scripts",
+    "check": "npm run lint && npm test"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -32,6 +34,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "nodemon": "^3.1.7"
   }
 }

@@ -44,7 +44,7 @@ export async function createCv(candidateId, input) {
 }
 
 function toSummary(cv) {
-  const { rawText, ...summary } = cv;
+  const { rawText: _rawText, ...summary } = cv;
   return summary;
 }
 
