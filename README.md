@@ -365,7 +365,7 @@ cd server && npm audit --omit=dev
 cd web && npm audit --omit=dev
 ```
 
-Zod >=4.6.7 kullanılır; CV ay alanları 01–12 aralığında doğrulanır. Vue rotaları lazy-load edilir.
+Zod >=4.6.7 kullanılır; CV ay alanları 01–12 aralığında doğrulanır. Vue rotaları lazy-load edilir; Element Plus bileşenleri `unplugin-vue-components` ile otomatik içe aktarılır. Klavye odağı görünür, `prefers-reduced-motion` desteklenir.
 
 ## Veritabanı güvenliği
 

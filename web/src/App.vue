@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import tr from 'element-plus/es/locale/lang/tr';
 import { useAuthStore } from './stores/auth';
 import { getUnreadNotificationCount } from './api';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
@@ -172,6 +173,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <el-config-provider :locale="tr">
   <div v-if="!auth.isAuthenticated" class="public">
     <router-view />
   </div>
@@ -267,4 +269,5 @@ onBeforeUnmount(() => {
 
     <AssistantWidget />
   </div>
+  </el-config-provider>
 </template>
