@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
+import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
+import { generateJson } from '../../integrations/gemini/client.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
+import { cvRepository } from '../cv/cv.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
 
@@ -107,6 +110,111 @@ async function selectQuestionIds(jobId, limit = 10) {
   return selected.slice(0, limit);
 }
 
+function sanitizeGeneratedQuestion(raw) {
+  const kind = raw?.kind === 'short' ? 'short' : 'single';
+  const skill = String(raw?.skill ?? 'Genel').trim().slice(0, 100) || 'Genel';
+  const prompt = String(raw?.prompt ?? '').trim();
+  if (prompt.length < 15) return null;
+
+  const points = Math.min(5, Math.max(1, Number.parseInt(raw?.points ?? (kind === 'short' ? 2 : 1), 10) || 1));
+
+  if (kind === 'single') {
+    const options = Array.isArray(raw?.options)
+      ? raw.options.map((item) => String(item ?? '').trim()).filter(Boolean).slice(0, 4)
+      : [];
+    const correctOption = String(raw?.correctOption ?? '').trim().toUpperCase().slice(0, 1);
+    if (options.length !== 4 || !['A', 'B', 'C', 'D'].includes(correctOption)) return null;
+    return {
+      skill,
+      kind,
+      prompt,
+      options,
+      correctOption,
+      answerKey: null,
+      points
+    };
+  }
+
+  const answerKey = String(raw?.answerKey ?? '').trim().slice(0, 255);
+  if (!answerKey) return null;
+  return {
+    skill,
+    kind,
+    prompt,
+    options: null,
+    correctOption: null,
+    answerKey,
+    points
+  };
+}
+
+async function generateLlmQuestionIds(application, candidateId, limit = 6) {
+  if (!config.gemini.apiKey) return [];
+
+  try {
+    const [job, cvs] = await Promise.all([
+      jobsRepository.findById(application.jobId),
+      cvRepository.listByCandidate(candidateId)
+    ]);
+    if (!job) return [];
+
+    const cv = cvs.find((item) => item.id === application.cvId) ?? cvs.find((item) => item.isActive) ?? cvs[0];
+    const parsed = await generateJson({
+      systemInstruction: `Sen teknik mülakat ve yetkinlik doğrulama testi hazırlayan kıdemli bir mühendissin.
+İlanın gereksinimleri ile adayın CV'sindeki teknolojilerin kesişimine göre ${limit} adet özgün teknik soru üret.
+Kurallar:
+- Türkçe yaz.
+- 4 tanesi "single" (4 şıklı çoktan seçmeli: ["A) ...", "B) ...", "C) ...", "D) ..."], correctOption: "A"|"B"|"C"|"D", points: 1 veya 2).
+- 2 tanesi "short" (kısa senaryo/kodlama açıklaması gerektiren açık uçlu soru; answerKey alanında beklenen anahtar kavramları "|" ile ayır, örn: "index|explain|composite", max 255 karakter, points: 2 veya 3).
+- Sadece JSON döndür: {"questions":[{"skill":"","kind":"single"|"short","prompt":"","options":[...],"correctOption":"B","answerKey":"...","points":1}]}`,
+      userPrompt: `İlan: ${JSON.stringify({
+        title: job.title,
+        company: job.company,
+        skills: job.skills,
+        description: String(job.description ?? '').slice(0, 1800)
+      })}\nAday CV: ${JSON.stringify({
+        headline: cv?.headline ?? '',
+        skills: cv?.skills ?? [],
+        experiences: (cv?.experiences ?? []).slice(0, 4),
+        projects: (cv?.projects ?? []).slice(0, 3)
+      })}`,
+      maxOutputTokens: 2400
+    });
+
+    const sanitized = (Array.isArray(parsed?.questions) ? parsed.questions : [])
+      .map(sanitizeGeneratedQuestion)
+      .filter(Boolean)
+      .slice(0, limit);
+
+    if (sanitized.length < 3) return [];
+
+    const now = toSqlDate(new Date());
+    const insertedIds = [];
+    for (const item of sanitized) {
+      const [result] = await pool.execute(
+        `INSERT INTO question_bank
+           (skill, kind, prompt, options, correct_option, answer_key, points, active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [
+          item.skill,
+          item.kind,
+          item.prompt,
+          item.options ? JSON.stringify(item.options) : null,
+          item.correctOption,
+          item.answerKey,
+          item.points,
+          now
+        ]
+      );
+      insertedIds.push(Number(result.insertId));
+    }
+
+    return insertedIds;
+  } catch {
+    return [];
+  }
+}
+
 async function loadQuestions(ids) {
   if (!ids.length) return [];
   const placeholders = ids.map(() => '?').join(', ');
@@ -197,7 +305,10 @@ export async function startTest(candidateId, applicationId) {
     throw new AppError('TEST_LIMIT', 'Bu başvuru için test deneme hakkı doldu', 409);
   }
 
-  const questionIds = await selectQuestionIds(application.jobId);
+  let questionIds = await generateLlmQuestionIds(application, candidateId);
+  if (questionIds.length < 3) {
+    questionIds = await selectQuestionIds(application.jobId);
+  }
   if (questionIds.length < 3) {
     throw new AppError('TEST_BANK_EMPTY', 'Bu ilan için yeterli test sorusu yok', 503);
   }
@@ -254,6 +365,44 @@ function gradeQuestion(question, answer) {
   return { correct, points: correct ? points : 0 };
 }
 
+async function gradeShortQuestionsWithLlm(shortItems) {
+  if (!config.gemini.apiKey || !shortItems.length) return new Map();
+
+  try {
+    const payload = shortItems.map((item) => ({
+      questionId: Number(item.question.id),
+      prompt: item.question.prompt,
+      expectedConcepts: item.question.answer_key ?? '',
+      maxPoints: Number(item.question.points),
+      candidateAnswer: item.answer
+    }));
+
+    const parsed = await generateJson({
+      systemInstruction: `Sen teknik test değerlendiricisisin. Açık uçlu aday yanıtlarını soruya ve beklenen kavramlara göre 0 ile maxPoints arasında puanla.
+Yanıt boş veya tamamen alakasızsa 0 ver. Kısmen doğruysa kısmi puan ver.
+Sadece JSON döndür: {"results":[{"questionId":1,"pointsAwarded":2,"isCorrect":true}]}`,
+      userPrompt: JSON.stringify(payload),
+      maxOutputTokens: 1200
+    });
+
+    const map = new Map();
+    for (const row of Array.isArray(parsed?.results) ? parsed.results : []) {
+      const qId = Number(row?.questionId);
+      const source = shortItems.find((item) => Number(item.question.id) === qId);
+      if (!source) continue;
+      const maxPts = Number(source.question.points);
+      const pts = Math.min(maxPts, Math.max(0, Math.round(Number(row?.pointsAwarded ?? 0))));
+      map.set(qId, {
+        points: pts,
+        correct: Boolean(row?.isCorrect ?? pts > 0)
+      });
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
 export async function submitTest(candidateId, applicationId, answers = []) {
   const application = await getApplicationOrThrow(applicationId);
   if (application.candidateId !== candidateId) {
@@ -276,15 +425,27 @@ export async function submitTest(candidateId, applicationId, answers = []) {
     (Array.isArray(answers) ? answers : []).map((item) => [Number(item.questionId), String(item.answer ?? '')])
   );
 
+  const shortToGrade = questions
+    .filter((question) => question.kind === 'short' && (answerMap.get(Number(question.id)) ?? '').trim() !== '')
+    .map((question) => ({
+      question,
+      answer: answerMap.get(Number(question.id)) ?? ''
+    }));
+  const llmShortGrades = await gradeShortQuestionsWithLlm(shortToGrade);
+
   let awarded = 0;
   let maxScore = 0;
   const graded = questions.map((question) => {
     maxScore += Number(question.points);
-    const current = gradeQuestion(question, answerMap.get(Number(question.id)));
+    const qId = Number(question.id);
+    const current =
+      question.kind === 'short' && llmShortGrades.has(qId)
+        ? llmShortGrades.get(qId)
+        : gradeQuestion(question, answerMap.get(qId));
     awarded += current.points;
     return {
       question,
-      answer: answerMap.get(Number(question.id)) ?? '',
+      answer: answerMap.get(qId) ?? '',
       isCorrect: current.correct,
       points: current.points
     };
@@ -364,16 +525,17 @@ export async function submitTest(candidateId, applicationId, answers = []) {
   };
 }
 
-export async function getTestResultForEmployer(employerId, applicationId) {
-  const application = await getApplicationOrThrow(applicationId);
-  const job = await jobsRepository.findById(application.jobId);
-  if (!job || job.source !== 'internal' || job.employerId !== employerId) {
-    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
-  }
+function formatOptionChoice(options, value) {
+  const code = String(value ?? '').trim().toUpperCase();
+  if (!code) return '';
+  const match = (Array.isArray(options) ? options : []).find((opt) => {
+    const text = String(opt ?? '').trim().toUpperCase();
+    return text.startsWith(`${code})`) || text.startsWith(`${code}.`) || text.startsWith(`${code} `);
+  });
+  return match ? String(match).trim() : String(value ?? '').trim();
+}
 
-  const test = await getLatestTest(applicationId, 'submitted');
-  if (!test) return { state: 'not_started' };
-
+async function buildEmployerAttempt(test) {
   const ids = parseJson(test.question_ids, []).map(Number);
   const questions = await loadQuestions(ids);
   const [answerRows] = await pool.execute(
@@ -383,7 +545,7 @@ export async function getTestResultForEmployer(employerId, applicationId) {
   const answerMap = new Map(answerRows.map((row) => [Number(row.question_id), row]));
 
   return {
-    state: 'submitted',
+    id: test.id,
     score: Number(test.score ?? 0),
     passed: Boolean(test.passed),
     attemptNo: Number(test.attempt_no),
@@ -391,12 +553,41 @@ export async function getTestResultForEmployer(employerId, applicationId) {
     submittedAt: test.submitted_at,
     questions: questions.map((question) => {
       const answer = answerMap.get(Number(question.id));
+      const pub = publicQuestion(question);
+      const rawAnswer = answer?.answer_text ?? '';
+      const rawCorrect =
+        question.kind === 'single' ? question.correct_option ?? '' : question.answer_key ?? '';
       return {
-        ...publicQuestion(question),
-        answer: answer?.answer_text ?? '',
+        ...pub,
+        correctAnswer:
+          question.kind === 'single' ? formatOptionChoice(pub.options, rawCorrect) : rawCorrect,
+        answer: question.kind === 'single' ? formatOptionChoice(pub.options, rawAnswer) : rawAnswer,
         isCorrect: answer ? Boolean(answer.is_correct) : false,
         pointsAwarded: Number(answer?.points_awarded ?? 0)
       };
     })
+  };
+}
+
+export async function getTestResultForEmployer(employerId, applicationId) {
+  const application = await getApplicationOrThrow(applicationId);
+  const job = await jobsRepository.findById(application.jobId);
+  if (!job || job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  const [tests] = await pool.execute(
+    `SELECT * FROM technical_tests
+     WHERE application_id = ? AND status = 'submitted'
+     ORDER BY attempt_no DESC`,
+    [applicationId]
+  );
+  if (!tests.length) return { state: 'not_started', attempts: [] };
+
+  const attempts = await Promise.all(tests.map(buildEmployerAttempt));
+  return {
+    state: 'submitted',
+    ...attempts[0],
+    attempts
   };
 }
