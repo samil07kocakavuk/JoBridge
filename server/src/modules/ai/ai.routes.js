@@ -4,6 +4,7 @@ import { asyncHandler } from '../../lib/async-handler.js';
 import {
   assistantSchema,
   cvAssistSchema,
+  cvTailorSchema,
   interviewPlanSchema,
   jobPromptSchema,
   messageRewriteSchema,
@@ -75,6 +76,15 @@ router.post(
   asyncHandler(async (req, res) => {
     const input = cvAssistSchema.parse(req.body ?? {});
     res.json({ data: await aiService.assistCv(req.user.sub, input) });
+  })
+);
+
+router.post(
+  '/cv/tailor',
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const input = cvTailorSchema.parse(req.body ?? {});
+    res.json({ data: await aiService.tailorCvForJob(req.user.sub, input) });
   })
 );
 

@@ -272,6 +272,76 @@ Sadece JSON döndür.
   };
 }
 
+export async function tailorCvForJob(candidateId, { jobId, cvId } = {}) {
+  let cv;
+  if (cvId) {
+    cv = await cvService.getCv(candidateId, cvId);
+  } else {
+    const cvs = await cvRepository.listByCandidate(candidateId);
+    cv = cvs.find((item) => item.isActive) ?? cvs[0];
+  }
+  if (!cv) throw new AppError('CV_REQUIRED', 'Önce bir CV oluştur', 400);
+
+  const job = await jobsService.getJob(jobId);
+
+  const parsed = await generateJson({
+    systemInstruction: `Sen halüsinasyonsuz çalışan bir CV adaptasyon uzmanısın.
+Adayın mevcut CV'sindeki gerçek bilgileri hedef ilanın diline ve önceliklerine göre uyarla.
+KATI KURALLAR:
+1. Adayın CV'sinde hiç geçmeyen bir teknoloji, araç, şirket, pozisyon veya deneyim ASLA ekleme.
+2. Yalnızca CV'de var olan gerçek bilgiyi, projeleri ve sorumlulukları ilanın aradığı yetkinliklere göre öne çıkar.
+3. "skills" dizisinde sadece CV'de zaten var olan yetkinlikleri ilanla en alakalıdan başlayarak sırala; yeni yetkinlik ekleme.
+4. İlanda olup CV'de bulunmayan yetkinlikleri "missingSkills" alanında şeffafça listele.
+5. Türkçe, profesyonel ve net yaz. Sadece JSON döndür.
+Şema: {"message":"kısa özet", "suggestions":{"headline":"", "summary":"", "skills":[""]}, "highlightedExperiences":["öne çıkarılacak deneyim/proje notu"], "missingSkills":[""]}`,
+    userPrompt: `Hedef İlan: ${JSON.stringify({
+      title: job.title,
+      company: job.company,
+      city: job.city,
+      description: cleanLong(job.description, 2500),
+      skills: job.skills
+    })}\nAdayın Mevcut CV'si: ${JSON.stringify({
+      title: cv.title,
+      headline: cv.headline,
+      summary: cv.summary,
+      skills: cv.skills,
+      experiences: cv.experiences,
+      projects: cv.projects,
+      education: cv.education
+    })}`,
+    maxOutputTokens: 1800
+  });
+
+  const existingSkillMap = new Map(
+    (cv.skills ?? []).map((skill) => [String(skill).toLocaleLowerCase('tr-TR'), skill])
+  );
+  const reorderedSkills = cleanSkills(parsed.suggestions?.skills).filter((skill) =>
+    existingSkillMap.has(skill.toLocaleLowerCase('tr-TR'))
+  );
+  for (const original of cv.skills ?? []) {
+    if (!reorderedSkills.some((s) => s.toLocaleLowerCase('tr-TR') === original.toLocaleLowerCase('tr-TR'))) {
+      reorderedSkills.push(original);
+    }
+  }
+
+  return {
+    message: clean(parsed.message, 1000) || 'CV bu ilana göre uyarlandı.',
+    cvId: cv.id,
+    cvTitle: cv.title,
+    jobId: job.id,
+    jobTitle: job.title,
+    suggestions: {
+      headline: clean(parsed.suggestions?.headline, 200) ?? cv.headline ?? null,
+      summary: cleanLong(parsed.suggestions?.summary, 4000) ?? cv.summary ?? null,
+      skills: reorderedSkills
+    },
+    highlightedExperiences: Array.isArray(parsed.highlightedExperiences)
+      ? parsed.highlightedExperiences.map((item) => clean(item, 300)).filter(Boolean).slice(0, 6)
+      : [],
+    missingSkills: cleanSkills(parsed.missingSkills)
+  };
+}
+
 export async function rewriteMessage(text, tone = 'profesyonel') {
   const parsed = await generateJson({
     systemInstruction: `Sen bir iletişim editörüsün. Kullanıcının mesajını ${tone} tonda, kısa ve doğal biçimde yeniden yaz.

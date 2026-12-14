@@ -23,6 +23,11 @@ export const cvAssistSchema = z.object({
   prompt: z.string().trim().min(3).max(3000)
 });
 
+export const cvTailorSchema = z.object({
+  jobId: z.string().uuid(),
+  cvId: z.string().uuid().optional()
+});
+
 export const messageRewriteSchema = z.object({
   text: z.string().trim().min(1).max(4000),
   tone: z.enum(['profesyonel', 'samimi', 'kısa', 'resmi']).optional().default('profesyonel')
