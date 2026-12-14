@@ -2798,6 +2798,17 @@ button.text-link {
   color: #8d8476;
 }
 
+.rail-card--dark .btn--ghost {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--paper);
+}
+
+.rail-card--dark .btn--ghost:hover {
+  border-color: var(--paper);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--paper);
+}
+
 .rail-actions {
   display: grid;
   gap: 7px;

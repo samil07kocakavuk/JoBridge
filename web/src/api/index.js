@@ -309,6 +309,10 @@ export function aiAssistCv(cvId, prompt) {
   return apiFetch('/ai/cv/assist', { method: 'POST', body: { cvId, prompt } });
 }
 
+export function aiTailorCv(jobId, cvId) {
+  return apiFetch('/ai/cv/tailor', { method: 'POST', body: { jobId, cvId } });
+}
+
 export function aiRewriteMessage(text, tone = 'profesyonel') {
   return apiFetch('/ai/message/rewrite', { method: 'POST', body: { text, tone } });
 }
