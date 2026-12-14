@@ -211,20 +211,27 @@ onMounted(load);
               <h2 class="section__title"><span class="section__index">03</span> Teknik doğrulama</h2>
             </div>
             <template v-if="technical?.state === 'submitted'">
-              <div class="cluster">
-                <StatusPill tone="success" :label="`Teknik ${technical.score}/100`" />
-                <StatusPill :tone="technical.passed ? 'success' : 'danger'" :label="technical.passed ? 'Geçti' : 'Geçmedi'" />
-                <span class="mono small muted">Deneme {{ technical.attemptNo }}</span>
-              </div>
-              <div class="stack-sm" style="margin-top: 16px">
-                <div v-for="(question, index) in technical.questions" :key="question.id" class="recent-row">
-                  <div>
-                    <div class="recent-row__title">{{ String(index + 1).padStart(2, '0') }} · {{ question.prompt }}</div>
-                    <div class="recent-row__meta">
-                      Cevap: {{ question.answer || '—' }} · {{ question.pointsAwarded }}/{{ question.points }} puan
+              <div class="stack-lg">
+                <div
+                  v-for="attempt in technical.attempts?.length ? technical.attempts : [technical]"
+                  :key="attempt.attemptNo"
+                >
+                  <div class="cluster">
+                    <StatusPill tone="success" :label="`Teknik ${attempt.score}/100`" />
+                    <StatusPill :tone="attempt.passed ? 'success' : 'danger'" :label="attempt.passed ? 'Geçti' : 'Geçmedi'" />
+                    <span class="mono small muted">Deneme {{ attempt.attemptNo }}</span>
+                  </div>
+                  <div class="stack-sm" style="margin-top: 16px">
+                    <div v-for="(question, index) in attempt.questions" :key="question.id" class="recent-row">
+                      <div>
+                        <div class="recent-row__title">{{ String(index + 1).padStart(2, '0') }} · {{ question.prompt }}</div>
+                        <div class="recent-row__meta">
+                          Cevap: {{ question.answer || '—' }} · Doğru cevap: {{ question.correctAnswer || '—' }} · {{ question.pointsAwarded }}/{{ question.points }} puan
+                        </div>
+                      </div>
+                      <StatusPill :tone="question.isCorrect ? 'success' : 'danger'" :label="question.isCorrect ? 'Doğru' : 'Yanlış'" />
                     </div>
                   </div>
-                  <StatusPill :tone="question.isCorrect ? 'success' : 'danger'" :label="question.isCorrect ? 'Doğru' : 'Yanlış'" />
                 </div>
               </div>
             </template>
