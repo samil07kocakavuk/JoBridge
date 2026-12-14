@@ -2,7 +2,16 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { applyToJob, deleteJob, getJob, getJobMatch, listApplications, withdrawApplication } from '../api';
+import {
+  aiTailorCv,
+  applyToJob,
+  deleteJob,
+  getJob,
+  getJobMatch,
+  listApplications,
+  updateCv,
+  withdrawApplication
+} from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -20,6 +29,10 @@ const matchError = ref('');
 const application = ref(null);
 const applying = ref(false);
 const matchLoading = ref(false);
+const tailoring = ref(false);
+const tailorApplying = ref(false);
+const tailorDialogVisible = ref(false);
+const tailored = ref(null);
 
 const isOwner = computed(
   () => auth.isEmployer && job.value?.source === 'internal' && job.value?.employerId === auth.user?.id
@@ -108,6 +121,37 @@ async function remove() {
     router.push({ name: 'jobs' });
   } catch (error) {
     ElMessage.error(error.message);
+  }
+}
+
+async function tailorCv() {
+  tailoring.value = true;
+  try {
+    tailored.value = await aiTailorCv(job.value.id, match.value?.cvId);
+    tailorDialogVisible.value = true;
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    tailoring.value = false;
+  }
+}
+
+async function applyTailoredCv() {
+  if (!tailored.value) return;
+  tailorApplying.value = true;
+  try {
+    await updateCv(tailored.value.cvId, {
+      headline: tailored.value.suggestions?.headline || undefined,
+      summary: tailored.value.suggestions?.summary || undefined,
+      skills: tailored.value.suggestions?.skills?.length ? tailored.value.suggestions.skills : undefined
+    });
+    ElMessage.success('CV ilana göre güncellendi');
+    tailorDialogVisible.value = false;
+    await loadCandidateState();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    tailorApplying.value = false;
   }
 }
 
@@ -222,6 +266,14 @@ onMounted(load);
 
               <div class="rail-actions">
                 <button
+                  type="button"
+                  class="btn btn--sm btn--ghost btn--block"
+                  :disabled="tailoring"
+                  @click="tailorCv"
+                >
+                  {{ tailoring ? 'CV uyarlanıyor…' : "CV'mi Bu İlana Uyarla" }}
+                </button>
+                <button
                   v-if="!application && job.status === 'open'"
                   type="button"
                   class="btn btn--sm btn--accent btn--block"
@@ -275,6 +327,65 @@ onMounted(load);
           </div>
         </aside>
       </div>
+
+      <el-dialog
+        v-model="tailorDialogVisible"
+        title="İlana Özel CV Adaptasyonu (Halüsinasyonsuz)"
+        width="640px"
+      >
+        <div v-if="tailored" class="stack-sm">
+          <p class="small muted">{{ tailored.message }}</p>
+
+          <div class="tailor-block">
+            <p class="rail-card__label">Önerilen Başlık</p>
+            <p class="small">{{ tailored.suggestions?.headline || '—' }}</p>
+          </div>
+
+          <div class="tailor-block">
+            <p class="rail-card__label">Önerilen Özet</p>
+            <p class="small detail-body">{{ tailored.suggestions?.summary || '—' }}</p>
+          </div>
+
+          <div v-if="tailored.highlightedExperiences?.length" class="tailor-block">
+            <p class="rail-card__label">Öne Çıkarılacak Deneyimler</p>
+            <ul class="tailor-list">
+              <li v-for="(item, idx) in tailored.highlightedExperiences" :key="idx" class="small">
+                {{ item }}
+              </li>
+            </ul>
+          </div>
+
+          <SkillList
+            v-if="tailored.suggestions?.skills?.length"
+            :skills="tailored.suggestions.skills"
+            variant="match"
+            label="Önceliklendirilen Mevcut Yetkinlikler"
+          />
+
+          <SkillList
+            v-if="tailored.missingSkills?.length"
+            :skills="tailored.missingSkills"
+            variant="missing"
+            label="Eksik Yetkinlikler (CV'ye eklenmedi)"
+          />
+        </div>
+
+        <template #footer>
+          <div class="cluster" style="justify-content: flex-end">
+            <button type="button" class="btn btn--sm btn--ghost" @click="tailorDialogVisible = false">
+              Kapat
+            </button>
+            <button
+              type="button"
+              class="btn btn--sm btn--accent"
+              :disabled="tailorApplying"
+              @click="applyTailoredCv"
+            >
+              {{ tailorApplying ? 'Uygulanıyor…' : "CV'me Uygula" }}
+            </button>
+          </div>
+        </template>
+      </el-dialog>
     </template>
   </div>
 </template>
@@ -286,5 +397,16 @@ onMounted(load);
   align-items: center;
   gap: 10px 14px;
   margin-top: 14px;
+}
+
+.tailor-block {
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e2e4dd);
+  border-radius: 6px;
+}
+
+.tailor-list {
+  margin: 6px 0 0 18px;
+  padding: 0;
 }
 </style>
