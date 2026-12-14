@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getApplicantDetail, getApplicationTestResult, updateApplicationMeta, updateApplicationStatus } from '../api';
@@ -17,6 +17,17 @@ const savingMeta = ref(false);
 const updating = ref(false);
 const note = ref('');
 const rating = ref('');
+
+const technicalAttempts = computed(() => {
+  if (technical.value?.state !== 'submitted') return [];
+  return technical.value.attempts?.length ? technical.value.attempts : [technical.value];
+});
+
+const totalTechnicalScore = computed(() => {
+  if (!technicalAttempts.value.length) return 0;
+  const sum = technicalAttempts.value.reduce((acc, item) => acc + Number(item.score ?? 0), 0);
+  return Math.round(sum / technicalAttempts.value.length);
+});
 
 const statusLabels = {
   applied: 'Başvuruldu',
@@ -213,13 +224,12 @@ onMounted(load);
             <template v-if="technical?.state === 'submitted'">
               <div class="stack-lg">
                 <div
-                  v-for="attempt in technical.attempts?.length ? technical.attempts : [technical]"
+                  v-for="attempt in technicalAttempts"
                   :key="attempt.attemptNo"
                 >
                   <div class="cluster">
-                    <StatusPill tone="success" :label="`Teknik ${attempt.score}/100`" />
+                    <StatusPill :tone="attempt.passed ? 'success' : 'danger'" :label="`Deneme ${attempt.attemptNo}: ${attempt.score}/100`" />
                     <StatusPill :tone="attempt.passed ? 'success' : 'danger'" :label="attempt.passed ? 'Geçti' : 'Geçmedi'" />
-                    <span class="mono small muted">Deneme {{ attempt.attemptNo }}</span>
                   </div>
                   <div class="stack-sm" style="margin-top: 16px">
                     <div v-for="(question, index) in attempt.questions" :key="question.id" class="recent-row">
@@ -232,6 +242,25 @@ onMounted(load);
                       <StatusPill :tone="question.isCorrect ? 'success' : 'danger'" :label="question.isCorrect ? 'Doğru' : 'Yanlış'" />
                     </div>
                   </div>
+                </div>
+
+                <div class="recent-row" style="border-top: 2px solid var(--line-strong); padding-top: 14px">
+                  <div>
+                    <div class="recent-row__title">Toplam Teknik Puan</div>
+                    <div class="recent-row__meta">
+                      {{
+                        technicalAttempts
+                          .slice()
+                          .reverse()
+                          .map((a) => `Deneme ${a.attemptNo}: ${a.score}/100`)
+                          .join(' · ')
+                      }}
+                    </div>
+                  </div>
+                  <StatusPill
+                    :tone="totalTechnicalScore >= 60 ? 'success' : 'danger'"
+                    :label="`Toplam: ${totalTechnicalScore}/100`"
+                  />
                 </div>
               </div>
             </template>
