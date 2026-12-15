@@ -281,8 +281,12 @@ export function listAdminAudit(params = {}) {
   return apiFetch(`/admin/audit${adminQuery(params)}`);
 }
 
-export function aiAssistant(message, context = {}) {
-  return apiFetch('/ai/assistant', { method: 'POST', body: { message, context } });
+export function aiAssistant(message, context = {}, history = []) {
+  return apiFetch('/ai/assistant', { method: 'POST', body: { message, context, history } });
+}
+
+export function aiExecutePlan(steps) {
+  return apiFetch('/ai/assistant/execute', { method: 'POST', body: { steps } });
 }
 
 export function aiDraftJob(prompt) {
@@ -295,10 +299,6 @@ export function aiCreateJob(prompt) {
 
 export function aiRankApplicants(jobId, prompt = '') {
   return apiFetch('/ai/applicants/rank', { method: 'POST', body: { jobId, prompt } });
-}
-
-export function aiPlanInterview(jobId, prompt) {
-  return apiFetch('/ai/interview/plan', { method: 'POST', body: { jobId, prompt } });
 }
 
 export function aiRecommendJobs(prompt) {

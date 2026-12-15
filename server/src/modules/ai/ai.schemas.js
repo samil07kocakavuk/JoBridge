@@ -13,11 +13,6 @@ export const rankSchema = z.object({
   limit: z.coerce.number().int().min(1).max(10).optional().default(5)
 });
 
-export const interviewPlanSchema = z.object({
-  jobId: z.string().uuid(),
-  prompt: z.string().trim().min(3).max(2000)
-});
-
 export const cvAssistSchema = z.object({
   cvId: z.string().uuid().optional(),
   prompt: z.string().trim().min(3).max(3000)
@@ -44,5 +39,25 @@ export const assistantSchema = z.object({
       conversationId: z.string().uuid().optional().nullable()
     })
     .optional()
-    .default({})
+    .default({}),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        text: z.string().trim().max(3000)
+      })
+    )
+    .max(20)
+    .optional()
+    .default([])
+});
+
+export const assistantStepSchema = z.object({
+  tool: z.string().trim().min(1).max(80),
+  args: z.record(z.string(), z.unknown()).optional().default({}),
+  label: z.string().trim().max(300).optional()
+});
+
+export const executePlanSchema = z.object({
+  steps: z.array(assistantStepSchema).min(1).max(8)
 });
