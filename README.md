@@ -344,6 +344,7 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 - Yan etkili araçlar (mülakat planlama, mesaj gönderme, ilan oluşturma, başvuru durumu, işe başvurma) onay kartından sonra `/api/ai/assistant/execute` ile çalışır.
 - Planlar `ai_plans` tablosunda 15 dakika saklanır. Onay isteği plan ID’siyle yapılır; aynı plan ikinci kez çalıştırılırsa önceki sonuç döner, mükerrer mülakat/mesaj oluşmaz.
 - Plan kartındaki adımlar tek tek seçilebilir; yalnızca seçilen adımlar uygulanır.
+- Onaydan önce mesaj metni ve mülakat başlangıç/bitiş zamanı düzenlenebilir; plan “Vazgeç” ile iptal edilir.
 - Örnek: “Yarın 14:00 için mülakat planla ve katılımın zorunlu olduğunu mesajla gönder” → mülakat + konuşma + mesaj tek plan.
 - Araçlar `server/src/modules/ai/tools.js` içinde rol, şema ve yan etki bilgisiyle tanımlıdır; yeni araç eklemek için kayıt defterine bir tanım ve işleyici eklenir.
 - Google Meet bağlı değilse mülakat durumu kaydedilir, Meet bağlantısı oluşturulmaz; plan sonucu bunu açıkça uyarı olarak gösterir.
