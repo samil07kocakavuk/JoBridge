@@ -19,6 +19,8 @@ const SKILL_CATALOG = [
   { canonical: "GraphQL", aliases: ["graphql"] },
   { canonical: "Python", aliases: ["python"] },
   { canonical: "Java", aliases: ["java"] },
+  { canonical: "C", aliases: ["c", "c programlama", "c programming", "c dili", "c language"] },
+  { canonical: "C++", aliases: ["c++", "cpp", "c/c++"] },
   { canonical: "C#", aliases: ["c#", "csharp", ".net"] },
   { canonical: "Go", aliases: ["golang"] },
   { canonical: "PHP", aliases: ["php"] },
@@ -66,6 +68,8 @@ function escapeRegex(value) {
 const ALIAS_MATCHERS = [];
 for (const entry of SKILL_CATALOG) {
   for (const alias of entry.aliases) {
+    // Avoid false positives from standalone single-letter "c" in free text.
+    if (alias.length === 1) continue;
     ALIAS_MATCHERS.push({
       canonical: entry.canonical,
       pattern: new RegExp(`(?<![a-z0-9])${escapeRegex(alias)}(?![a-z0-9])`, "i"),
@@ -74,12 +78,12 @@ for (const entry of SKILL_CATALOG) {
 }
 
 export function normalizeSkill(value) {
-  const key = String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const key = String(value ?? "").trim().toLocaleLowerCase("tr-TR").replace(/\s+/g, " ");
   return ALIAS_TO_CANONICAL.get(key) ?? String(value ?? "").trim();
 }
 
 export function skillKey(value) {
-  return normalizeSkill(value).toLowerCase();
+  return normalizeSkill(value).toLocaleLowerCase("tr-TR");
 }
 
 export function extractSkills(text) {
