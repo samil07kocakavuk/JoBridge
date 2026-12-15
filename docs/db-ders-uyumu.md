@@ -13,7 +13,7 @@ Slaytlardaki NoSQL/çizge/bulut haftaları ayrı track'ler (MongoDB, OrientDB/Ne
 
 | Hafta | Slayt konusu | Projede karşılığı | Durum |
 |---|---|---|---|
-| 1 | Ders tanıtımı, proje %20 | Tek proje, iki ders; DB deck + demo | Planlı |
+| 1 | Ders tanıtımı, proje %20 | Tek proje, iki ders; DB deck + demo | Var |
 | 2 | VTYS'ye giriş, ilişkisel model, OLTP/OLAP | 10 tablo, PK/FK, 3NF çekirdek; OLTP | Var |
 | 3 | VIEW, SP, UDF, transaction, trigger, constraint, cascade, index | 5 view, 2 SP, 2 UDF, PK/FK/UNIQUE/CHECK/NOT NULL, ON DELETE stratejileri, index'ler | Var |
 | 4 | MsSQL ileri: sistem DB'leri, SQL Agent, mirroring, DDM, import/export, execution plan, index türleri | MySQL karşılıkları: `EXPLAIN ANALYZE`, composite/descending index, view+UDF maskeleme, `mysqldump`/migration | Var |

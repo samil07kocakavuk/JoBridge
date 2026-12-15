@@ -5,34 +5,20 @@ UI markası: **İstihdam Masası**.
 
 JoBridge; aday CV'si, canlı ilanlar, eşleştirme, başvuru ve işveren başvuru havuzunu tek akışta birleştirir. MySQL + Node.js/Express + Vue 3; SOAP ve gRPC servisleri aynı ürünün parçası.
 
-Detaylı plan: `PROJE_PLANI.md`. Kalan işler: `docs/YAPILACAKLAR.md`. Kurulum: `docs/SETUP.md`. Fonksiyonel eksik analizi: `docs/URUN_GEREKSINIMLERI.md`. LLM/Meet hariç TODO: `docs/TODO_FONKSIYONEL.md`. Google Meet ilk aşama issue: [#1](https://github.com/samil07kocakavuk/JoBridge/issues/1).
+Detaylı plan: `PROJE_PLANI.md`. Güncel durum ve kalan işler: `docs/DURUM.md`. Kurulum: `docs/SETUP.md`. Google Meet: `docs/google-meet.md`.
 
 ## Durum
 
-Adım 1: proje iskeleti + API sağlık kontrolü.  
-Adım 2: JWT tabanlı oturum + CV modülü (memory repo). MySQL ertelendi; veri restart'ta silinir.  
-Adım 3: Vue 3 CV ekranları (login, liste, form, detay, PDF upload) çalışıyor.  
-Adım 4: PDF metin çıkarımı (`pdf-parse`) + detay ekranında gösterim.  
-Adım 5: SOAP (`GetCvSummary`, `ValidateCv`) + gRPC (`AnalyzeCv`) servisleri ve UI entegrasyonu.  
-Adım 6: Jooble adapter (fixture fallback) + ilan/işveren modülü + Vue ilan ekranları.  
-Adım 7: Jooble canlı key + gerçek API testi (`Node.js` / `İstanbul` → 53 sonuç, 20 içe aktarıldı).  
-Adım 8: SOA 6 katman mimari dokümanı + servis registry + sunum iskeleti.  
-Adım 9: SOA sunum deck'i (`docs/SOA-Sunum.pptx`) + ham SOAP/gRPC kanıtları (`docs/protocol-evidence.md`).  
-Adım 10: REST OpenAPI kontratı (`docs/openapi.yaml`).  
-Adım 11: Eşleştirme + başvuru modülü (CV ↔ ilan skoru, başvuru, işveren shortlist).  
-Adım 12: MySQL 8.4.9 kurulumu + şema + MySQL repository'leri (kalıcı CV/ilan/başvuru).  
-Adım 13: DB çekirdek şeması + 5 view + 2 SP + 2 UDF + roller/maskeleme.  
-Adım 14: Seed + `EXPLAIN ANALYZE` performans kanıtı; SQL-side ilan filtreleri; DB slayt uyumu.  
-Adım 15: Tüm UI/UX yenilendi (İstihdam Masası); DB sunumu üretildi.  
-Adım 16: Gerçek hesap sistemi: bcrypt kayıt/giriş, JWT oturum, şifre politikası.  
-Adım 17: Jooble canlı arama paneli; benchmark seed ilanları kullanıcı feed'inden ayrıldı (`is_demo`).  
-Adım 18: Lever kaynağı (Trendyol / Peak Games / DreamGames) + çok kaynaklı canlı arama.  
-Adım 19: JoBridge GitHub reposu + kurulum/issue dokümanları.  
-Adım 20: Aday profil ekranı/API + CV eğitim/proje düzenleme.  
-Adım 21: PDF/LinkedIn ön-doldurma, canlı CV önizleme ve 2 şablon.  
-Adım 22: “Bana en uygun ilanlar” skor sıralaması + gap raporu ekranı.  
-Adım 23: İşveren aday karnesi, not/puan ve durum geçmişi.  
-Adım 24: LLM’siz teknik test: soru bankası, süreli oturum, deterministik puanlama ve doğrulanmış skor.
+Ürün uçtan uca çalışıyor:
+
+- MySQL 8.4 veri katmanı; 5 view, 2 SP, 2 UDF, roller/maskeleme ve performans kanıtı.
+- bcrypt + JWT auth, e-posta doğrulama ve hesap yönetimi.
+- CV CRUD, PDF/DOCX/TXT parse, ilana özel AI adaptasyonu ve canlı önizleme.
+- Jooble/Lever/kurum içi ilanlar, skor, gap raporu ve öneriler.
+- Başvuru, işveren karnesi, teknik test, mesajlaşma, bildirim, analitik ve admin.
+- Google Meet OAuth + Calendar mülakat entegrasyonu.
+- Çok adımlı AI asistan: tool registry, onaylı plan, plan düzenleme/iptal ve idempotent çalıştırma.
+- `server npm run check` + `web npm run check` ile lint, test ve build.
 
 ## Teknoloji
 
@@ -409,7 +395,7 @@ npm run dev
 - Arayüz: `http://localhost:5173`
 - Vite, `/api` isteklerini `http://127.0.0.1:3100`'a proxy'ler.
 - Login ekranında hesap oluşturulur veya e-posta + şifre ile giriş yapılır; rol neyse o panele yönlenir.
-- Sayfalar: `/login`, `/cvs`, `/cvs/new`, `/cvs/:id`, `/cvs/:id/edit`.
+- Sayfalar: login, aday/işveren panelleri, CV, ilan, başvuru, teknik test, mesajlar, profil, analitik, admin, Meet.
 
 ## SOA mimari iskeleti
 
@@ -425,7 +411,8 @@ npm run dev
 
 Detay: `docs/db-schema.md`.
 
-- 10 tablo: `users`, `candidate_profiles`, `cities`, `companies`, `skills`, `candidate_skills`, `cvs`, `job_postings`, `job_requirements`, `applications`.
+- Çekirdek 10 tablo: `users`, `candidate_profiles`, `cities`, `companies`, `skills`, `candidate_skills`, `cvs`, `job_postings`, `job_requirements`, `applications`.
+- Ek modüller: teknik test, mesajlaşma/bildirim, Meet, admin/audit, e-posta doğrulama, `ai_plans` (migration `012`–`019`).
 - 5 view: `vw_job_catalog`, `vw_employer_shortlist`, `vw_candidate_gap_report`, `vw_city_skill_demand`, `vw_application_funnel`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.

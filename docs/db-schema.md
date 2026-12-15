@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `018_email_verification.sql`
+- Migration: `db/migrations/001_init.sql` … `019_ai_plans.sql`
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.
@@ -129,8 +129,6 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 - Auth: bcrypt cost 12; `password_hash` 60 karakter; kayıt/giriş `/api/auth/*` (`docs/auth.md`).
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 
-## 11. Sıradaki
+## 11. Güncel durum
 
-1. DB sunum deck'i (verilen PPTX şablonu).
-2. Rol/maskeleme canlı demo ekranı (opsiyonel).
-3. LLM/test/Meet servisleri (SOA tarafı).
+DB sunumu hazır (`docs/DB-Sunum.pptx` / `.pdf`). Rol/maskeleme canlı demo ekranı opsiyoneldir. LLM, teknik test ve Meet servisleri tamamlandı; veri katmanı bu modüllerle birlikte çalışıyor.

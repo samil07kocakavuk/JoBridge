@@ -82,7 +82,7 @@ npm install
 node scripts/migrate.js
 ```
 
-Migration'lar `db/migrations/` altında sırayla uygulanır (`001`–`008`).
+Migration'lar `db/migrations/` altında sırayla uygulanır (`001`–`019`; AI planları dahil).
 
 ## 6. Opsiyonel benchmark seed
 
@@ -174,7 +174,7 @@ Google Calendar API + OAuth 2.0 üzerinden her işverenin kendi Google hesabın�
 - **Port dolu:** API 3100, SOAP 8081, gRPC 50051, Vite 5173.
 - **E-posta zaten kayıtlı:** giriş yap veya farklı e-posta kullan; eski `dev-*` hesapları parolasız olduğu için giriş yapamaz.
 
-## 12. E-posta doğrulama
+## 13. E-posta doğrulama
 
 Yeni kayıtlarda 6 haneli kod üretilir ve `email_verification_codes` tablosunda HMAC-SHA256 ile saklanır. Varsayılan `MAIL_MODE=console` geliştirme içindir; kod sunucu terminalinde görünür. Gerçek gönderim için **Brevo SMTP** önerilir (Gmail SMTP kullanmak zorunda değiliz):
 
