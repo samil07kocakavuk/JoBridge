@@ -63,8 +63,8 @@ curl -s http://127.0.0.1:3100/api/auth/me \
 
 ## 6. Sınırlar
 
-- E-posta doğrulama (verification mail) yok.
+- E-posta doğrulama **vardır**: 6 haneli kod, `email_verification_codes`, 10 dakika TTL, 5 hatalı deneme sınırı; `POST /api/auth/verify-email/confirm` ve `/verify-email/resend`.
 - Parola sıfırlama yok.
 - Rate limiting / hesap kilidi yok.
 - Refresh token yok; 7 günlük access token.
-- Üretimde HTTPS, güçlü `JWT_SECRET`, rate limiting ve e-posta doğrulama gerekir.
+- Üretimde HTTPS, güçlü `JWT_SECRET`, rate limiting gerekir.

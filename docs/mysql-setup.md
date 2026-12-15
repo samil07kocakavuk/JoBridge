@@ -49,7 +49,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration dosyaları: `db/migrations/*.sql` (şu an `001_init.sql`, `002_core_schema.sql`).
+Migration dosyaları: `db/migrations/*.sql` (`001_init.sql` … `019_ai_plans.sql`).
 
 Roller/maskeleme:
 

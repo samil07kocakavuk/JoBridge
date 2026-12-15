@@ -27,7 +27,7 @@ Akıllı şehir istihdam ekosistemi:
 - Aday, işveren, şehir, yetkinlik taksonomisi.
 - Ürün kapsamı: CV, ilan, eşleştirme, başvuru, teknik test, mülakat.
 
-Durum: Doküman/plan var; ürün akışı CV ve ilan tarafında çalışıyor.
+Durum: Ürün akışı CV, ilan, başvuru, test, mesajlaşma ve mülakat dahil çalışıyor.
 
 ### Katman 2 — Business Process
 
@@ -55,7 +55,7 @@ Durum: Doküman/plan var; ürün akışı CV ve ilan tarafında çalışıyor.
 | Messaging Service | REST | `/api/conversations` | Çalışıyor |
 | Notification Service | REST | `/api/notifications` | Çalışıyor |
 | Realtime Events | SSE | `/api/events/stream` | Çalışıyor |
-| AI Assistant / LLM | REST | `/api/ai/assistant`, `/api/ai/*` | Çalışıyor (Gemini, fallback) |
+| AI Assistant / LLM | REST | `/api/ai/assistant`, `/api/ai/assistant/execute`, `/api/ai/*` | Çalışıyor (Gemini; tool registry + onaylı plan) |
 | Interview / Meet Service | REST | `/api/meet/*`, `/api/applications/:id/interview` | Çalışıyor |
 | Auth Service | REST/JWT | `/api/auth/register`, `/api/auth/login`, `/api/auth/me` — bcrypt + JWT | Çalışıyor |
 
@@ -74,7 +74,7 @@ Slayttaki alt kırılımlarla:
 
 - Node/Express modülleri: auth (bcrypt + JWT), CV, jobs, applications, matching, SOAP server/client, gRPC server/client.
 - Vue 3: login, CV, ilan, başvuru, başvuran ekranları.
-- SQL migration: `db/migrations/001_init.sql`; MySQL repository'leri (`DB_DRIVER=mysql`).
+- SQL migration: `db/migrations/001_init.sql` … `019_ai_plans.sql`; MySQL repository'leri (`DB_DRIVER=mysql`).
 - LLM adapter: Gemini (JSON çıktı + fallback model).
 - PDF/DOCX/TXT parser: `pdf-parse`, `mammoth`.
 - SSE event bus + Google OAuth/Calendar client.
@@ -141,7 +141,7 @@ Not: UDDI tam bir sunucu olarak kurulmadı; slayttaki keşif kavramı statik reg
 | Composability | Node, Jooble + CV + SOAP/gRPC servislerini birleştirir |
 | Platform independence | XML/SOAP, proto/gRPC, JSON/REST; Node/Vue |
 | Statelessness | JWT; durum MySQL'de |
-| Well-defined interface | WSDL, `.proto`, REST route'ları; OpenAPI planlı |
+| Well-defined interface | WSDL, `.proto`, REST route'ları; OpenAPI `docs/openapi.yaml` |
 | QoS | Health endpoint'leri, timeout, cache, hata kodları |
 | Interoperability | REST + SOAP + gRPC birlikte |
 
@@ -174,11 +174,11 @@ Not: UDDI tam bir sunucu olarak kurulmadı; slayttaki keşif kavramı statik reg
 |---|---|
 | CV oluşturma / PDF / LLM biçimlendirme | ✅ Manuel form, PDF/DOCX/TXT AI import, canlı önizleme |
 | Jooble canlı ilan + skor + sıralama | ✅ Jooble/Lever, kural tabanlı skor, AI öneri |
-| İlana özel CV adaptasyonu | ⚠️ CV AI iyileştirme var; ilan hedefli otomatik adaptasyon henüz yok |
+| İlana özel CV adaptasyonu | ✅ CV tailoring + halüsinasyonsuz guardrail |
 | Yetkinlik açığı | ✅ Gap raporu |
 | İşveren ilan + sıralı havuz + karne | ✅ |
-| Çift yönlü chatbot | ✅ Global rol/bağlam duyarlı asistan |
-| Otonom teknik test | ⚠️ Deterministik soru bankası; LLM soru üretimi/değerlendirmesi yok |
+| Çift yönlü chatbot | ✅ Çok adımlı tool registry + onaylı plan |
+| Otonom teknik test | ✅ Deterministik + LLM soru üretimi/değerlendirme |
 | Mesajlaşma + Meet | ✅ SSE mesajlaşma, AI mesaj düzeltme, Calendar/Meet |
 | 6 katmanlı SOA | ✅ |
 | REST + SOAP + gRPC | ✅ |
@@ -187,8 +187,7 @@ Not: UDDI tam bir sunucu olarak kurulmadı; slayttaki keşif kavramı statik reg
 
 ## 8. Sıradaki işler
 
-1. İlan hedefli CV adaptasyon servisi ve guardrail UI.
-2. LLM/embedding hibrit skor.
-3. LLM soru üretimi/değerlendirmesi (deterministik puan korunarak).
-4. BPEL/UDDI bekleniyorsa ayrı sunum katmanı.
-5. Fiziksel servis ayrımı: şimdilik aynı Node process, ayrı portlar.
+1. LLM/embedding hibrit skor (şu an kural tabanlı).
+2. BPEL/UDDI bekleniyorsa ayrı sunum katmanı.
+3. Fiziksel servis ayrımı: şimdilik aynı Node process, ayrı portlar.
+4. Sunum placeholder ve tarih teyidi.

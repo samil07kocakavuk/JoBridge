@@ -22,7 +22,7 @@ Amaç: 5 resmi isteri ve 6 katmanlı SOA tasarımını kanıtlarıyla göstermek
 | 10 | SOAP | WSDL, `GetCvSummary`/`ValidateCv`, gerçek istek/yanıt | `docs/cv-protocols.png` + WSDL |
 | 11 | gRPC | `.proto`, `AnalyzeCv`, çağrı sonucu | `docs/cv-protocols.png` + proto |
 | 12 | Node/Vue API | REST endpoint'leri + ekranlar | `docs/cv-list.png`, `docs/jobs-list.png` |
-| 13 | Hazır API | Jooble canlı: `Node.js`/`İstanbul` → 53 sonuç, 20 içe aktarıldı | `docs/jobs-jooble-live.png`, `docs/jooble-live.json` |
+| 13 | Hazır API | Jooble canlı arama; güncel `totalCount` ve içe aktarma sonucu | `docs/jobs-jooble-live.png`, `docs/jooble-live.json` |
 | 14 | Demo | Uçtan uca akış | Canlı demo / ekran kaydı |
 | 15 | Durum & yol haritası | Tamamlanan / planlanan | Tablo |
 | 16 | Kapanış | Referanslar, Q&A, repo/Trello linki | Linkler |
@@ -88,14 +88,13 @@ Gösterilecekler:
 ## Slayt 13 — Hazır API
 
 - Jooble REST; key `.env`'de (repoda yok).
-- `Node.js` / `İstanbul` → `totalCount: 53`, 20 ilan.
-- İlk ilan: Frontend Developer (React.js) — Hubtic.
-- Ekran: `docs/jobs-jooble-live.png`.
+- Canlı arama sırasında güncel `totalCount` ve ilk sonuçlar gösterilir; import sayısı o günkü sonuçtan okunur.
+- Ekran: `docs/jobs-jooble-live.png` (tarihsel kanıt; sunum öncesi taze ekran alın).
 - Kaynak linki gösterilir; scraping yok.
 
 ## Demo senaryosu (7 adım)
 
-1. Aday girişi (`candidate@example.com`).
+1. Demo aday hesabıyla giriş (`docs/DEMO.local.md`, repoda değil).
 2. CV oluştur / PDF yükle.
 3. CV detayda SOAP özet + gRPC analiz.
 4. İlanlar sayfası; Jooble'dan ilan çek.
@@ -123,4 +122,4 @@ Gösterilecekler:
 2. **Fiziksel servis ayrımı:** SOAP/gRPC aynı Node process, ayrı portlar. Katmanlar mantıksal; hoca fiziksel ayrım beklerse ayrı süreçlere çıkarılacak.
 3. **MySQL adapter:** Çalışıyor; demo öncesi `scripts\start-mysql.bat` ile başlatılmalı.
 4. **Sunum placeholder'ları:** Ekip isimleri, GitHub/Trello linkleri doldurulmalı.
-5. **Süre:** 21/28.12'ye ~3 hafta; deck son haftaya bırakılmamalı.
+5. **Süre:** Sunum tarihlerini hocadan teyit et; deck son haftaya bırakılmamalı.

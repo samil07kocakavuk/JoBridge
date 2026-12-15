@@ -1,9 +1,9 @@
 # Akıllı İstihdam Platformu — Birleşik Proje Planı
 
-Son güncelleme: 2026-11-30  
-Durum: Adım 24 — LLM’siz teknik test ve doğrulanmış skor tamamlandı.
+Son güncelleme: 2026-12-15  
+Durum: Ürün uçtan uca çalışıyor; DB/SOA isterleri, LLM, teknik test, mesajlaşma, Meet ve AI orkestratör tamamlandı.
 
-Kalan işler: `docs/YAPILACAKLAR.md` (P0/P1/P2).
+Güncel durum ve kalan işler: `docs/DURUM.md`.
 
 Kaynaklar:
 
@@ -126,7 +126,7 @@ Localhost bileşenleri:
 
 | İster | Karşılık | Kanıt |
 |---|---|---|
-| ≥6 varlık | 10 çekirdek tablo; planlanan modüllerle 15+ | ERD (`docs/db-schema.md`) |
+| ≥6 varlık | 10 çekirdek tablo + test/mesaj/Meet/AI plan modülleri | ERD (`docs/db-schema.md`) |
 | Normalizasyon | 3NF çekirdek; `raw_payload` ve `applications.match_components` gerekçeli türetilmiş | normalizasyon raporu |
 | Anahtar/bütünlük | PK/FK, UNIQUE, ON DELETE stratejisi, SP atomikliği | şema + test |
 | ≥5 constraint / 3 tür | PK, FK, UNIQUE, CHECK, NOT NULL | constraint kataloğu |
@@ -196,62 +196,31 @@ Notlar:
 
 | Risk | Önlem |
 |---|---|
-| 1 ay süre | LLM/Meet core sonrası; PDF import/chatbot kapsam dışı |
+| 1 ay süre | Kapsam tamamlandı; kalan iş demo/sunum hazırlığı |
 | Jooble key gecikmesi | Fixture + adapter; key gelince canlıya dön |
 | Google OAuth kurulumu | Kullanıcı OAuth akışı; service account değil; localhost redirect |
 | MySQL gotcha'ları | 8.0.16+; function izinleri; RLS yok; materialized view yok |
 | Tek makine demo | 16 GB+ RAM; önceden seed; demo öncesi servisleri hazırla; ekran kaydı yedeği |
 | İki deck kayması | Tek diyagram kaynağı; iki deck |
-| Kapsam kayması | Core: DB 10 + SOA 5; LLM/Meet sonra |
+| Kapsam kayması | Core + LLM/Meet tamamlandı; yeni özellik yalnız ister varsa |
 
-## 10. Kaldığımız yer / sıradaki adım
+## 10. Güncel durum
 
-Tamamlanan:
+Tamamlanan ana başlıklar:
 
-- Proje iskeleti + `/health` + `/health/db`.
-- bcrypt kayıt/giriş (`POST /api/auth/register`, `/login`) + JWT `requireAuth`/`requireRole`.
-- CV modülü (memory repo): CRUD + aktive + PDF upload; `server/uploads/cv/`.
-- Vue 3 CV ekranları: login, liste, form, detay, PDF upload; `web/`.
-- PDF metin çıkarımı: `pdf-parse` → `rawText`; detay ekranında ilk 2000 karakter.
-- SOAP: `GetCvSummary`, `ValidateCv` (8081, WSDL).
-- gRPC: `CvAnalysisService.AnalyzeCv` (50051, `.proto`).
-- UI: SOAP/gRPC sonuçları detay ekranında.
-- Jooble adapter: gerçek API + 10 dk cache + fixture fallback.
-- İlan/işveren modülü: liste, detay, kurum içi CRUD, Jooble import; Vue ekranları.
-- Jooble canlı test: `Node.js` / `İstanbul` → 53 sonuç, 20 içe aktarıldı; key `.env`'de (gitignored), repoda yok.
-- SOA mimari iskeleti: `docs/soa-mimari.md` (6 katman), `docs/service-registry.json`, `docs/soa-sunum-iskeleti.md`.
-- SOA sunum deck'i: `docs/SOA-Sunum.pptx` (16 slayt).
-- Ham protokol kanıtı: `docs/protocol-evidence.md`, SOAP request/response XML, gRPC JSON.
-- REST OpenAPI: `docs/openapi.yaml` (19 path, 24 schema).
-- Eşleştirme: skill %60 + metin %25 + deneyim %15; `modelVersion v1`.
-- Başvuru: skor snapshot, duplicate 409, işveren shortlist/mülakat/red, aday geri çekme.
-- UI: uyum skoru, başvurular, başvuranlar; ekran görüntüleri `docs/`.
-- MySQL 8.4.9: local data dir `.mysql/data`, port 3306; `scripts/start-mysql.bat` / `stop-mysql.bat`.
-- Şema: `db/migrations/001_init.sql` (cvs, job_postings, applications).
-- Repository factory: `DB_DRIVER=mysql` → MySQL; `DB_DRIVER=memory` → fallback.
-- Kalıcılık testi: API restart sonrası CV/ilan/başvuru duruyor; Jooble import 20 insert + 20 update.
-- DB şeması: 10 tablo, FK/CHECK/UNIQUE, 5 view, 2 SP, 2 UDF, roller/maskeleme.
-- Kanıt: `docs/db-schema.md`; `db/migrations/002_core_schema.sql`; `db/security/roles.sql`.
-- Seed: 551 ilan, 5.001 başvuru, 2.153 gereksinim (`db/seed/benchmark_data.sql`).
-- Performans: `idx_job_source_posted`, `idx_application_job_rank`; Q1/Q2 sort kaldırıldı; `EXPLAIN ANALYZE` önce/sonra (`docs/performance-evidence.md`).
-- Filtreler SQL'e taşındı (`jobs.repository.mysql.list`).
-- Slayt uyumu: `docs/db-ders-uyumu.md` (RDBS track, MySQL↔MsSQL karşılıkları).
-- DB sunumu: `docs/DB-Sunum.pptx` + `docs/DB-Sunum.pdf` (10 slayt).
-- UI/UX: tüm ekranlar "İstihdam Masası" editorial sistemiyle yenilendi; mobil menü, formlar, aday/işveren panelleri.
-- Auth düzeltmesi: `/api/auth/me` `sub` → `id` normalize edildi; işveren sahipliği reload sonrası korunuyor.
-- Gerçek auth: bcrypt cost 12, şifre politikası, JWT 7 gün, kayıt/giriş/me; `docs/auth.md`.
-- Jooble canlı arama: `GET /api/jobs/jooble/search` + `/jobs` paneli; totalCount gösterilir, 20 sonuç DB'ye aktarılabilir.
-- Lever kaynağı: Trendyol, Peak Games, DreamGames public board'ları; `/api/jobs/lever/search` + import. 75 ilan tarandı, 15 software/İstanbul eşleşmesi aktarıldı.
-- Benchmark seed: `is_demo=1`; kullanıcı feed'inde görünmez. Feed 21 gerçek/ kurum içi ilan + canlı Jooble araması.
+- MySQL 8.4.9 + 19 migration; 5 view, 2 SP, 2 UDF, roller/maskeleme ve performans kanıtı.
+- bcrypt + JWT auth, e-posta doğrulama, hesap kapatma ve profil yönetimi.
+- CV CRUD, PDF/DOCX/TXT parse, canlı önizleme, iki şablon ve ilana özel AI adaptasyonu.
+- Jooble/Lever/kurum içi ilanlar; kural tabanlı skor, gap raporu, önerilen ilanlar.
+- Başvuru, işveren karnesi, teknik test, mesajlaşma, bildirim, analitik ve admin.
+- İşveren bazlı Google OAuth + Calendar/Meet mülakat entegrasyonu.
+- Çok adımlı AI asistan: tool registry, onaylı plan, plan düzenleme/iptal, `ai_plans` idempotency.
+- `server npm run check` + `web npm run check`.
 
 Sıradaki:
 
 - Demo provası + ekran kaydı yedeği.
-- LLM parse (Gemini key).
-- Teknik test + Chat/LLM + Meet servisleri.
+- Sunumlarda repo/Trello linkleri ve ekip bilgileri.
+- Sunum tarihlerinin teyidi.
 
-Açık işler:
-
-- Gemini API key.
-- Google Cloud/OAuth.
-- Ekip mevcudu ve rol dağılımı.
+Açık teknik iş yok; ayrıntı ve bilinçli kapsam dışı maddeler `docs/DURUM.md` içinde.
