@@ -82,11 +82,14 @@ async function send(text = input.value) {
   await scrollToEnd();
   try {
     const result = await aiAssistant(message, context.value, history);
+    const plan = result.plan
+      ? { ...result.plan, steps: result.plan.steps.map((step) => ({ ...step, selected: true })) }
+      : undefined;
     messages.value.push({
       role: 'assistant',
       text: result.reply,
       data: result.data,
-      plan: result.plan
+      plan
     });
   } catch (error) {
     messages.value.push({ role: 'assistant', text: error.message });
@@ -126,10 +129,17 @@ async function publishDraft(message) {
 
 async function executePlan(message) {
 
-  if (!message.plan?.steps?.length || confirming.value) return;
+  if (!message.plan?.id || confirming.value) return;
+  const stepIndexes = message.plan.steps
+    .map((step, index) => (step.selected === false ? null : index))
+    .filter((index) => index !== null);
+  if (!stepIndexes.length) {
+    ElMessage.warning('En az bir işlem seç');
+    return;
+  }
   confirming.value = 'plan';
   try {
-    const result = await aiExecutePlan(message.plan.steps);
+    const result = await aiExecutePlan(message.plan.id, stepIndexes);
     message.plan = null;
     messages.value.push({
       role: 'assistant',
@@ -229,6 +239,20 @@ watch(open, (value) => {
             </router-link>
           </div>
 
+          <div v-if="message.data?.type === 'applications'" class="assistant__list">
+            <router-link
+              v-for="application in message.data.applications"
+              :key="application.applicationId"
+              :to="{ name: 'job-detail', params: { id: application.jobId } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ application.jobTitle || 'İlan' }}</span>
+              <span class="mono small">{{ application.status }}</span>
+              <small>{{ application.company }}<template v-if="application.interview?.startAt"> · {{ application.interview.startAt.slice(0, 10) }}</template></small>
+            </router-link>
+          </div>
+
           <div v-if="message.data?.type === 'cv'" class="assistant__list">
             <p v-if="message.data.suggestions?.headline"><strong>Başlık:</strong> {{ message.data.suggestions.headline }}</p>
             <p v-if="message.data.suggestions?.summary"><strong>Özet:</strong> {{ message.data.suggestions.summary }}</p>
@@ -311,9 +335,20 @@ watch(open, (value) => {
                 >
                   Meet’e katıl →
                 </a>
+                <router-link
+                  v-if="item.result?.job?.id"
+                  :to="{ name: 'job-detail', params: { id: item.result.job.id } }"
+                  class="text-link"
+                  @click="open = false"
+                >
+                  İlanı aç →
+                </router-link>
               </small>
               <small v-else class="assistant__error">{{ item.error?.message }}</small>
               <small v-if="item.result?.warning" class="assistant__error">{{ item.result.warning }}</small>
+              <small v-if="item.result?.oauthUrl">
+                <a :href="item.result.oauthUrl" class="text-link">Google Meet’i bağla →</a>
+              </small>
             </div>
           </div>
 
@@ -321,7 +356,10 @@ watch(open, (value) => {
             <p class="small muted">Onay bekleyen işlemler</p>
             <ol class="assistant__plan">
               <li v-for="(step, stepIndex) in message.plan.steps" :key="stepIndex">
-                {{ step.label }}
+                <label class="assistant__step">
+                  <input v-model="step.selected" type="checkbox" />
+                  <span>{{ step.label }}</span>
+                </label>
               </li>
             </ol>
             <button

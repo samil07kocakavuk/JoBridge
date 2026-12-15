@@ -37,7 +37,7 @@ erDiagram
 | `job_requirements` | İlan ↔ skill (M:N) | PK (`job_id`,`skill_id`); FK'ler |
 | `applications` | Başvuru + skor snapshot | PK `id`; FK `candidate_id`,`job_id`,`cv_id`; UNIQUE (`candidate_id`,`job_id`); `employer_note`, `employer_rating`, `technical_score` |
 
-Ek: `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `audit_log` (admin moderasyon kaydı); `users.is_active` hesap kapatma; `candidate_profiles.photo_path` profil fotoğrafı.
+Ek: `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `ai_plans` (onay bekleyen AI planları ve idempotent sonuçları), `audit_log` (admin moderasyon kaydı); `users.is_active` hesap kapatma; `candidate_profiles.photo_path` profil fotoğrafı.
 
 ## 3. Normalizasyon
 

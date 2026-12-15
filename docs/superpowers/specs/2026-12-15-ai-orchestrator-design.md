@@ -79,7 +79,8 @@ Adımlar sırayla çalışır. Bir adım hata verirse sonraki adımlar durur; ö
 ## Riskler
 
 - LLM yanlış aday/tarih seçebilir. Plan önizlemesi ve onay zorunlu; tarih/ad kimlikleri sunucuda doğrulanır.
-- Aynı plan iki kez onaylanırsa mükerrer mülakat/mesaj oluşabilir. İlk sürümde buton çalışırken kilitlenir; sunucu tarafında idempotency anahtarı sonraki sürüm.
+- Planlar `ai_plans` tablosunda saklanır. Onay `/api/ai/assistant/execute` üzerinden plan ID’siyle yapılır; atomik `pending → executing` geçişi ve tamamlanmış planın tekrar döndürülmesi mükerrer yan etkiyi engeller.
+- Google Meet bağlı değilse mülakat durumu kaydedilir, Meet linki oluşturulmaz; sonuç `oauthUrl` ile bağlanma bağlantısı ve uyarı döndürür.
 - Gemini yoksa asistan çalışmaz; mevcut `/ai/*` uçları da aynı bağımlılığa sahiptir.
 - Okuma araçları otomatik çalıştığı için sıralama gibi işlemlerde ek onay yok; yan etki yoktur.
 

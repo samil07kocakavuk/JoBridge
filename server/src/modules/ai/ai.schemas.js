@@ -59,5 +59,6 @@ export const assistantStepSchema = z.object({
 });
 
 export const executePlanSchema = z.object({
-  steps: z.array(assistantStepSchema).min(1).max(8)
+  planId: z.string().uuid(),
+  stepIndexes: z.array(z.coerce.number().int().min(0).max(7)).max(8).optional().default([])
 });

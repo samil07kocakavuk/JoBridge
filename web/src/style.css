@@ -3607,6 +3607,18 @@ button.text-link {
   margin-top: 3px;
 }
 
+.assistant__step {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.assistant__step input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
 .assistant__error {
   color: var(--danger, #a33) !important;
 }

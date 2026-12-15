@@ -4,6 +4,7 @@ import * as jobsService from '../jobs/jobs.service.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
 import { runTool, validateToolStep } from './tools.js';
+import { claimPlan, completePlan, createPlan, failPlan } from './ai.plan.repository.js';
 
 function compactApplicant(item) {
   return {
@@ -65,6 +66,7 @@ function toAssistantData(tool, result, args) {
     return { type: 'applicants', jobId: args.jobId, summary: '', candidates: result.candidates };
   }
   if (tool === 'recommend_jobs') return { type: 'jobs', ...result };
+  if (tool === 'list_my_applications') return { type: 'applications', ...result };
   if (tool === 'assist_cv' || tool === 'tailor_cv') return { type: 'cv', ...result };
   if (tool === 'draft_job') return { type: 'job_draft', ...result };
   if (tool === 'rewrite_message') return { type: 'message', ...result };
@@ -115,46 +117,80 @@ export async function assistantReply(user, { message, context = {}, history = []
     };
   }
 
+  const saved = await createPlan(user.sub, writeSteps.map(publicStep));
   return {
     reply: planned.reply,
     data,
     plan: {
+      id: saved.id,
+      expiresAt: saved.expiresAt,
       requiresConfirmation: true,
-      steps: writeSteps.map(publicStep)
+      steps: saved.steps
     },
     ...(readResults.length ? { results: readResults } : {})
   };
 }
 
-export async function executeAssistantPlan(user, steps) {
-  const validated = steps.map((step) => validateToolStep(user, step));
-  for (const step of validated) {
-    if (!step.sideEffect) {
-      throw new AppError('AI_TOOL_NOT_EXECUTABLE', `${step.tool} onaylı plan adımı değil`, 422);
+export async function executeAssistantPlan(user, { planId, stepIndexes = [] } = {}) {
+  const claimed = await claimPlan(user.sub, planId);
+  if (claimed.replay) {
+    return claimed.plan.result ?? {
+      reply: 'Bu plan daha önce uygulandı.',
+      data: { type: 'plan_result', results: [] }
+    };
+  }
+
+  const allSteps = claimed.plan.steps ?? [];
+  const indexes = stepIndexes.length
+    ? [...new Set(stepIndexes)].sort((a, b) => a - b)
+    : allSteps.map((_, index) => index);
+  const selected = indexes.map((index) => allSteps[index]).filter(Boolean);
+  if (!selected.length) {
+    await failPlan(user.sub, planId, { code: 'AI_PLAN_EMPTY', message: 'Plan adımı seçilmedi' });
+    throw new AppError('AI_PLAN_EMPTY', 'Plan adımı seçilmedi', 422);
+  }
+
+  let validated;
+  try {
+    validated = selected.map((step) => validateToolStep(user, step));
+    for (const step of validated) {
+      if (!step.sideEffect) {
+        throw new AppError('AI_TOOL_NOT_EXECUTABLE', `${step.tool} onaylı plan adımı değil`, 422);
+      }
     }
+  } catch (error) {
+    await failPlan(user.sub, planId, publicError(error));
+    throw error;
   }
 
   const results = [];
-  for (const step of validated) {
-    try {
-      const { result } = await runTool(user, step, {});
-      results.push({ ok: true, step: publicStep(step), result });
-    } catch (error) {
-      results.push({ ok: false, step: publicStep(step), error: publicError(error) });
-      break;
+  try {
+    for (const step of validated) {
+      try {
+        const { result } = await runTool(user, step, {});
+        results.push({ ok: true, step: publicStep(step), result });
+      } catch (error) {
+        results.push({ ok: false, step: publicStep(step), error: publicError(error) });
+        break;
+      }
     }
-  }
 
-  const failed = results.find((item) => !item.ok);
-  const completed = results.filter((item) => item.ok).length;
-  const warnings = results
-    .filter((item) => item.ok && item.result?.warning)
-    .map((item) => item.result.warning);
-  const baseReply = failed
-    ? `${completed} adım tamamlandı; "${failed.step.label}" adımı uygulanamadı: ${failed.error.message}`
-    : 'Plan tamamlandı.';
-  return {
-    reply: warnings.length ? `${baseReply} ${warnings.join(' ')}` : baseReply,
-    data: { type: 'plan_result', results }
-  };
+    const failed = results.find((item) => !item.ok);
+    const completed = results.filter((item) => item.ok).length;
+    const warnings = results
+      .filter((item) => item.ok && item.result?.warning)
+      .map((item) => item.result.warning);
+    const baseReply = failed
+      ? `${completed} adım tamamlandı; "${failed.step.label}" adımı uygulanamadı: ${failed.error.message}`
+      : 'Plan tamamlandı.';
+    const payload = {
+      reply: warnings.length ? `${baseReply} ${warnings.join(' ')}` : baseReply,
+      data: { type: 'plan_result', results }
+    };
+    await completePlan(user.sub, planId, payload);
+    return payload;
+  } catch (error) {
+    await failPlan(user.sub, planId, publicError(error));
+    throw error;
+  }
 }
