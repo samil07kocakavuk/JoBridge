@@ -3592,10 +3592,6 @@ button.text-link {
   gap: 8px;
 }
 
-.assistant__actions {
-  margin-top: 8px;
-}
-
 .assistant__plan {
   margin: 6px 0 9px;
   padding-left: 18px;
@@ -3619,8 +3615,47 @@ button.text-link {
   accent-color: var(--accent);
 }
 
+.assistant__plan-input {
+  width: 100%;
+  margin-top: 5px;
+  min-height: 48px;
+  padding: 6px 8px;
+  font-size: 11px;
+  text-transform: none;
+}
+
+.assistant__plan-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.assistant__plan-times label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  text-transform: uppercase;
+}
+
+.assistant__plan-times .input {
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 10px;
+  text-transform: none;
+}
+
 .assistant__error {
   color: var(--danger, #a33) !important;
+}
+
+.assistant__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
 }
 
 .assistant__quick {

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { aiAssistant, aiExecutePlan, createJob } from '../api';
+import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -65,6 +65,14 @@ const quickPrompts = computed(() => {
   ];
 });
 
+function toLocalDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 async function scrollToEnd() {
   await nextTick();
   if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight;
@@ -83,7 +91,15 @@ async function send(text = input.value) {
   try {
     const result = await aiAssistant(message, context.value, history);
     const plan = result.plan
-      ? { ...result.plan, steps: result.plan.steps.map((step) => ({ ...step, selected: true })) }
+      ? {
+          ...result.plan,
+          steps: result.plan.steps.map((step) => ({
+            ...step,
+            selected: true,
+            startLocal: toLocalDateTime(step.args?.startAt),
+            endLocal: toLocalDateTime(step.args?.endAt)
+          }))
+        }
       : undefined;
     messages.value.push({
       role: 'assistant',
@@ -139,6 +155,15 @@ async function executePlan(message) {
   }
   confirming.value = 'plan';
   try {
+    const steps = message.plan.steps.map((step) => {
+      const args = { ...step.args };
+      if (step.tool === 'schedule_interview') {
+        if (step.startLocal) args.startAt = new Date(step.startLocal).toISOString();
+        if (step.endLocal) args.endAt = new Date(step.endLocal).toISOString();
+      }
+      return { tool: step.tool, args, label: step.label };
+    });
+    await aiUpdatePlan(message.plan.id, steps);
     const result = await aiExecutePlan(message.plan.id, stepIndexes);
     message.plan = null;
     messages.value.push({
@@ -152,6 +177,21 @@ async function executePlan(message) {
     ElMessage[failed || warned ? 'warning' : 'success'](
       failed ? 'Plan kısmen uygulandı' : warned ? 'Plan uyarıyla uygulandı' : 'Plan uygulandı'
     );
+  } catch (error) {
+    messages.value.push({ role: 'assistant', text: error.message });
+  } finally {
+    confirming.value = '';
+    await scrollToEnd();
+  }
+}
+
+async function cancelPlan(message) {
+  if (!message.plan?.id || confirming.value) return;
+  confirming.value = 'cancel';
+  try {
+    await aiCancelPlan(message.plan.id);
+    message.plan = null;
+    ElMessage.info('Plan iptal edildi');
   } catch (error) {
     messages.value.push({ role: 'assistant', text: error.message });
   } finally {
@@ -360,16 +400,43 @@ watch(open, (value) => {
                   <input v-model="step.selected" type="checkbox" />
                   <span>{{ step.label }}</span>
                 </label>
+                <textarea
+                  v-if="step.tool === 'send_application_message'"
+                  v-model="step.args.body"
+                  class="input assistant__plan-input"
+                  rows="2"
+                  aria-label="Mesaj metni"
+                ></textarea>
+                <div v-if="step.tool === 'schedule_interview'" class="assistant__plan-times">
+                  <label>
+                    <span>Başlangıç</span>
+                    <input v-model="step.startLocal" type="datetime-local" class="input" />
+                  </label>
+                  <label>
+                    <span>Bitiş</span>
+                    <input v-model="step.endLocal" type="datetime-local" class="input" />
+                  </label>
+                </div>
               </li>
             </ol>
-            <button
-              type="button"
-              class="btn btn--sm btn--accent"
-              :disabled="Boolean(confirming)"
-              @click="executePlan(message)"
-            >
-              {{ confirming ? 'Uygulanıyor…' : 'Onayla ve uygula' }}
-            </button>
+            <div class="assistant__actions">
+              <button
+                type="button"
+                class="btn btn--sm btn--accent"
+                :disabled="Boolean(confirming)"
+                @click="executePlan(message)"
+              >
+                {{ confirming === 'plan' ? 'Uygulanıyor…' : 'Onayla ve uygula' }}
+              </button>
+              <button
+                type="button"
+                class="btn btn--sm btn--ghost"
+                :disabled="Boolean(confirming)"
+                @click="cancelPlan(message)"
+              >
+                Vazgeç
+              </button>
+            </div>
           </div>
         </div>
       </div>

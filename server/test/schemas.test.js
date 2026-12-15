@@ -4,7 +4,7 @@ import { cvCreateSchema } from '../src/modules/cv/cv.schemas.js';
 import { applicationStatusSchema } from '../src/modules/applications/applications.schemas.js';
 import { messageCreateSchema } from '../src/modules/messages/messages.schemas.js';
 import { adminUserUpdateSchema } from '../src/modules/admin/admin.schemas.js';
-import { assistantSchema, executePlanSchema } from '../src/modules/ai/ai.schemas.js';
+import { assistantSchema, executePlanSchema, updatePlanSchema } from '../src/modules/ai/ai.schemas.js';
 
 test('CV schema accepts a minimal valid CV', () => {
   const result = cvCreateSchema.safeParse({ title: 'Backend CV', skills: ['Node.js'] });
@@ -50,4 +50,10 @@ test('assistant accepts bounded history and execution accepts a plan ID', () => 
   });
   assert.equal(plan.success, true);
   assert.equal(executePlanSchema.safeParse({ planId: 'not-a-uuid' }).success, false);
+  assert.equal(
+    updatePlanSchema.safeParse({
+      steps: [{ tool: 'send_application_message', args: { applicationId: '33333333-3333-4333-8333-333333333333', body: 'Yeni metin' } }]
+    }).success,
+    true
+  );
 });

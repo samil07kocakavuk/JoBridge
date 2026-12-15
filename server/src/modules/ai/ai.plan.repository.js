@@ -47,6 +47,44 @@ export async function createPlan(userId, steps) {
   return { id, steps, expiresAt: expires.toISOString() };
 }
 
+export async function getPlan(userId, planId) {
+  const [rows] = await pool.execute(
+    'SELECT * FROM ai_plans WHERE id = ? AND user_id = ? LIMIT 1',
+    [planId, userId]
+  );
+  if (!rows[0]) {
+    throw new AppError('AI_PLAN_NOT_FOUND', 'Plan bulunamadı veya size ait değil', 404);
+  }
+  return rowToPlan(rows[0]);
+}
+
+export async function updatePlanSteps(userId, planId, steps) {
+  const now = new Date();
+  const [result] = await pool.execute(
+    `UPDATE ai_plans
+     SET steps = ?, updated_at = ?
+     WHERE id = ? AND user_id = ? AND status = 'pending' AND expires_at > ?`,
+    [JSON.stringify(steps), toSqlDate(now), planId, userId, toSqlDate(now)]
+  );
+  if (!result.affectedRows) {
+    throw new AppError('AI_PLAN_NOT_EDITABLE', 'Plan düzenlenemiyor; süresi dolmuş veya işlenmiş olabilir', 409);
+  }
+  return { id: planId, steps };
+}
+
+export async function cancelPlan(userId, planId) {
+  const [result] = await pool.execute(
+    `UPDATE ai_plans
+     SET status = 'cancelled', updated_at = ?
+     WHERE id = ? AND user_id = ? AND status = 'pending'`,
+    [toSqlDate(new Date()), planId, userId]
+  );
+  if (!result.affectedRows) {
+    throw new AppError('AI_PLAN_NOT_CANCELLABLE', 'Plan iptal edilemiyor; süresi dolmuş veya işlenmiş olabilir', 409);
+  }
+  return { id: planId, status: 'cancelled' };
+}
+
 export async function claimPlan(userId, planId) {
   const [rows] = await pool.execute(
     'SELECT * FROM ai_plans WHERE id = ? AND user_id = ? LIMIT 1',
@@ -59,6 +97,9 @@ export async function claimPlan(userId, planId) {
   const plan = rowToPlan(row);
   if (plan.status === 'completed') {
     return { plan, replay: true };
+  }
+  if (plan.status === 'cancelled') {
+    throw new AppError('AI_PLAN_CANCELLED', 'Plan iptal edilmiş', 409);
   }
   if (plan.status !== 'pending') {
     throw new AppError('AI_PLAN_BUSY', 'Plan şu anda işleniyor veya daha önce tamamlandı', 409);

@@ -9,10 +9,11 @@ import {
   jobPromptSchema,
   messageRewriteSchema,
   rankSchema,
-  recommendPromptSchema
+  recommendPromptSchema,
+  updatePlanSchema
 } from './ai.schemas.js';
 import * as aiService from './ai.service.js';
-import { assistantReply, executeAssistantPlan } from './assistant.js';
+import { assistantReply, cancelAssistantPlan, executeAssistantPlan, updateAssistantPlan } from './assistant.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -30,6 +31,21 @@ router.post(
   asyncHandler(async (req, res) => {
     const input = executePlanSchema.parse(req.body ?? {});
     res.json({ data: await executeAssistantPlan(req.user, input) });
+  })
+);
+
+router.patch(
+  '/assistant/plans/:planId',
+  asyncHandler(async (req, res) => {
+    const input = updatePlanSchema.parse(req.body ?? {});
+    res.json({ data: await updateAssistantPlan(req.user, req.params.planId, input.steps) });
+  })
+);
+
+router.post(
+  '/assistant/plans/:planId/cancel',
+  asyncHandler(async (req, res) => {
+    res.json({ data: await cancelAssistantPlan(req.user, req.params.planId) });
   })
 );
 

@@ -4,7 +4,7 @@ import * as jobsService from '../jobs/jobs.service.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
 import { runTool, validateToolStep } from './tools.js';
-import { claimPlan, completePlan, createPlan, failPlan } from './ai.plan.repository.js';
+import { claimPlan, completePlan, createPlan, failPlan, getPlan, updatePlanSteps, cancelPlan } from './ai.plan.repository.js';
 
 function compactApplicant(item) {
   return {
@@ -129,6 +129,30 @@ export async function assistantReply(user, { message, context = {}, history = []
     },
     ...(readResults.length ? { results: readResults } : {})
   };
+}
+
+export async function updateAssistantPlan(user, planId, steps) {
+  const current = await getPlan(user.sub, planId);
+  if (current.status !== 'pending') {
+    throw new AppError('AI_PLAN_NOT_EDITABLE', 'Yalnızca bekleyen plan düzenlenebilir', 409);
+  }
+  if (
+    steps.length !== current.steps.length ||
+    steps.some((step, index) => step.tool !== current.steps[index]?.tool)
+  ) {
+    throw new AppError('AI_PLAN_SHAPE_INVALID', 'Plan araçları ve adım sayısı değiştirilemez', 422);
+  }
+  const validated = steps.map((step) => validateToolStep(user, step));
+  if (validated.some((step) => !step.sideEffect)) {
+    throw new AppError('AI_TOOL_NOT_EXECUTABLE', 'Plan yalnızca yan etkili adımlar içerebilir', 422);
+  }
+  const publicSteps = validated.map(publicStep);
+  await updatePlanSteps(user.sub, planId, publicSteps);
+  return { plan: { ...current, steps: publicSteps } };
+}
+
+export async function cancelAssistantPlan(user, planId) {
+  return cancelPlan(user.sub, planId);
 }
 
 export async function executeAssistantPlan(user, { planId, stepIndexes = [] } = {}) {

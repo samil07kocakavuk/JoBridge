@@ -289,6 +289,14 @@ export function aiExecutePlan(planId, stepIndexes = []) {
   return apiFetch('/ai/assistant/execute', { method: 'POST', body: { planId, stepIndexes } });
 }
 
+export function aiUpdatePlan(planId, steps) {
+  return apiFetch(`/ai/assistant/plans/${planId}`, { method: 'PATCH', body: { steps } });
+}
+
+export function aiCancelPlan(planId) {
+  return apiFetch(`/ai/assistant/plans/${planId}/cancel`, { method: 'POST' });
+}
+
 export function aiDraftJob(prompt) {
   return apiFetch('/ai/jobs/draft', { method: 'POST', body: { prompt } });
 }
