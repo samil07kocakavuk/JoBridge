@@ -3596,6 +3596,21 @@ button.text-link {
   margin-top: 8px;
 }
 
+.assistant__plan {
+  margin: 6px 0 9px;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.assistant__plan li + li {
+  margin-top: 3px;
+}
+
+.assistant__error {
+  color: var(--danger, #a33) !important;
+}
+
 .assistant__quick {
   display: flex;
   gap: 6px;

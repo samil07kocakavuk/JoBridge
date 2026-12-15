@@ -4,6 +4,7 @@ import { cvCreateSchema } from '../src/modules/cv/cv.schemas.js';
 import { applicationStatusSchema } from '../src/modules/applications/applications.schemas.js';
 import { messageCreateSchema } from '../src/modules/messages/messages.schemas.js';
 import { adminUserUpdateSchema } from '../src/modules/admin/admin.schemas.js';
+import { assistantSchema, executePlanSchema } from '../src/modules/ai/ai.schemas.js';
 
 test('CV schema accepts a minimal valid CV', () => {
   const result = cvCreateSchema.safeParse({ title: 'Backend CV', skills: ['Node.js'] });
@@ -33,4 +34,19 @@ test('message schema trims and rejects empty bodies', () => {
 test('admin schema requires at least one update field', () => {
   assert.equal(adminUserUpdateSchema.safeParse({}).success, false);
   assert.equal(adminUserUpdateSchema.safeParse({ isActive: false }).success, true);
+});
+
+test('assistant accepts bounded history and plan execution accepts steps', () => {
+  const assistant = assistantSchema.safeParse({
+    message: 'Mülakat planla ve katılım mesajı gönder',
+    history: [{ role: 'user', text: 'Merhaba' }]
+  });
+  assert.equal(assistant.success, true);
+  assert.equal(assistant.data.history.length, 1);
+
+  const plan = executePlanSchema.safeParse({
+    steps: [{ tool: 'schedule_interview', args: { applicationId: '33333333-3333-4333-8333-333333333333' } }]
+  });
+  assert.equal(plan.success, true);
+  assert.equal(executePlanSchema.safeParse({ steps: [] }).success, false);
 });

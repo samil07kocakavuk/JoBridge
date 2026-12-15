@@ -5,13 +5,14 @@ import {
   assistantSchema,
   cvAssistSchema,
   cvTailorSchema,
-  interviewPlanSchema,
+  executePlanSchema,
   jobPromptSchema,
   messageRewriteSchema,
   rankSchema,
   recommendPromptSchema
 } from './ai.schemas.js';
 import * as aiService from './ai.service.js';
+import { assistantReply, executeAssistantPlan } from './assistant.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -20,7 +21,15 @@ router.post(
   '/assistant',
   asyncHandler(async (req, res) => {
     const input = assistantSchema.parse(req.body ?? {});
-    res.json({ data: await aiService.assistantReply(req.user, input) });
+    res.json({ data: await assistantReply(req.user, input) });
+  })
+);
+
+router.post(
+  '/assistant/execute',
+  asyncHandler(async (req, res) => {
+    const input = executePlanSchema.parse(req.body ?? {});
+    res.json({ data: await executeAssistantPlan(req.user, input.steps) });
   })
 );
 
@@ -49,15 +58,6 @@ router.post(
   asyncHandler(async (req, res) => {
     const input = rankSchema.parse(req.body ?? {});
     res.json({ data: await aiService.rankApplicantsForJob(req.user.sub, input.jobId, input.prompt, input.limit) });
-  })
-);
-
-router.post(
-  '/interview/plan',
-  requireRole('employer'),
-  asyncHandler(async (req, res) => {
-    const input = interviewPlanSchema.parse(req.body ?? {});
-    res.status(201).json({ data: await aiService.planInterviewFromPrompt(req.user.sub, input.jobId, input.prompt) });
   })
 );
 

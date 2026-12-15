@@ -316,11 +316,11 @@ Skill extraction: Node.js, JavaScript, TypeScript, Vue.js, React, MySQL, Postgre
 | PATCH | `/api/notifications/:id/read` | auth | Bildirimi okundu yap |
 | POST | `/api/notifications/read-all` | auth | Tümünü okundu yap |
 | GET | `/api/events/stream` | auth | SSE canlı olay akışı (`Authorization: Bearer …`) |
-| POST | `/api/ai/assistant` | auth | Tek global asistan: rol + sayfa bağlamına göre işlem yönlendirir |
+| POST | `/api/ai/assistant` | auth | Planlayıcı: rol + bağlama göre araç planı üretir; salt-okunur adımları çalıştırır |
+| POST | `/api/ai/assistant/execute` | auth | Onaylanan yan etkili plan adımlarını sırayla çalıştırır |
 | POST | `/api/ai/jobs/draft` | employer | Doğal dilden ilan taslağı üretir (yayınlamaz) |
 | POST | `/api/ai/jobs` | employer | Doğal dilden ilan oluştur (guardrail + taslak) |
 | POST | `/api/ai/applicants/rank` | employer | Başvurulardan en uygun adayları seç |
-| POST | `/api/ai/interview/plan` | employer | Doğal dilden Meet mülakatı planla |
 | POST | `/api/ai/jobs/recommend` | candidate | Doğal dil + CV ile iş öner |
 | POST | `/api/ai/cv/assist` | candidate | CV başlık/özet/yetkinlik önerisi |
 | POST | `/api/ai/message/rewrite` | auth | Mesajı profesyonelce yeniden yaz |
@@ -339,11 +339,12 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 
 ### AI asistanı
 
-- İşveren ilanlarında `/employer/jobs`: doğal dilden ilan **taslağı**; kullanıcı alanları düzenleyip yayınlar.
-- Başvuranlar ekranında: AI ile en uygun adayları sıralama ve doğal dilden Meet planlama.
-- Aday ilan akışında: AI kariyer asistanı; CV düzenleme ekranında: AI ile CV iyileştirme.
-- İşveren `/employer`: üç adımlı işe alım akışı, `/employer/applications` tek başvuru merkezi.
-- Sağ alttaki **Masa Asistanı**: ilan açma, aday sıralama, Meet planlama, iş önerme, CV düzenleme ve mesaj düzeltmeyi tek panelde toplar.
+- Sağ alttaki **Masa Asistanı** mesajı önce planlayıcıya gönderir; model rolüne uygun araçlardan çok adımlı plan üretir.
+- Salt-okunur araçlar (aday sıralama, ilan önerisi, CV önerisi, ilan taslağı, mesaj yeniden yazma) hemen çalışır.
+- Yan etkili araçlar (mülakat planlama, mesaj gönderme, başvuru durumu, işe başvurma) onay kartından sonra `/api/ai/assistant/execute` ile çalışır.
+- Örnek: “Yarın 14:00 için mülakat planla ve katılımın zorunlu olduğunu mesajla gönder” → mülakat + konuşma + mesaj tek plan.
+- Araçlar `server/src/modules/ai/tools.js` içinde rol, şema ve yan etki bilgisiyle tanımlıdır; yeni araç eklemek için kayıt defterine bir tanım ve işleyici eklenir.
+- Google Meet bağlı değilse mülakat durumu kaydedilir, Meet bağlantısı oluşturulmaz; plan sonucu bunu açıkça uyarı olarak gösterir.
 - Tümü Gemini JSON + şema doğrulaması kullanır; anahtar `.env` içinde tutulur.
 - İlan guardrail'i 18 yaş altı, günlük 11 saat / haftalık 45 saat üstü, tatil/izin hakkını kaldıran ve kölelik/angarya içeren metinleri reddeder.
 

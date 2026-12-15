@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { aiAssistant, aiPlanInterview, createJob } from '../api';
+import { aiAssistant, aiExecutePlan, createJob } from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -73,17 +73,20 @@ async function scrollToEnd() {
 async function send(text = input.value) {
   const message = String(text ?? '').trim();
   if (!message || sending.value) return;
+  const history = messages.value
+    .slice(-10)
+    .map((item) => ({ role: item.role, text: item.text }));
   input.value = '';
   messages.value.push({ role: 'user', text: message });
   sending.value = true;
   await scrollToEnd();
   try {
-    const result = await aiAssistant(message, context.value);
+    const result = await aiAssistant(message, context.value, history);
     messages.value.push({
       role: 'assistant',
       text: result.reply,
       data: result.data,
-      action: result.action
+      plan: result.plan
     });
   } catch (error) {
     messages.value.push({ role: 'assistant', text: error.message });
@@ -121,21 +124,24 @@ async function publishDraft(message) {
   }
 }
 
-async function confirmAction(message) {
+async function executePlan(message) {
 
-  const action = message.action;
-  if (!action || confirming.value) return;
-  confirming.value = action.type;
+  if (!message.plan?.steps?.length || confirming.value) return;
+  confirming.value = 'plan';
   try {
-    if (action.type === 'plan_interview') {
-      const result = await aiPlanInterview(action.jobId, action.prompt);
-      messages.value.push({
-        role: 'assistant',
-        text: 'Meet mülakatı planlandı.',
-        data: { type: 'interview', interview: result.interview }
-      });
-      message.action = null;
-    }
+    const result = await aiExecutePlan(message.plan.steps);
+    message.plan = null;
+    messages.value.push({
+      role: 'assistant',
+      text: result.reply,
+      data: result.data
+    });
+    const results = result.data?.results ?? [];
+    const failed = results.some((item) => !item.ok);
+    const warned = results.some((item) => item.ok && item.result?.warning);
+    ElMessage[failed || warned ? 'warning' : 'success'](
+      failed ? 'Plan kısmen uygulandı' : warned ? 'Plan uyarıyla uygulandı' : 'Plan uygulandı'
+    );
   } catch (error) {
     messages.value.push({ role: 'assistant', text: error.message });
   } finally {
@@ -291,14 +297,40 @@ watch(open, (value) => {
             </a>
           </div>
 
-          <div v-if="message.action" class="assistant__actions">
+          <div v-if="message.data?.type === 'plan_result'" class="assistant__list">
+            <div v-for="(item, resultIndex) in message.data.results" :key="resultIndex" class="assistant__row">
+              <span>{{ item.step.label }}</span>
+              <small v-if="item.ok">
+                Tamamlandı
+                <a
+                  v-if="item.result?.interview?.meetLink"
+                  :href="item.result.interview.meetLink"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="text-link"
+                >
+                  Meet’e katıl →
+                </a>
+              </small>
+              <small v-else class="assistant__error">{{ item.error?.message }}</small>
+              <small v-if="item.result?.warning" class="assistant__error">{{ item.result.warning }}</small>
+            </div>
+          </div>
+
+          <div v-if="message.plan?.steps?.length" class="assistant__actions">
+            <p class="small muted">Onay bekleyen işlemler</p>
+            <ol class="assistant__plan">
+              <li v-for="(step, stepIndex) in message.plan.steps" :key="stepIndex">
+                {{ step.label }}
+              </li>
+            </ol>
             <button
               type="button"
               class="btn btn--sm btn--accent"
               :disabled="Boolean(confirming)"
-              @click="confirmAction(message)"
+              @click="executePlan(message)"
             >
-              {{ confirming ? 'İşleniyor…' : 'Onayla ve uygula' }}
+              {{ confirming ? 'Uygulanıyor…' : 'Onayla ve uygula' }}
             </button>
           </div>
         </div>
