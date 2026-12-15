@@ -10,21 +10,34 @@ const STOPWORDS = new Set([
 function tokenize(text) {
   return new Set(
     String(text ?? '')
-      .toLowerCase()
+      .toLocaleLowerCase('tr-TR')
       .replace(/[^a-z0-9ğüşöçıâîû]+/gi, ' ')
       .split(/\s+/)
       .filter((token) => token.length > 2 && !STOPWORDS.has(token))
   );
 }
 
-function jaccard(left, right) {
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function skillAppearsInText(skill, text) {
+  const normalized = String(skill ?? '').trim();
+  if (normalized.length < 2) return false;
+  const pattern = new RegExp(`(?<![a-z0-9ğüşöçı])${escapeRegex(normalized)}(?![a-z0-9ğüşöçı])`, 'i');
+  return pattern.test(text);
+}
+
+function textSimilarity(left, right) {
   if (!left.size || !right.size) return 0;
   let intersection = 0;
   for (const value of left) {
     if (right.has(value)) intersection += 1;
   }
   const union = left.size + right.size - intersection;
-  return union ? intersection / union : 0;
+  const jaccard = union ? intersection / union : 0;
+  const coverage = intersection / right.size;
+  return 0.4 * jaccard + 0.6 * coverage;
 }
 
 function uniqueSkills(values) {
@@ -57,11 +70,14 @@ export function computeMatch(cv, job) {
   const jobSkills = uniqueSkills([...(job?.skills ?? []), ...extractSkills(jobText)]);
 
   const cvSkillKeys = new Set(cvSkills.map(skillKey));
-  const matchedSkills = jobSkills.filter((skill) => cvSkillKeys.has(skillKey(skill)));
-  const missingSkills = jobSkills.filter((skill) => !cvSkillKeys.has(skillKey(skill)));
+  const isMatched = (skill) => cvSkillKeys.has(skillKey(skill)) || skillAppearsInText(skill, cvText);
+  const matchedSkills = jobSkills.filter(isMatched);
+  const missingSkills = jobSkills.filter((skill) => !isMatched(skill));
 
   const skillScore = jobSkills.length ? matchedSkills.length / jobSkills.length : 0;
-  const textScore = jaccard(tokenize(cvText), tokenize(jobText));
+  const cvTokens = tokenize([cvText, ...(cv?.skills ?? [])].join(' '));
+  const jobTokens = tokenize([jobText, ...(job?.skills ?? [])].join(' '));
+  const textScore = textSimilarity(cvTokens, jobTokens);
   const experienceScore = Math.min(1, (cv?.experiences?.length ?? 0) / 3);
 
   const total = Math.round(skillScore * 60 + textScore * 25 + experienceScore * 15);
