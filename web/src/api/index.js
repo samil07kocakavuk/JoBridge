@@ -285,8 +285,8 @@ export function aiAssistant(message, context = {}, history = []) {
   return apiFetch('/ai/assistant', { method: 'POST', body: { message, context, history } });
 }
 
-export function aiExecutePlan(steps) {
-  return apiFetch('/ai/assistant/execute', { method: 'POST', body: { steps } });
+export function aiExecutePlan(planId, stepIndexes = []) {
+  return apiFetch('/ai/assistant/execute', { method: 'POST', body: { planId, stepIndexes } });
 }
 
 export function aiDraftJob(prompt) {

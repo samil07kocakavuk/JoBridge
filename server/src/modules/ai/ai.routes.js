@@ -29,7 +29,7 @@ router.post(
   '/assistant/execute',
   asyncHandler(async (req, res) => {
     const input = executePlanSchema.parse(req.body ?? {});
-    res.json({ data: await executeAssistantPlan(req.user, input.steps) });
+    res.json({ data: await executeAssistantPlan(req.user, input) });
   })
 );
 

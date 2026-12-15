@@ -119,6 +119,15 @@ const TOOLS = {
     run: async ({ user, args }) => aiService.draftJobFromPrompt(user.sub, args.prompt)
   },
 
+  create_job: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Doğal dil isteğinden ilan oluşturur ve yayınlar. Kullanıcı onayı gerekir.',
+    parameters: { prompt: 'string' },
+    schema: draftJobArgs,
+    run: async ({ user, args }) => aiService.createJobFromPrompt(user.sub, args.prompt)
+  },
+
   recommend_jobs: {
     roles: ['candidate'],
     sideEffect: false,
@@ -126,6 +135,28 @@ const TOOLS = {
     parameters: { prompt: 'string' },
     schema: recommendArgs,
     run: async ({ user, args }) => aiService.recommendJobsFromPrompt(user.sub, args.prompt)
+  },
+
+  list_my_applications: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın başvurularını ilan, durum ve mülakat bilgisiyle listeler.',
+    parameters: {},
+    schema: z.object({}).strict(),
+    run: async ({ user }) => {
+      const applications = await applicationsService.listApplicationsByCandidate(user.sub);
+      return {
+        applications: applications.slice(0, 30).map((item) => ({
+          applicationId: item.id,
+          status: item.status,
+          appliedAt: item.appliedAt,
+          jobId: item.job?.id ?? null,
+          jobTitle: item.job?.title ?? null,
+          company: item.job?.company ?? null,
+          interview: item.interview ?? null
+        }))
+      };
+    }
   },
 
   assist_cv: {
@@ -196,6 +227,7 @@ const TOOLS = {
           applicationId: args.applicationId,
           interview: null,
           application,
+          oauthUrl: error.details?.oauthUrl ?? null,
           warning: 'Google Meet bağlı değil; mülakat durumu kaydedildi ancak Meet bağlantısı oluşturulmadı.'
         };
       }

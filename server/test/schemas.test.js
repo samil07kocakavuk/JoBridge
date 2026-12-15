@@ -36,7 +36,7 @@ test('admin schema requires at least one update field', () => {
   assert.equal(adminUserUpdateSchema.safeParse({ isActive: false }).success, true);
 });
 
-test('assistant accepts bounded history and plan execution accepts steps', () => {
+test('assistant accepts bounded history and execution accepts a plan ID', () => {
   const assistant = assistantSchema.safeParse({
     message: 'Mülakat planla ve katılım mesajı gönder',
     history: [{ role: 'user', text: 'Merhaba' }]
@@ -45,8 +45,9 @@ test('assistant accepts bounded history and plan execution accepts steps', () =>
   assert.equal(assistant.data.history.length, 1);
 
   const plan = executePlanSchema.safeParse({
-    steps: [{ tool: 'schedule_interview', args: { applicationId: '33333333-3333-4333-8333-333333333333' } }]
+    planId: '33333333-3333-4333-8333-333333333333',
+    stepIndexes: [0]
   });
   assert.equal(plan.success, true);
-  assert.equal(executePlanSchema.safeParse({ steps: [] }).success, false);
+  assert.equal(executePlanSchema.safeParse({ planId: 'not-a-uuid' }).success, false);
 });

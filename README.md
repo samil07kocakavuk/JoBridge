@@ -122,7 +122,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`018` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı, e-posta doğrulama).
+Migration: `db/migrations/001`–`019` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı, e-posta doğrulama, AI planları).
 
 ### 4. Ortam değişkenleri
 
@@ -341,7 +341,9 @@ Mesajlaşma başvuruya bağlıdır; yalnızca aday ve ilan sahibi işveren eriş
 
 - Sağ alttaki **Masa Asistanı** mesajı önce planlayıcıya gönderir; model rolüne uygun araçlardan çok adımlı plan üretir.
 - Salt-okunur araçlar (aday sıralama, ilan önerisi, CV önerisi, ilan taslağı, mesaj yeniden yazma) hemen çalışır.
-- Yan etkili araçlar (mülakat planlama, mesaj gönderme, başvuru durumu, işe başvurma) onay kartından sonra `/api/ai/assistant/execute` ile çalışır.
+- Yan etkili araçlar (mülakat planlama, mesaj gönderme, ilan oluşturma, başvuru durumu, işe başvurma) onay kartından sonra `/api/ai/assistant/execute` ile çalışır.
+- Planlar `ai_plans` tablosunda 15 dakika saklanır. Onay isteği plan ID’siyle yapılır; aynı plan ikinci kez çalıştırılırsa önceki sonuç döner, mükerrer mülakat/mesaj oluşmaz.
+- Plan kartındaki adımlar tek tek seçilebilir; yalnızca seçilen adımlar uygulanır.
 - Örnek: “Yarın 14:00 için mülakat planla ve katılımın zorunlu olduğunu mesajla gönder” → mülakat + konuşma + mesaj tek plan.
 - Araçlar `server/src/modules/ai/tools.js` içinde rol, şema ve yan etki bilgisiyle tanımlıdır; yeni araç eklemek için kayıt defterine bir tanım ve işleyici eklenir.
 - Google Meet bağlı değilse mülakat durumu kaydedilir, Meet bağlantısı oluşturulmaz; plan sonucu bunu açıkça uyarı olarak gösterir.
@@ -427,7 +429,7 @@ Detay: `docs/db-schema.md`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `018_email_verification.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `019_ai_plans.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).

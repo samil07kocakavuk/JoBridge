@@ -54,7 +54,7 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
 
   outer: for (const model of models) {
     const url = `${config.gemini.baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         response = await fetch(url, {
           method: 'POST',
@@ -67,8 +67,8 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
         });
       } catch (error) {
         networkFailure = error;
-        if (attempt < 2) {
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+        if (attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, 1200 * attempt));
           continue;
         }
         continue outer;
@@ -76,7 +76,7 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
 
       if (response.ok) break outer;
       if (![429, 500, 502, 503, 504].includes(response.status)) break outer;
-      if (attempt < 2) {
+      if (attempt < 3) {
         await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
       }
     }
