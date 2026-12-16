@@ -6,6 +6,7 @@ import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
+import LegalModal from '../components/LegalModal.vue';
 
 const auth = useAuthStore();
 
@@ -73,6 +74,13 @@ const platformPillars = [
 
 const activePillarKey = ref('matching');
 const openFaqIndex = ref(0);
+const legalOpen = ref(false);
+const legalDoc = ref('kvkk');
+
+function openLegal(key) {
+  legalDoc.value = key;
+  legalOpen.value = true;
+}
 const activePillar = computed(
   () => platformPillars.find((item) => item.key === activePillarKey.value) ?? platformPillars[0]
 );
@@ -413,8 +421,20 @@ onBeforeUnmount(() => {
 
     <footer class="landing__bottom">
       <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
-      <span>Aday & İşveren Platformu</span>
+      <nav class="landing__footer-links" aria-label="Yasal metinler">
+        <button type="button" @click="openLegal('kvkk')">KVKK Aydınlatma Metni</button>
+        <button type="button" @click="openLegal('terms')">Kullanım Koşulları</button>
+        <button type="button" @click="openLegal('privacy')">Gizlilik & Çerezler</button>
+        <button type="button" @click="openLegal('imprint')">Künye</button>
+      </nav>
     </footer>
+
+    <LegalModal
+      :open="legalOpen"
+      :doc-key="legalDoc"
+      @close="legalOpen = false"
+      @select="legalDoc = $event"
+    />
   </div>
 
   <div v-else-if="auth.isCandidate" class="page">
