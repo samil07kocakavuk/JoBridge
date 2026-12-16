@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
       <div class="landing__nav">
         <div class="landing__nav-spacer" aria-hidden="true"></div>
 
-        <BrandLogo subtitle="" />
+        <BrandLogo subtitle="" bare />
 
         <div class="landing__nav-actions">
           <ThemeToggle />

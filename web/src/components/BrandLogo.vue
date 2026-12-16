@@ -1,14 +1,15 @@
 <script setup>
 defineProps({
   subtitle: { type: String, default: 'Yetenek ve Kariyer Köprüsü' },
-  to: { type: [String, Object], default: '/' }
+  to: { type: [String, Object], default: '/' },
+  bare: { type: Boolean, default: false }
 });
 </script>
 
 <template>
   <router-link :to="to" class="brand" aria-label="JoBridge ana sayfa">
-    <span class="brand__logo" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+    <span class="brand__logo" :class="{ 'brand__logo--bare': bare }" aria-hidden="true">
+      <svg :width="bare ? 26 : 20" :height="bare ? 26 : 20" viewBox="0 0 24 24" fill="none">
         <path
           d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16"
           stroke="currentColor"
