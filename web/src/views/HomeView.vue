@@ -4,6 +4,8 @@ import { useAuthStore } from '../stores/auth';
 import { listApplications, listCvs, listJobs } from '../api';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
+import BrandLogo from '../components/BrandLogo.vue';
+import ThemeToggle from '../components/ThemeToggle.vue';
 
 const auth = useAuthStore();
 
@@ -65,92 +67,128 @@ onMounted(async () => {
 
 <template>
   <div v-if="!auth.isAuthenticated" class="landing">
-    <div class="landing__top">
-      <router-link to="/" class="brand" aria-label="İstihdam Masası">
-        <span class="brand__mark" aria-hidden="true"></span>
-        <span>
-          <span class="brand__word">İstihdam<em>Masası</em></span>
-          <span class="brand__sub">Yetenek ile ilan<br />aynı masada</span>
-        </span>
-      </router-link>
-      <router-link to="/login" class="btn btn--primary">Masa'ya gir <span class="arrow">→</span></router-link>
-    </div>
+    <header class="landing__nav">
+      <BrandLogo />
+      <div class="landing__nav-actions">
+        <ThemeToggle />
+        <router-link to="/login" class="btn btn--ghost">Giriş yap</router-link>
+        <router-link to="/login" class="btn btn--primary">Hemen başla</router-link>
+      </div>
+    </header>
 
     <section class="landing__hero">
       <div>
-        <p class="eyebrow">Akıllı istihdam · Yerel masa</p>
-        <h1>İş arama değil,<br /><em>eşleşme.</em></h1>
-      </div>
-      <div class="landing__hero-copy">
-        <p>
-          CV'ni masaya koy; Jooble ilanlarıyla yetkinlik bazlı eşleş, uyum skorunu
-          gör ve başvurunu tek yerden yönet. İşveren tarafında adaylar skora göre
-          sıralanır.
+        <p class="eyebrow">Akıllı Kariyer & Yetenek Köprüsü</p>
+        <h1 class="landing__title">
+          Yetenek ile doğru fırsatı <span>tek akışta</span> birleştirin.
+        </h1>
+        <p class="landing__desc">
+          JoBridge; yapılandırılmış CV yönetimi, canlı ilan havuzu, şeffaf uyum skoru ve
+          uçtan uca başvuru takibiyle adaylar ve işverenler arasında akıllı bir köprü kurar.
         </p>
-        <router-link to="/login" class="btn btn--accent">Masa'ya otur <span class="arrow">→</span></router-link>
-        <p class="landing__index">CV · İlan · Eşleşme · Başvuru</p>
+        <div class="landing__cta">
+          <router-link to="/login" class="btn btn--primary">Platforma giriş yap</router-link>
+          <router-link to="/login" class="btn">İşveren olarak keşfet</router-link>
+        </div>
+      </div>
+
+      <div class="landing__preview" aria-label="Örnek eşleşme önizlemesi">
+        <div class="landing__preview-head">
+          <span>Canlı Eşleşme Özeti</span>
+          <span class="pill pill--success">Aktif Eşleşme</span>
+        </div>
+        <div class="landing__preview-card">
+          <div>
+            <strong>Senior Frontend Developer</strong>
+            <p class="muted small">İstanbul · Hibrit · Vue 3 / TypeScript</p>
+          </div>
+          <span class="pill pill--success mono">92 / 100</span>
+        </div>
+        <div class="landing__preview-card">
+          <div>
+            <strong>Backend Platform Engineer</strong>
+            <p class="muted small">Uzaktan · Node.js / MySQL</p>
+          </div>
+          <span class="pill pill--info mono">86 / 100</span>
+        </div>
+        <div class="landing__preview-card">
+          <div>
+            <strong>AI Eksik Yetkinlik Analizi</strong>
+            <p class="muted small">CV adaptasyonu ve teknik test hazır</p>
+          </div>
+          <span class="pill pill--warning">Hazır</span>
+        </div>
       </div>
     </section>
 
-    <section class="landing__grid">
-      <div class="landing__cell">
-        <p class="eyebrow eyebrow--plain">01 / CV</p>
-        <h2>Bir CV değil,<br />bir dosya.</h2>
-        <p>Yapılandırılmış deneyim, yetkinlik ve PDF metni aynı masada. Aktif CV'ni seç, başvuruda onu kullan.</p>
-      </div>
-      <div class="landing__cell">
-        <p class="eyebrow eyebrow--plain">02 / Eşleşme</p>
-        <h2>İlanı oku,<br />skoru gör.</h2>
-        <p>Jooble ilanları normalize edilir; yetkinlik, metin ve deneyim bileşenleriyle şeffaf bir uyum skoru üretilir.</p>
-      </div>
-      <div class="landing__cell">
-        <p class="eyebrow eyebrow--plain">03 / Doğrulama</p>
-        <h2>SOAP ve gRPC<br />aynı masada.</h2>
-        <p>CV özeti SOAP, analiz gRPC üzerinden çalışır. REST API, Vue arayüzü ve MySQL tek akışta buluşur.</p>
-      </div>
+    <section class="landing__features">
+      <article class="landing__feature">
+        <div class="landing__feature-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        </div>
+        <h2>Akıllı CV & PDF Analizi</h2>
+        <p>PDF veya DOCX özgeçmişinizi saniyeler içinde ayrıştırın, ilana özel AI adaptasyonu ile güçlendirin.</p>
+      </article>
+      <article class="landing__feature">
+        <div class="landing__feature-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+        <h2>Şeffaf Uyum Skoru</h2>
+        <p>Yetkinlik, metin ve deneyim bileşenleriyle her ilan için 100 üzerinden net eşleşme ve gap raporu alın.</p>
+      </article>
+      <article class="landing__feature">
+        <div class="landing__feature-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>
+        </div>
+        <h2>Tek Merkezden Mülakat & İletişim</h2>
+        <p>Teknik değerlendirme, anlık mesajlaşma ve Google Meet mülakat planlamasını tek panelde yönetin.</p>
+      </article>
     </section>
 
-    <div class="landing__bottom">
-      <span>Manisa Celal Bayar Üniversitesi · YZM 3101 / YZM 3219</span>
-      <span>2026 · Yerel demo</span>
-    </div>
+    <footer class="landing__bottom">
+      <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
+      <span>Aday & İşveren Platformu</span>
+    </footer>
   </div>
 
   <div v-else-if="auth.isCandidate" class="page">
     <section class="hero">
-      <p class="eyebrow">Aday masası</p>
-      <h1>Merhaba, <em>{{ displayName }}.</em></h1>
-      <div class="hero__foot">
-        <p class="lede">
-          CV'lerini düzenle, aktif CV'ni seç ve ilanlarla eşleş. Başvurularının
-          durumunu buradan takip et.
-        </p>
-        <div class="hero__actions">
-          <router-link to="/cvs" class="btn btn--primary">CV'lerim <span class="arrow">→</span></router-link>
-          <router-link to="/jobs" class="btn btn--ghost">İlanlara bak</router-link>
+      <div class="hero__head">
+        <div>
+          <p class="eyebrow">Aday Paneli</p>
+          <h1>Hoş geldin, {{ displayName }}</h1>
         </div>
+        <div class="hero__actions">
+          <router-link to="/cvs" class="btn btn--primary">CV'lerim</router-link>
+          <router-link to="/jobs" class="btn">İlanları keşfet</router-link>
+        </div>
+      </div>
+      <div class="hero__foot">
+        <p class="lede" style="margin-top: 0">
+          CV’lerinizi yönetin, aktif özgeçmişinizle ilan uyum skorlarını görün ve başvurularınızı takip edin.
+        </p>
       </div>
     </section>
 
     <div class="workflow-strip">
       <router-link to="/cvs/new" class="workflow-step">
-        <span class="workflow-step__index">01</span>
-        <strong>CV oluştur</strong>
-        <small>CV’ni yükle veya formla tamamla.</small>
+        <span class="workflow-step__index">Adım 1</span>
+        <strong>CV oluştur veya yükle</strong>
+        <small>Özgeçmişinizi yükleyin ya da form üzerinden tamamlayın.</small>
       </router-link>
       <router-link to="/jobs" class="workflow-step">
-        <span class="workflow-step__index">02</span>
-        <strong>İlan bul</strong>
-        <small>Masayı, Jooble’ı ve şirket kariyerlerini ara.</small>
+        <span class="workflow-step__index">Adım 2</span>
+        <strong>Uygun ilanları bul</strong>
+        <small>Kurum içi, Jooble ve şirket ilanlarını uyum skoruna göre inceleyin.</small>
       </router-link>
       <router-link to="/applications" class="workflow-step">
-        <span class="workflow-step__index">03</span>
-        <strong>Başvurularını izle</strong>
-        <small>Mülakat, teknik test ve mesajları takip et.</small>
+        <span class="workflow-step__index">Adım 3</span>
+        <strong>Süreci takip et</strong>
+        <small>Mülakat, teknik test ve işveren mesajlarını anlık izleyin.</small>
       </router-link>
     </div>
 
-    <div v-if="loading" class="stack-sm">
+    <div v-if="loading" class="stack-sm" style="margin-top: 20px">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
@@ -159,33 +197,33 @@ onMounted(async () => {
     <template v-else>
       <div class="stats">
         <div class="stat">
-          <p class="stat__label">CV dosyası</p>
+          <p class="stat__label">CV Sayısı</p>
           <p class="stat__value">{{ cvs.length }}</p>
           <p class="stat__note">{{ activeCv ? 'Aktif CV hazır' : 'Henüz CV yok' }}</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Başvuru</p>
+          <p class="stat__label">Başvurular</p>
           <p class="stat__value">{{ applications.length }}</p>
-          <p class="stat__note">Tüm başvurular</p>
+          <p class="stat__note">Toplam başvuru</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Kısa liste</p>
+          <p class="stat__label">Kısa Liste</p>
           <p class="stat__value">{{ shortlistedCount }}</p>
-          <p class="stat__note">Olumlu dönüş</p>
+          <p class="stat__note">Olumlu ilerleyen</p>
         </div>
         <div class="stat">
           <p class="stat__label">Mülakat</p>
           <p class="stat__value">{{ interviewCount }}</p>
-          <p class="stat__note">Devam eden süreç</p>
+          <p class="stat__note">Planlanan görüşme</p>
         </div>
       </div>
 
-      <div class="split">
+      <div class="split" style="margin-top: 24px">
         <div class="stack-lg">
           <section>
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">01</span> Son başvurular</h2>
-              <router-link to="/applications" class="text-link small">Tümü <span class="arrow">→</span></router-link>
+              <h2 class="section__title">Son Başvurular</h2>
+              <router-link to="/applications" class="text-link small">Tümünü gör</router-link>
             </div>
 
             <div v-if="recentApplications.length" class="ledger">
@@ -214,7 +252,7 @@ onMounted(async () => {
                       rel="noopener noreferrer"
                       class="btn btn--sm btn--success"
                     >
-                      İşverenin Meet mülakatına katıl →
+                      Meet mülakatına katıl
                     </a>
                   </span>
                 </span>
@@ -227,18 +265,17 @@ onMounted(async () => {
 
             <EmptyState
               v-else
-              index="01"
-              title="Masa henüz boş."
-              text="İlanlara göz at, aktif CV'nle eşleş ve ilk başvurunu yap."
+              title="Henüz başvurunuz yok"
+              text="İlanları inceleyin, aktif CV’nizle eşleşin ve ilk başvurunuzu gönderin."
             >
-              <router-link to="/jobs" class="btn btn--primary">İlanlara bak <span class="arrow">→</span></router-link>
+              <router-link to="/jobs" class="btn btn--primary">İlanlara göz at</router-link>
             </EmptyState>
           </section>
 
           <section>
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">02</span> Masadan</h2>
-              <router-link to="/jobs" class="text-link small">Tüm ilanlar <span class="arrow">→</span></router-link>
+              <h2 class="section__title">Öne Çıkan İlanlar</h2>
+              <router-link to="/jobs" class="text-link small">Tüm ilanlar</router-link>
             </div>
 
             <div v-if="latestJobs.length" class="ledger">
@@ -263,7 +300,7 @@ onMounted(async () => {
                 </span>
               </router-link>
             </div>
-            <p v-else class="muted">Henüz ilan yok.</p>
+            <p v-else class="muted">Henüz ilan bulunmuyor.</p>
           </section>
         </div>
 
@@ -278,31 +315,31 @@ onMounted(async () => {
               </div>
               <router-link
                 :to="{ name: 'cv-detail', params: { id: activeCv.id } }"
-                class="btn btn--sm btn--block"
+                class="btn btn--primary btn--sm btn--block"
                 style="margin-top: 16px"
               >
-                CV'yi aç
+                CV’yi görüntüle
               </router-link>
             </template>
             <template v-else>
-              <h3>Henüz CV yok.</h3>
-              <p class="muted small" style="margin-top: 6px">Başvuru için önce bir CV oluştur.</p>
-              <router-link to="/cvs/new" class="btn btn--sm btn--block" style="margin-top: 16px">
-                Yeni CV
+              <h3>Henüz CV oluşturmadınız</h3>
+              <p class="muted small" style="margin-top: 6px">Başvuru yapabilmek için ilk CV’nizi oluşturun.</p>
+              <router-link to="/cvs/new" class="btn btn--primary btn--sm btn--block" style="margin-top: 16px">
+                Yeni CV oluştur
               </router-link>
             </template>
           </div>
 
           <div class="rail-card">
-            <p class="rail-card__label">Masa notu</p>
+            <p class="rail-card__label">Kariyer Özeti</p>
             <dl class="meta-list">
-              <div class="meta-list__row"><dt>CV</dt><dd>{{ cvs.length }}</dd></div>
-              <div class="meta-list__row"><dt>Başvuru</dt><dd>{{ applications.length }}</dd></div>
-              <div class="meta-list__row"><dt>Kısa liste</dt><dd>{{ shortlistedCount }}</dd></div>
-              <div class="meta-list__row"><dt>İlan</dt><dd>{{ jobs.length }}</dd></div>
+              <div class="meta-list__row"><dt>CV Dosyası</dt><dd class="mono">{{ cvs.length }}</dd></div>
+              <div class="meta-list__row"><dt>Başvuru</dt><dd class="mono">{{ applications.length }}</dd></div>
+              <div class="meta-list__row"><dt>Kısa Liste</dt><dd class="mono">{{ shortlistedCount }}</dd></div>
+              <div class="meta-list__row"><dt>Açık İlan</dt><dd class="mono">{{ jobs.length }}</dd></div>
             </dl>
             <router-link to="/cvs/new" class="text-link small" style="display: inline-block; margin-top: 14px">
-              Yeni CV oluştur <span class="arrow">→</span>
+              Yeni CV oluştur
             </router-link>
           </div>
         </aside>
@@ -312,40 +349,43 @@ onMounted(async () => {
 
   <div v-else class="page">
     <section class="hero">
-      <p class="eyebrow">İşveren masası</p>
-      <h1>İlanlarınız <em>masada.</em></h1>
-      <div class="hero__foot">
-        <p class="lede">
-          Kurum içi ilan aç, başvuranları uyum skoruna göre oku ve
-          mülakatları yönet.
-        </p>
+      <div class="hero__head">
+        <div>
+          <p class="eyebrow">İşveren Paneli</p>
+          <h1>İşe alım süreçleriniz tek merkezde</h1>
+        </div>
         <div class="hero__actions">
-          <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan <span class="arrow">→</span></router-link>
-          <router-link to="/employer/applications" class="btn btn--accent">Başvuruları incele</router-link>
+          <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
+          <router-link to="/employer/applications" class="btn">Başvuruları incele</router-link>
           <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
         </div>
+      </div>
+      <div class="hero__foot">
+        <p class="lede" style="margin-top: 0">
+          Kurum içi ilanlarınızı yayınlayın, adayları uyum skoruna göre sıralayın ve mülakatları planlayın.
+        </p>
       </div>
     </section>
 
     <div class="workflow-strip">
       <router-link to="/jobs/new" class="workflow-step">
-        <span class="workflow-step__index">01</span>
-        <strong>İlan aç</strong>
-        <small>Doğal dille veya formla yeni pozisyon oluştur.</small>
+        <span class="workflow-step__index">Adım 1</span>
+        <strong>İlan yayınla</strong>
+        <small>Formla veya AI asistan ile hızlıca yeni pozisyon açın.</small>
       </router-link>
       <router-link to="/employer/applications" class="workflow-step">
-        <span class="workflow-step__index">02</span>
-        <strong>Başvuruları incele</strong>
-        <small>Tüm ilanlardaki adayları tek listede gör.</small>
+        <span class="workflow-step__index">Adım 2</span>
+        <strong>Adayları değerlendir</strong>
+        <small>Tüm başvuruları uyum skoruna göre tek listede inceleyin.</small>
       </router-link>
       <router-link to="/meet" class="workflow-step">
-        <span class="workflow-step__index">03</span>
+        <span class="workflow-step__index">Adım 3</span>
         <strong>Mülakat planla</strong>
-        <small>Google Meet bağlantısını bağla ve görüşme oluştur.</small>
+        <small>Google Meet bağlantısı ile görüşme takvimi oluşturun.</small>
       </router-link>
     </div>
 
-    <div v-if="loading" class="stack-sm">
+    <div v-if="loading" class="stack-sm" style="margin-top: 20px">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
@@ -353,28 +393,28 @@ onMounted(async () => {
     <template v-else>
       <div class="stats stats--three">
         <div class="stat">
-          <p class="stat__label">İlanlarınız</p>
+          <p class="stat__label">Toplam İlan</p>
           <p class="stat__value">{{ ownJobs.length }}</p>
-          <p class="stat__note">Kurum içi ilan</p>
+          <p class="stat__note">Kurum içi pozisyon</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Açık ilan</p>
+          <p class="stat__label">Açık İlan</p>
           <p class="stat__value">{{ openOwnJobs }}</p>
           <p class="stat__note">Başvuruya açık</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Kapalı ilan</p>
+          <p class="stat__label">Kapalı İlan</p>
           <p class="stat__value">{{ closedOwnJobs }}</p>
-          <p class="stat__note">Arşiv</p>
+          <p class="stat__note">Arşivlenen</p>
         </div>
       </div>
 
-      <div class="split">
+      <div class="split" style="margin-top: 24px">
         <div class="stack-lg">
           <section>
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">01</span> İlanlarınız</h2>
-              <router-link to="/jobs/new" class="text-link small">Yeni ilan <span class="arrow">→</span></router-link>
+              <h2 class="section__title">İlanlarınız</h2>
+              <router-link to="/jobs/new" class="text-link small">Yeni ilan</router-link>
             </div>
 
             <div v-if="ownJobs.length" class="ledger">
@@ -402,33 +442,32 @@ onMounted(async () => {
 
             <EmptyState
               v-else
-              index="01"
-              title="İlk ilanı aç."
-              text="Kurum içi ilan oluştur; başvuranlar skora göre sıralansın."
+              title="Henüz ilan oluşturmadınız"
+              text="İlk kurum içi ilanınızı açın; adaylar uyum skoruna göre otomatik sıralansın."
             >
-              <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan <span class="arrow">→</span></router-link>
+              <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
             </EmptyState>
           </section>
         </div>
 
         <aside class="rail">
           <div class="rail-card rail-card--dark">
-            <p class="rail-card__label">İlan yönetimi</p>
-            <h3>İlanların masada.</h3>
+            <p class="rail-card__label">AI İlan & Aday Asistanı</p>
+            <h3>Hızlı işe alım akışı</h3>
             <p class="muted small" style="margin-top: 8px">
-              Doğal dille yeni ilan aç, başvuranları AI ile sırala ve Meet mülakatı planla.
+              Sağ alttaki JoBridge Asistan ile doğal dille ilan açabilir, adayları sıralayabilir ve Meet mülakatı planlayabilirsiniz.
             </p>
             <div class="rail-actions" style="margin-top: 14px">
-              <router-link to="/employer/jobs" class="btn btn--sm btn--block">İlanlarım</router-link>
-              <router-link to="/jobs/new" class="btn btn--sm btn--ghost btn--block">Formla ilan aç</router-link>
+              <router-link to="/employer/jobs" class="btn btn--primary btn--sm btn--block">İlanlarım</router-link>
+              <router-link to="/jobs/new" class="btn btn--sm btn--block">Formla ilan aç</router-link>
             </div>
           </div>
 
           <div class="rail-card">
-            <p class="rail-card__label">Hızlı işlem</p>
+            <p class="rail-card__label">Hızlı İşlemler</p>
             <div class="rail-actions">
-              <router-link to="/employer/jobs" class="btn btn--sm btn--block">İlanlarım</router-link>
-              <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet hesabı</router-link>
+              <router-link to="/employer/applications" class="btn btn--sm btn--block">Başvuru havuzu</router-link>
+              <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet ayarları</router-link>
             </div>
           </div>
         </aside>
