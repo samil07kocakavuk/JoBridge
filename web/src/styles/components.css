@@ -23,13 +23,15 @@
   transition: background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease), transform 120ms var(--ease);
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
-  border-color: var(--muted);
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--muted);
+  }
 }
 
 .btn:disabled {
