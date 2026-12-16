@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -93,6 +93,25 @@ const docs = {
 
 const activeDoc = computed(() => docs[props.docKey] ?? docs.kvkk);
 const tabs = computed(() => Object.entries(docs).map(([key, item]) => ({ key, label: item.label })));
+const tabRefs = ref([]);
+const indicatorStyle = ref({ width: '0px', transform: 'translateX(0px)', opacity: '0' });
+
+async function updateIndicator() {
+  if (!props.open) return;
+  await nextTick();
+  const activeIndex = tabs.value.findIndex((t) => t.key === props.docKey);
+  const el = tabRefs.value[activeIndex];
+  if (!el) return;
+  indicatorStyle.value = {
+    width: `${el.offsetWidth}px`,
+    transform: `translateX(${el.offsetLeft}px)`,
+    opacity: '1'
+  };
+}
+
+watch(() => [props.open, props.docKey], () => {
+  updateIndicator();
+});
 
 function onKeydown(event) {
   if (props.open && event.key === 'Escape') {
@@ -102,10 +121,13 @@ function onKeydown(event) {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('resize', updateIndicator);
+  updateIndicator();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('resize', updateIndicator);
 });
 </script>
 
@@ -116,10 +138,14 @@ onBeforeUnmount(() => {
       <div class="legal-modal__panel">
         <header class="legal-modal__head">
           <div class="legal-modal__tabs" role="tablist">
+            <span class="legal-modal__indicator" :style="indicatorStyle" aria-hidden="true"></span>
             <button
-              v-for="tab in tabs"
+              v-for="(tab, index) in tabs"
               :key="tab.key"
+              :ref="(el) => { if (el) tabRefs[index] = el; }"
               type="button"
+              role="tab"
+              :aria-selected="docKey === tab.key"
               class="legal-modal__tab"
               :class="{ 'is-active': docKey === tab.key }"
               @click="emit('select', tab.key)"
@@ -127,7 +153,12 @@ onBeforeUnmount(() => {
               {{ tab.label }}
             </button>
           </div>
-          <button type="button" class="legal-modal__close" aria-label="Kapat" @click="emit('close')">×</button>
+          <button type="button" class="legal-modal__close" aria-label="Kapat" @click="emit('close')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
         </header>
 
         <div class="legal-modal__body">
