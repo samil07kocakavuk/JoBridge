@@ -198,7 +198,7 @@ onMounted(async () => {
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="İşveren masası / Kendi Google Meet hesabın"
+      eyebrow="İşveren / Google Meet Entegrasyonu"
       title="İşveren Google Meet bağlantısı"
       lead="Her işveren kendi Google hesabını yalnızca kendi işveren profiline bağlar. Açtığınız mülakatlarda toplantı sahibi (organizer) doğrudan siz olursunuz; CV hazırlayıp başvuran adaylar sizin Google Meet odanıza katılımcı olarak katılır."
     >
