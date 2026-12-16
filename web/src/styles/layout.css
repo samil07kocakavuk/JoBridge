@@ -63,6 +63,15 @@
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
 
+.brand__logo--bare {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+  border-radius: 0;
+}
+
 .brand__text {
   display: flex;
   flex-direction: column;
