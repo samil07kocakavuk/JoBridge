@@ -3,6 +3,8 @@ import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
+import BrandLogo from '../components/BrandLogo.vue';
+import ThemeToggle from '../components/ThemeToggle.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -34,22 +36,22 @@ function switchMode(next) {
 
 function validate() {
   if (isRegister.value && form.name.trim().length < 2) {
-    error.value = 'Ad en az 2 karakter olmalı.';
+    error.value = 'Ad soyad en az 2 karakter olmalıdır.';
     return false;
   }
 
   if (!form.email.trim()) {
-    error.value = 'E-posta gerekli.';
+    error.value = 'E-posta adresi gereklidir.';
     return false;
   }
 
   if (form.password.length < 8) {
-    error.value = 'Şifre en az 8 karakter olmalı.';
+    error.value = 'Şifre en az 8 karakter olmalıdır.';
     return false;
   }
 
   if (!/\p{L}/u.test(form.password) || !/\d/.test(form.password)) {
-    error.value = 'Şifre en az bir harf ve bir rakam içermeli.';
+    error.value = 'Şifre en az bir harf ve bir rakam içermelidir.';
     return false;
   }
 
@@ -76,10 +78,10 @@ async function submit() {
         password: form.password,
         role: form.role
       });
-      ElMessage.success('Hesap oluşturuldu');
+      ElMessage.success('Hesabınız oluşturuldu');
     } else {
       await auth.login(form.email.trim().toLowerCase(), form.password);
-      ElMessage.success('Giriş başarılı');
+      ElMessage.success('Giriş yapıldı');
     }
 
     const targetRole = auth.user?.role;
@@ -87,7 +89,13 @@ async function submit() {
     if (redirect) {
       router.push(redirect);
     } else {
-      router.push(targetRole === 'admin' ? { name: 'admin' } : targetRole === 'employer' ? { name: 'employer-home' } : { name: 'candidate-home' });
+      router.push(
+        targetRole === 'admin'
+          ? { name: 'admin' }
+          : targetRole === 'employer'
+            ? { name: 'employer-home' }
+            : { name: 'candidate-home' }
+      );
     }
   } catch (requestError) {
     error.value = requestError.message;
@@ -100,45 +108,47 @@ async function submit() {
 <template>
   <div class="login">
     <aside class="login__aside">
-      <router-link to="/" class="brand" aria-label="İstihdam Masası">
-        <span class="brand__mark" aria-hidden="true"></span>
-        <span>
-          <span class="brand__word">İstihdam<em>Masası</em></span>
-          <span class="brand__sub">Yetenek ile ilan<br />aynı masada</span>
-        </span>
-      </router-link>
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <BrandLogo />
+        <ThemeToggle />
+      </div>
 
       <div class="login__statement">
-        <p class="eyebrow eyebrow--paper">İş arama değil, eşleşme</p>
-        <h1>Doğru iş,<br /><em>doğru yetenek.</em></h1>
+        <p class="eyebrow eyebrow--paper">Akıllı Kariyer & Yetenek Platformu</p>
+        <h1>Doğru yetenek,<br /><em>doğru fırsatla</em> buluşsun.</h1>
         <p>
-          CV'ni masaya koy, Jooble ilanlarıyla eşleş, uyum skorunu gör ve başvurunu
-          tek yerden yönet. İşveren tarafında başvuranları skora göre oku.
+          CV’nizi yapılandırın, canlı ilanlarla yetkinlik bazlı eşleşin, uyum skorunuzu
+          şeffaf biçimde görün ve tüm işe alım sürecini tek merkezden yönetin.
         </p>
       </div>
 
       <div class="login__stamp">
-        <span>Manisa Celal Bayar Üniversitesi<br />YZM 3101 · YZM 3219</span>
-        <span>Yerel masa<br />2026</span>
+        <span>Yetkinlik Bazlı Eşleşme</span>
+        <span>AI CV & İlan Asistanı</span>
+        <span>Entegre Google Meet</span>
       </div>
     </aside>
 
     <main class="login__main">
-      <div class="login__form-head">
-        <div>
-          <p class="eyebrow">{{ isRegister ? 'Hesap oluştur' : 'Giriş' }}</p>
-          <h2>{{ isRegister ? 'Masaya kaydol.' : "Masa'ya otur." }}</h2>
+      <form class="login__form stack" @submit.prevent="submit">
+        <div class="login__form-head">
+          <div>
+            <h2>{{ isRegister ? 'Hesap oluştur' : 'JoBridge’e giriş yap' }}</h2>
+            <p class="muted small" style="margin-top: 4px">
+              {{ isRegister ? 'Aday veya işveren olarak başlayın.' : 'Kariyer panelinize devam edin.' }}
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          class="text-link small"
-          @click="switchMode(isRegister ? 'login' : 'register')"
-        >
-          {{ isRegister ? 'Giriş yap' : 'Hesap oluştur' }}
-        </button>
-      </div>
 
-      <form class="login__form" @submit.prevent="submit">
+        <div class="mode" role="tablist" aria-label="Giriş veya kayıt">
+          <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
+            Giriş yap
+          </button>
+          <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
+            Kayıt ol
+          </button>
+        </div>
+
         <label v-if="isRegister" class="field">
           <span class="field__label">Ad soyad</span>
           <input
@@ -146,7 +156,7 @@ async function submit() {
             class="input input--lg"
             type="text"
             autocomplete="name"
-            placeholder="Adın ve soyadın"
+            placeholder="Adınız ve soyadınız"
             required
           />
         </label>
@@ -158,7 +168,7 @@ async function submit() {
             class="input input--lg"
             type="email"
             :autocomplete="isRegister ? 'email' : 'username'"
-            placeholder="ornek@eposta.com"
+            placeholder="ornek@sirket.com"
             required
           />
         </label>
@@ -191,13 +201,13 @@ async function submit() {
             class="input input--lg"
             :type="passwordVisible"
             autocomplete="new-password"
-            placeholder="Şifreyi tekrar gir"
+            placeholder="Şifreyi tekrar girin"
             required
           />
         </label>
 
         <div v-if="isRegister" class="field">
-          <span class="field__label">Rol seç</span>
+          <span class="field__label">Hesap türü</span>
           <div class="role-grid">
             <button
               type="button"
@@ -205,9 +215,9 @@ async function submit() {
               :class="{ 'is-active': form.role === 'candidate' }"
               @click="form.role = 'candidate'"
             >
-              <span class="role-card__index">01</span>
-              <strong>Aday</strong>
-              <span>CV oluştur, eşleş, başvur.</span>
+              <span class="role-card__index">Aday</span>
+              <strong>İş arıyorum</strong>
+              <span class="muted small" style="display: block; margin-top: 2px">CV oluştur, eşleş, başvur.</span>
             </button>
             <button
               type="button"
@@ -215,28 +225,27 @@ async function submit() {
               :class="{ 'is-active': form.role === 'employer' }"
               @click="form.role = 'employer'"
             >
-              <span class="role-card__index">02</span>
-              <strong>İşveren</strong>
-              <span>İlan aç, başvuranları oku.</span>
+              <span class="role-card__index">İşveren</span>
+              <strong>Yetenek arıyorum</strong>
+              <span class="muted small" style="display: block; margin-top: 2px">İlan aç, adayları sırala.</span>
             </button>
           </div>
         </div>
 
         <p v-if="isRegister" class="form-note">
-          En az 8 karakter, bir harf ve bir rakam. Şifre bcrypt ile hashlenir; düz metin saklanmaz.
+          Şifre en az 8 karakter olmalı; en az bir harf ve bir rakam içermelidir.
         </p>
 
         <p v-if="error" class="login__error">{{ error }}</p>
 
-        <button type="submit" class="btn btn--accent btn--block" :disabled="loading">
-          {{ loading ? 'İşleniyor…' : isRegister ? 'Hesap oluştur' : "Masa'ya gir" }}
+        <button type="submit" class="btn btn--primary btn--block" :disabled="loading">
+          {{ loading ? 'İşleniyor…' : isRegister ? 'Hesap oluştur' : 'Giriş yap' }}
         </button>
-      </form>
 
-      <div class="login__foot">
-        <span>{{ isRegister ? 'Yeni hesap' : 'Mevcut hesap' }}</span>
-        <span>bcrypt · 12 round · JWT 7 gün</span>
-      </div>
+        <p class="login__foot">
+          JoBridge Güvenli Oturum · JWT & bcrypt korumalı
+        </p>
+      </form>
     </main>
   </div>
 </template>
