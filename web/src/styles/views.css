@@ -533,7 +533,80 @@
   max-width: 30ch;
 }
 
-/* Band 6: Closing CTA Banner */
+/* Band 6: FAQ Section */
+.landing__faq {
+  max-width: 880px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px 28px 80px;
+}
+
+.landing__faq-head {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.landing__faq-head h2 {
+  margin-top: 8px;
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+}
+
+.landing__faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.landing__faq-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.landing__faq-item.is-open {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.landing__faq-q {
+  width: 100%;
+  padding: 18px 22px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.landing__faq-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.landing__faq-a {
+  padding: 0 22px 20px;
+  color: var(--ink-2);
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+
+/* Band 7: Closing CTA Banner */
 .landing__closing {
   position: relative;
   padding: 72px 28px;
@@ -641,7 +714,8 @@
     grid-template-columns: auto auto;
   }
 
-  .landing__nav-links {
+  .landing__nav-links,
+  .landing__nav-spacer {
     display: none;
   }
 
