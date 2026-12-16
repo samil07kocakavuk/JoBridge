@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { listApplications, listCvs, listJobs } from '../api';
 import StatusPill from '../components/StatusPill.vue';
@@ -13,6 +13,63 @@ const loading = ref(false);
 const cvs = ref([]);
 const applications = ref([]);
 const jobs = ref([]);
+
+const demoRoles = [
+  {
+    key: 'frontend',
+    tab: 'Frontend',
+    role: 'Frontend Tech Lead',
+    company: 'BulutTech · Hibrit',
+    score: 94,
+    skills: ['Vue 3', 'TypeScript', 'Vite'],
+    gap: '1 eksik alan · AI önerisi hazır',
+    meet: 'Yarın 14:00 · Google Meet hazır'
+  },
+  {
+    key: 'backend',
+    tab: 'Backend',
+    role: 'Senior Node.js Engineer',
+    company: 'FinBridge · Uzaktan',
+    score: 89,
+    skills: ['Node.js', 'MySQL', 'gRPC'],
+    gap: '2 teknik doğrulama sorusu önerildi',
+    meet: 'Perşembe 11:30 · Takvim senkron'
+  },
+  {
+    key: 'ai',
+    tab: 'Veri / AI',
+    role: 'Applied AI Engineer',
+    company: 'VeriLab · İstanbul',
+    score: 91,
+    skills: ['Python', 'LLM', 'REST API'],
+    gap: 'CV özeti ilana göre uyarlandı',
+    meet: 'Cuma 16:00 · Teknik görüşme'
+  }
+];
+
+const activeDemoKey = ref('frontend');
+const activeFeatureIndex = ref(0);
+const activeDemo = computed(() => demoRoles.find((item) => item.key === activeDemoKey.value) ?? demoRoles[0]);
+
+let revealObserver = null;
+
+function setupRevealObserver() {
+  if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+  const elements = document.querySelectorAll('.landing__reveal');
+  if (!elements.length) return;
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          revealObserver?.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.14 }
+  );
+  for (const el of elements) revealObserver.observe(el);
+}
 
 const displayName = computed(() => {
   const raw = auth.user?.name?.trim();
@@ -54,13 +111,23 @@ async function loadEmployer() {
 }
 
 onMounted(async () => {
-  if (!auth.isAuthenticated) return;
+  if (!auth.isAuthenticated) {
+    setupRevealObserver();
+    return;
+  }
   loading.value = true;
   try {
     if (auth.isCandidate) await loadCandidate();
     else await loadEmployer();
   } finally {
     loading.value = false;
+  }
+});
+
+onBeforeUnmount(() => {
+  if (revealObserver) {
+    revealObserver.disconnect();
+    revealObserver = null;
   }
 });
 </script>
@@ -133,7 +200,7 @@ onMounted(async () => {
       </div>
     </section>
 
-    <section id="nasil-calisir" class="landing__showcase">
+    <section id="nasil-calisir" class="landing__showcase landing__reveal">
       <div class="landing__showcase-head">
         <h2>JoBridge kariyerinizde nasıl fark yaratır?</h2>
       </div>
@@ -148,48 +215,88 @@ onMounted(async () => {
             CV’nizi ve hedef ilanları yetkinlik, metin ve deneyim bileşenleriyle analiz eder;
             her başvuru öncesi net bir uyum skoru ve eksik yetkinlik raporu sunar.
           </p>
+          <p class="small muted">Sağdaki ekrandan farklı roller için canlı simülasyonu deneyin.</p>
         </div>
 
         <div class="landing__showcase-stage">
           <div class="landing__stage-orb" aria-hidden="true"></div>
           <div class="landing__phone-card">
             <div class="landing__phone-top">
-              <span>JoBridge Eşleşme</span>
+              <span>Canlı Eşleşme Simülatörü</span>
               <span class="pill pill--success">Aktif</span>
             </div>
+
+            <div class="landing__demo-tabs" role="tablist" aria-label="Rol örnekleri">
+              <button
+                v-for="item in demoRoles"
+                :key="item.key"
+                type="button"
+                class="landing__demo-tab"
+                :class="{ 'is-active': activeDemoKey === item.key }"
+                @click="activeDemoKey = item.key"
+              >
+                {{ item.tab }}
+              </button>
+            </div>
+
             <div class="landing__phone-item landing__phone-item--accent">
-              <strong style="display: block">Frontend Tech Lead</strong>
-              <span class="muted small">Uyum Skoru: 94 / 100 · Vue 3, TypeScript</span>
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+                <strong>{{ activeDemo.role }}</strong>
+                <span class="mono" style="font-weight: 700; font-size: 1.05rem">{{ activeDemo.score }}/100</span>
+              </div>
+              <span class="muted small" style="display: block; margin-top: 2px">{{ activeDemo.company }}</span>
+              <div class="landing__demo-meter" aria-hidden="true">
+                <span :style="{ width: `${activeDemo.score}%` }"></span>
+              </div>
+              <div class="landing__demo-skills">
+                <span v-for="skill in activeDemo.skills" :key="skill">{{ skill }}</span>
+              </div>
             </div>
-            <div class="landing__phone-item">
+
+            <div class="landing__phone-item" :class="{ 'is-highlighted': activeFeatureIndex === 1 }">
               <strong style="display: block">Eksik Yetkinlik Raporu</strong>
-              <span class="muted small">1 kritik alan belirlendi · AI önerisi hazır</span>
+              <span class="muted small">{{ activeDemo.gap }}</span>
             </div>
-            <div class="landing__phone-item">
+            <div class="landing__phone-item" :class="{ 'is-highlighted': activeFeatureIndex === 2 }">
               <strong style="display: block">Google Meet Mülakatı</strong>
-              <span class="muted small">Yarın 14:00 · Bağlantı otomatik eklendi</span>
+              <span class="muted small">{{ activeDemo.meet }}</span>
             </div>
           </div>
         </div>
 
         <div class="landing__tilted-stack">
-          <article class="landing__tilted-card">
+          <button
+            type="button"
+            class="landing__tilted-card"
+            :class="{ 'is-selected': activeFeatureIndex === 0 }"
+            @click="activeFeatureIndex = 0"
+          >
             <h3>CV & PDF Ayrıştırma</h3>
             <p>PDF veya DOCX özgeçmişinizi saniyeler içinde yapılandırılmış profile dönüştürün.</p>
-          </article>
-          <article class="landing__tilted-card">
+          </button>
+          <button
+            type="button"
+            class="landing__tilted-card"
+            :class="{ 'is-selected': activeFeatureIndex === 1 }"
+            @click="activeFeatureIndex = 1"
+          >
             <h3>Gap Raporu & Test</h3>
             <p>İlana göre eksik yetkinlikleri görün, teknik doğrulama testleriyle öne çıkın.</p>
-          </article>
-          <article class="landing__tilted-card">
+          </button>
+          <button
+            type="button"
+            class="landing__tilted-card"
+            :class="{ 'is-selected': activeFeatureIndex === 2 }"
+            @click="activeFeatureIndex = 2"
+          >
             <h3>AI Kariyer Asistanı</h3>
             <p>Doğal dille ilan arayın, CV metninizi güçlendirin veya mülakat planlayın.</p>
-          </article>
+          </button>
         </div>
       </div>
     </section>
 
-    <section id="ai-eslesme" class="landing__spotlight">
+    <section id="ai-eslesme" class="landing__spotlight landing__reveal">
       <div class="landing__spotlight-inner">
         <div class="landing__spotlight-visual">
           <div style="display: flex; justify-content: space-between; align-items: center">
@@ -216,7 +323,7 @@ onMounted(async () => {
       </div>
     </section>
 
-    <section id="roller" class="landing__personas">
+    <section id="roller" class="landing__personas landing__reveal">
       <h2>
         Modern kariyer yolculuğundaki
         <span>adaylar, işverenler ve İK ekipleri</span> için.
@@ -225,7 +332,11 @@ onMounted(async () => {
       <div class="landing__persona-grid">
         <div class="landing__persona">
           <div class="landing__persona-ring" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"/></svg>
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+              <circle cx="36" cy="36" r="34" fill="currentColor" fill-opacity="0.08"/>
+              <circle cx="36" cy="27" r="11" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2"/>
+              <path d="M18 56c2.5-9.5 9.5-14 18-14s15.5 4.5 18 14" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
           </div>
           <strong>Adaylar</strong>
           <p>CV oluşturun, ilanlara göre AI ile uyarlayın ve başvurularınızı anlık izleyin.</p>
@@ -233,7 +344,12 @@ onMounted(async () => {
 
         <div class="landing__persona">
           <div class="landing__persona-ring" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+              <circle cx="36" cy="36" r="34" fill="currentColor" fill-opacity="0.08"/>
+              <rect x="18" y="25" width="36" height="26" rx="5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
+              <path d="M28 25v-4a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4" stroke="currentColor" stroke-width="2"/>
+              <path d="M18 35h36" stroke="currentColor" stroke-width="2" opacity="0.65"/>
+            </svg>
           </div>
           <strong>İşverenler</strong>
           <p>İlan açın, adayları uyum skoruna göre sıralayın ve teknik karneleri inceleyin.</p>
@@ -241,7 +357,11 @@ onMounted(async () => {
 
         <div class="landing__persona">
           <div class="landing__persona-ring" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+              <circle cx="36" cy="36" r="34" fill="currentColor" fill-opacity="0.08"/>
+              <rect x="16" y="24" width="26" height="24" rx="5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
+              <path d="m42 32 13-7v22l-13-7z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
           </div>
           <strong>İK & Mülakat</strong>
           <p>Anlık mesajlaşma, bildirimler ve Google Meet takvim entegrasyonuyla hızlı karar alın.</p>
@@ -249,14 +369,28 @@ onMounted(async () => {
       </div>
     </section>
 
-    <section class="landing__closing">
-      <div class="landing__closing-inner">
-        <span class="landing__hero-badge">JoBridge</span>
-        <h2>Kariyer köprünü kurmaya hazır mısın?</h2>
-        <p>Ücretsiz hesap oluşturun ve saniyeler içinde ilk eşleşmenizi görün.</p>
-        <div class="landing__cta">
-          <router-link to="/login" class="btn btn--hero-light">Hemen başla</router-link>
-          <router-link to="/login" class="btn btn--hero-glass">Giriş yap</router-link>
+    <section class="landing__closing landing__reveal">
+      <div class="landing__closing-grid">
+        <div class="landing__closing-card landing__closing-card--left" aria-hidden="true">
+          <span class="landing__float-label">Aday Profili</span>
+          <strong>%94 Eşleşme</strong>
+          <p>Vue 3 · TypeScript · Node.js</p>
+        </div>
+
+        <div class="landing__closing-inner">
+          <span class="landing__hero-badge">JoBridge</span>
+          <h2>Kariyer köprünü kurmaya hazır mısın?</h2>
+          <p>Ücretsiz hesap oluşturun ve saniyeler içinde ilk eşleşmenizi görün.</p>
+          <div class="landing__cta">
+            <router-link to="/login" class="btn btn--hero-light">Hemen başla</router-link>
+            <router-link to="/login" class="btn btn--hero-glass">Giriş yap</router-link>
+          </div>
+        </div>
+
+        <div class="landing__closing-card landing__closing-card--right" aria-hidden="true">
+          <span class="landing__float-label">Mülakat Takvimi</span>
+          <strong>Google Meet</strong>
+          <p>Tek tıkla görüşme bağlantısı</p>
         </div>
       </div>
     </section>
