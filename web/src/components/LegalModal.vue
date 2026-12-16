@@ -1,0 +1,150 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted } from 'vue';
+
+const props = defineProps({
+  open: { type: Boolean, default: false },
+  docKey: { type: String, default: 'kvkk' }
+});
+
+const emit = defineEmits(['close', 'select']);
+
+const docs = {
+  kvkk: {
+    label: 'KVKK Aydınlatma',
+    title: 'Kişisel Verilerin Korunması (KVKK) Aydınlatma Metni',
+    note: 'Taslak Yer Tutucu · Hukuk incelemesi sonrası nihai metinle güncellenmelidir.',
+    sections: [
+      {
+        heading: '1. Veri Sorumlusu',
+        body: '[Şirket Unvanı / JoBridge] olarak 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) kapsamında veri sorumlusu sıfatıyla hareket etmekteyiz.'
+      },
+      {
+        heading: '2. İşlenen Kişisel Veriler',
+        body: 'Kimlik ve iletişim bilgileri (ad, soyad, e-posta), özgeçmiş/CV verileri (eğitim, iş deneyimi, yetkinlikler), başvuru ve teknik test kayıtları, mesajlaşma içerikleri ve oturum güvenliği kayıtları işlenmektedir.'
+      },
+      {
+        heading: '3. İşleme Amaçları ve Aktarım',
+        body: 'Verileriniz; aday-ilan uyum skorlaması, başvuruların ilgili işverenlere iletilmesi, AI destekli CV analizi ve Google Meet mülakat planlaması amacıyla işlenir. İlgili işverenler ve entegre teknik servis sağlayıcılarla (onayınıza bağlı olarak) paylaşılabilir.'
+      },
+      {
+        heading: '4. Haklarınız (KVKK m.11)',
+        body: 'Verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini talep etme haklarınız için [destek@jobridge.example] adresinden bize ulaşabilirsiniz.'
+      }
+    ]
+  },
+  terms: {
+    label: 'Kullanım Koşulları',
+    title: 'Kullanıcı Sözleşmesi ve Kullanım Koşulları',
+    note: 'Taslak Yer Tutucu · Canlı yayın öncesi şirket bilgilerine göre uyarlanmalıdır.',
+    sections: [
+      {
+        heading: '1. Hizmetin Kapsamı',
+        body: 'JoBridge; adayların özgeçmişlerini yönetebildiği, ilanlarla yetkinlik bazlı eşleşebildiği ve işverenlerin aday havuzunu değerlendirebildiği bir kariyer platformudur.'
+      },
+      {
+        heading: '2. Kullanıcı Yükümlülükleri',
+        body: 'Adaylar doğru ve güncel CV bilgileri paylaşmakla, işverenler ise gerçek ve yanıltıcı olmayan iş ilanları yayınlamakla yükümlüdür. Sahte hesap, spam veya izinsiz veri kazıma yasaktır.'
+      },
+      {
+        heading: '3. Sorumluluk Sınırı',
+        body: 'Uyum skorları ve AI önerileri karar destek amaçlıdır; işe alım kararları tamamen ilgili işverenin sorumluluğundadır.'
+      }
+    ]
+  },
+  privacy: {
+    label: 'Gizlilik & Çerezler',
+    title: 'Gizlilik Politikası ve Çerez Bilgilendirmesi',
+    note: 'Güncel Durum: Yalnızca zorunlu yerel depolama kullanılmaktadır.',
+    sections: [
+      {
+        heading: '1. Çerez ve Yerel Depolama Kullanımı',
+        body: 'JoBridge şu anda reklam, davranışsal hedefleme veya 3. parti izleme çerezi kullanmamaktadır.'
+      },
+      {
+        heading: '2. Zorunlu Teknik Kayıtlar',
+        body: 'Tarayıcınızda yalnızca güvenli oturum yönetimi (JWT token) ve açık/koyu tema tercihinizi hatırlamak amacıyla yerel depolama (localStorage) kayıtları tutulur.'
+      },
+      {
+        heading: '3. Üçüncü Taraf Analitik Eklenmesi Durumu',
+        body: 'İleride analitik veya pazarlama çerezleri eklenmesi halinde açık rıza (Kabul Et / Reddet) tercih paneli devreye alınacaktır.'
+      }
+    ]
+  },
+  imprint: {
+    label: 'Künye',
+    title: 'Şirket Künyesi ve İletişim Bilgileri',
+    note: 'Taslak Yer Tutucu · Şirketleşme ve ETBİS/ticari bilgiler eklenecektir.',
+    sections: [
+      {
+        heading: 'Ticaret Unvanı',
+        body: '[Şirket Tam Unvanı A.Ş. / Ltd. Şti.]'
+      },
+      {
+        heading: 'MERSİS / Vergi Bilgileri',
+        body: 'MERSİS No: [0000-0000-0000-0000] · Vergi Dairesi / No: [Belirlenecek]'
+      },
+      {
+        heading: 'Adres & İletişim',
+        body: 'Adres: [Şehir / İlçe, Tam Adres] · E-posta: [iletisim@jobridge.example] · KEP: [kep@hs01.kep.tr]'
+      }
+    ]
+  }
+};
+
+const activeDoc = computed(() => docs[props.docKey] ?? docs.kvkk);
+const tabs = computed(() => Object.entries(docs).map(([key, item]) => ({ key, label: item.label })));
+
+function onKeydown(event) {
+  if (props.open && event.key === 'Escape') {
+    emit('close');
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+});
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="open" class="legal-modal" role="dialog" aria-modal="true" :aria-label="activeDoc.title">
+      <div class="legal-modal__backdrop" @click="emit('close')"></div>
+      <div class="legal-modal__panel">
+        <header class="legal-modal__head">
+          <div class="legal-modal__tabs" role="tablist">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              type="button"
+              class="legal-modal__tab"
+              :class="{ 'is-active': docKey === tab.key }"
+              @click="emit('select', tab.key)"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <button type="button" class="legal-modal__close" aria-label="Kapat" @click="emit('close')">×</button>
+        </header>
+
+        <div class="legal-modal__body">
+          <h2>{{ activeDoc.title }}</h2>
+          <p class="legal-modal__note">{{ activeDoc.note }}</p>
+          <div class="legal-modal__sections">
+            <section v-for="section in activeDoc.sections" :key="section.heading" class="legal-modal__section">
+              <h3>{{ section.heading }}</h3>
+              <p>{{ section.body }}</p>
+            </section>
+          </div>
+        </div>
+
+        <footer class="legal-modal__foot">
+          <button type="button" class="btn btn--primary btn--sm" @click="emit('close')">Anladım, kapat</button>
+        </footer>
+      </div>
+    </div>
+  </Teleport>
+</template>

@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
+import LegalModal from '../components/LegalModal.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -14,13 +15,22 @@ const mode = ref('login');
 const loading = ref(false);
 const error = ref('');
 const showPassword = ref(false);
+const legalOpen = ref(false);
+const legalDoc = ref('kvkk');
+
+function openLegal(key) {
+  legalDoc.value = key;
+  legalOpen.value = true;
+}
 
 const form = reactive({
   name: '',
   email: '',
   password: '',
   confirm: '',
-  role: 'candidate'
+  role: 'candidate',
+  acceptLegal: false,
+  acceptMarketing: false
 });
 
 const isRegister = computed(() => mode.value === 'register');
@@ -57,6 +67,11 @@ function validate() {
 
   if (isRegister.value && form.password !== form.confirm) {
     error.value = 'Şifreler eşleşmiyor.';
+    return false;
+  }
+
+  if (isRegister.value && !form.acceptLegal) {
+    error.value = 'Devam etmek için KVKK Aydınlatma Metni ve Kullanım Koşullarını onaylamanız gerekir.';
     return false;
   }
 
@@ -236,6 +251,24 @@ async function submit() {
           Şifre en az 8 karakter olmalı; en az bir harf ve bir rakam içermelidir.
         </p>
 
+        <div v-if="isRegister" class="consent-group">
+          <label class="consent-row">
+            <input v-model="form.acceptLegal" type="checkbox" />
+            <span>
+              <button type="button" class="text-link" @click.prevent="openLegal('kvkk')">KVKK Aydınlatma Metni</button>,
+              <button type="button" class="text-link" @click.prevent="openLegal('terms')">Kullanım Koşulları</button>
+              ve <button type="button" class="text-link" @click.prevent="openLegal('privacy')">Gizlilik Politikası</button>
+              kapsamında CV verilerimin işverenlerle ve AI eşleşme servisleriyle işlenmesini onaylıyorum.
+            </span>
+          </label>
+          <label class="consent-row">
+            <input v-model="form.acceptMarketing" type="checkbox" />
+            <span>
+              İYS kapsamında JoBridge duyuru ve yeni özellik bilgilendirmelerini e-posta ile almak istiyorum (opsiyonel).
+            </span>
+          </label>
+        </div>
+
         <p v-if="error" class="login__error">{{ error }}</p>
 
         <button type="submit" class="btn btn--primary btn--block" :disabled="loading">
@@ -247,5 +280,12 @@ async function submit() {
         </p>
       </form>
     </main>
+
+    <LegalModal
+      :open="legalOpen"
+      :doc-key="legalDoc"
+      @close="legalOpen = false"
+      @select="legalDoc = $event"
+    />
   </div>
 </template>
