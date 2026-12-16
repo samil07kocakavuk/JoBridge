@@ -87,7 +87,7 @@ onMounted(load);
 <template>
   <div class="page page--form">
     <PageHeader
-      :eyebrow="isEdit ? 'İşveren masası / İlan düzenle' : 'İşveren masası / Yeni ilan'"
+      :eyebrow="isEdit ? 'İşveren / İlan Düzenle' : 'İşveren / Yeni İlan'"
       :title="isEdit ? 'İlan düzenle' : 'Yeni ilan'"
       lead="Kurum içi ilan oluştur. Jooble ilanları otomatik içe aktarılır; bu form yalnızca size ait ilanlar içindir."
     >

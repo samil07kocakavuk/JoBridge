@@ -51,7 +51,7 @@ onMounted(load);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="İşveren masası / Başvurular"
+      eyebrow="İşveren / Başvurular"
       title="Başvurular"
       lead="Tüm ilanlarındaki adayları tek yerde incele. Karnesini aç, mesaj gönder veya mülakata al."
     >

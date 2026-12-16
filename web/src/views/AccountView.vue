@@ -34,7 +34,7 @@ async function removeAccount() {
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="İşveren masası / Hesap"
+      eyebrow="İşveren / Hesap"
       title="Hesap"
       lead="Hesap bilgilerin ve e-posta doğrulama durumun."
     />

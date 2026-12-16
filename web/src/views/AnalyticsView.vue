@@ -67,7 +67,7 @@ onMounted(load);
         <div class="stat">
           <p class="stat__label">Başvuru</p>
           <p class="stat__value">{{ data.totals.applications }}</p>
-          <p class="stat__note">{{ data.scope === 'employer' ? 'İlanlarında' : 'Tüm masada' }}</p>
+          <p class="stat__note">{{ data.scope === 'employer' ? 'İlanlarınızda' : 'Tüm platformda' }}</p>
         </div>
         <div class="stat">
           <p class="stat__label">Kısa liste + mülakat</p>
