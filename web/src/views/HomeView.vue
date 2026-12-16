@@ -185,8 +185,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="landing__hero-center">
-          <span class="landing__hero-badge">JoBridge Kariyer Platformu</span>
-          <h1 class="landing__title">
+          <h1 class="landing__title" style="margin-top: 0">
             Yeteneğini keşfet.<br />
             Doğru ekiple eşleş.<br />
             Kariyerine yön ver.
