@@ -49,7 +49,35 @@ const demoRoles = [
 
 const activeDemoKey = ref('frontend');
 const activeFeatureIndex = ref(0);
+const openFaqIndex = ref(0);
 const activeDemo = computed(() => demoRoles.find((item) => item.key === activeDemoKey.value) ?? demoRoles[0]);
+
+const faqItems = [
+  {
+    question: 'JoBridge nasıl çalışır?',
+    answer:
+      'Adaylar PDF/DOCX özgeçmişlerini yükleyip saniyeler içinde profil oluşturur; sistem kurum içi ve harici ilanları analiz ederek en uyumlu fırsatları sıralar. İşverenler ise gelen başvuruları uyum skoruna göre inceleyip tek merkezden ilerler.'
+  },
+  {
+    question: 'AI Eşleşme ve uyum skoru nasıl hesaplanır?',
+    answer:
+      'Her ilan için yetkinlik örtüşmesi, metin benzerliği ve deneyim uyumu ayrı ayrı ölçülür. 100 üzerinden net bir uyum skorunun yanında eksik yetkinlikleri gösteren bir Gap Raporu ve AI CV adaptasyon önerileri sunulur.'
+  },
+  {
+    question: 'JoBridge kimler için uygundur?',
+    answer:
+      'Doğru pozisyona odaklanmak isteyen adaylar, nitelikli aday havuzunu hızlıca filtrelemek isteyen işverenler ve teknik test ile mülakat takvimini tek akışta yönetmek isteyen İK ekipleri için tasarlanmıştır.'
+  },
+  {
+    question: 'Google Meet ve teknik değerlendirme süreci nasıl işler?',
+    answer:
+      'İşverenler Google Meet entegrasyonuyla doğrudan uygulama içinden mülakat planlayabilir ve adaylara otomatik görüşme bağlantısı iletebilir. Ayrıca pozisyona özel teknik doğrulama testleri de aynı akışta takip edilir.'
+  }
+];
+
+function toggleFaq(index) {
+  openFaqIndex.value = openFaqIndex.value === index ? -1 : index;
+}
 
 let revealObserver = null;
 
@@ -136,11 +164,7 @@ onBeforeUnmount(() => {
   <div v-if="!auth.isAuthenticated" class="landing">
     <header class="landing__header">
       <div class="landing__nav">
-        <nav class="landing__nav-links" aria-label="Sayfa içi menü">
-          <a href="#nasil-calisir">Nasıl Çalışır?</a>
-          <a href="#ai-eslesme">AI Eşleşme</a>
-          <a href="#roller">Kimler İçin?</a>
-        </nav>
+        <div class="landing__nav-spacer" aria-hidden="true"></div>
 
         <BrandLogo subtitle="" />
 
@@ -365,6 +389,35 @@ onBeforeUnmount(() => {
           </div>
           <strong>İK & Mülakat</strong>
           <p>Anlık mesajlaşma, bildirimler ve Google Meet takvim entegrasyonuyla hızlı karar alın.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sss" class="landing__faq landing__reveal">
+      <div class="landing__faq-head">
+        <p class="eyebrow">Sık Sorulan Sorular</p>
+        <h2>Merak edilenler</h2>
+      </div>
+
+      <div class="landing__faq-list">
+        <div
+          v-for="(item, index) in faqItems"
+          :key="item.question"
+          class="landing__faq-item"
+          :class="{ 'is-open': openFaqIndex === index }"
+        >
+          <button
+            type="button"
+            class="landing__faq-q"
+            :aria-expanded="openFaqIndex === index"
+            @click="toggleFaq(index)"
+          >
+            <span>{{ item.question }}</span>
+            <span class="landing__faq-icon" aria-hidden="true">{{ openFaqIndex === index ? '−' : '+' }}</span>
+          </button>
+          <div v-if="openFaqIndex === index" class="landing__faq-a">
+            <p>{{ item.answer }}</p>
+          </div>
         </div>
       </div>
     </section>
