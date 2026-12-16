@@ -229,11 +229,11 @@ onMounted(async () => {
     <PageHeader
       eyebrow="Masa / İlan akışı"
       title="İlanlar"
-      lead="Masadaki ilanlarda, Jooble'da veya şirket kariyerlerinde ara; şehirle daralt. Uygun ilanı aç, skorunu gör ve başvur."
+      lead="JoBridge ilanlarında, Jooble'da veya şirket kariyerlerinde ara; şehre göre filtrele. Uygun ilanı aç, uyum skorunu gör ve başvur."
     >
       <template #meta>
         <div class="page-head__meta">
-          <span>Masadaki {{ jobs.length }} ilan</span>
+          <span>Platformda {{ jobs.length }} ilan</span>
           <span>Jooble + Lever</span>
         </div>
       </template>
@@ -285,10 +285,10 @@ onMounted(async () => {
     <div class="search-note">
       <span>
         <template v-if="filters.q || filters.city">
-          “{{ [filters.q, filters.city].filter(Boolean).join(' · ') }}” için masada {{ jobs.length }} sonuç
+          “{{ [filters.q, filters.city].filter(Boolean).join(' · ') }}” için {{ jobs.length }} sonuç
         </template>
         <template v-else>
-          Masadaki ilanlar · {{ jobs.length }} kayıt
+          Platformdaki ilanlar · {{ jobs.length }} kayıt
         </template>
       </span>
       <span v-if="auth.isCandidate" class="search-note__hint">
@@ -429,7 +429,7 @@ onMounted(async () => {
 
     <div class="results-bar">
       <p class="mono small muted">
-        {{ mode === 'recommended' ? 'Bana uygun' : 'Masadaki ilanlar' }} · {{ jobs.length }} kayıt · {{ displayJobs.length }} gösteriliyor
+        {{ mode === 'recommended' ? 'Bana uygun' : 'Platformdaki ilanlar' }} · {{ jobs.length }} kayıt · {{ displayJobs.length }} gösteriliyor
       </p>
       <p class="mono small muted results-bar__meta">
         {{ filters.city ? `Şehir: ${filters.city}` : 'Tüm şehirler' }} · {{ mode === 'recommended' ? 'Skor ↓' : 'Yeni → eski' }}

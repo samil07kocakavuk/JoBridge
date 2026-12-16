@@ -401,7 +401,7 @@ onMounted(load);
 
 .tailor-block {
   padding: 10px 12px;
-  border: 1px solid var(--border, #e2e4dd);
+  border: 1px solid var(--line);
   border-radius: 6px;
 }
 
