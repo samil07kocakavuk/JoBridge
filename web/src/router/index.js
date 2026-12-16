@@ -24,12 +24,14 @@ const AnalyticsView = () => import('../views/AnalyticsView.vue');
 const AdminView = () => import('../views/AdminView.vue');
 const ApplicantsView = () => import('../views/ApplicantsView.vue');
 const MeetView = () => import('../views/MeetView.vue');
+const EmployerStartView = () => import('../views/EmployerStartView.vue');
 
 const routes = [
   { path: '/', name: 'home', component: HomeView },
   { path: '/candidate', name: 'candidate-home', component: HomeView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer', name: 'employer-home', component: HomeView, meta: { requiresAuth: true, employer: true } },
   { path: '/login', name: 'login', component: LoginView },
+  { path: '/employer-start', name: 'employer-start', component: EmployerStartView },
   { path: '/verify-email', name: 'verify-email', component: VerifyEmailView, meta: { requiresAuth: true } },
   { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true, employer: true } },
   { path: '/cvs', name: 'cvs', component: CvListView, meta: { requiresAuth: true, candidate: true } },
