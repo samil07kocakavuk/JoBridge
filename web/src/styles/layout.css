@@ -340,19 +340,18 @@
   width: 36px;
   height: 36px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 0;
+  background: transparent;
   color: var(--ink-2);
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  transition: border-color 150ms var(--ease), background 150ms var(--ease), color 150ms var(--ease);
+  transition: color 150ms var(--ease), transform 150ms var(--ease);
 }
 
 .theme-toggle:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
-  color: var(--ink);
+  background: transparent;
+  color: var(--accent);
 }
 
 .topbar__date {
