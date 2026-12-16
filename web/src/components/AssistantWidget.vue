@@ -15,7 +15,7 @@ const sending = ref(false);
 const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
-const assistantTitle = computed(() => (auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Aday Asistanı' : 'Masa Asistanı'));
+const assistantTitle = computed(() => (auth.isEmployer ? 'JoBridge İşveren Asistanı' : auth.isCandidate ? 'JoBridge Kariyer Asistanı' : 'JoBridge Asistan'));
 const greeting = () => auth.isEmployer
   ? 'Merhaba. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
   : 'Merhaba. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
@@ -238,7 +238,7 @@ watch(open, (value) => {
       AI
     </button>
 
-    <section v-else class="assistant__panel" aria-label="Masa asistanı">
+    <section v-else class="assistant__panel" aria-label="JoBridge Asistan">
       <header class="assistant__head">
         <div>
           <p class="mono small muted">{{ assistantTitle }}</p>
