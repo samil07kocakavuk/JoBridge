@@ -659,7 +659,7 @@ textarea.input {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
+  background: transparent;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
@@ -679,6 +679,16 @@ textarea.input {
   pointer-events: none;
   transform-origin: top left;
   color: #ffffff;
+}
+
+.assistant__bg-fly {
+  position: fixed;
+  z-index: 99;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  box-shadow: 0 16px 34px -12px rgba(37, 99, 235, 0.72), 0 4px 12px rgba(15, 23, 42, 0.16);
 }
 
 @media (hover: hover) {
@@ -733,6 +743,10 @@ textarea.input {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+}
+
+.assistant__head.is-morphing-bg {
+  background: transparent;
 }
 
 .assistant__head-left {
