@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
@@ -80,6 +80,14 @@ const openFaqIndex = ref(0);
 const showAllCategories = ref(false);
 const legalOpen = ref(false);
 const legalDoc = ref('kvkk');
+const heroSearch = reactive({ q: '', city: '' });
+
+function submitHeroSearch() {
+  const query = {};
+  if (heroSearch.q.trim()) query.q = heroSearch.q.trim();
+  if (heroSearch.city.trim()) query.city = heroSearch.city.trim();
+  router.push({ name: 'jobs', query });
+}
 
 const jobCategories = [
   'Mühendislik',
@@ -307,6 +315,36 @@ onBeforeUnmount(() => {
             Özgeçmişinizi yapılandırın, canlı ilanlarla yetkinlik bazlı eşleşin ve
             başvurudan Google Meet mülakatına kadar tüm süreci tek merkezden yönetin.
           </p>
+
+          <form class="landing__hero-search" role="search" @submit.prevent="submitHeroSearch">
+            <label class="landing__hero-search-field">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                v-model="heroSearch.q"
+                type="search"
+                aria-label="Pozisyon, yetkinlik veya şirket"
+                placeholder="Pozisyon, yetkinlik veya şirket"
+              />
+            </label>
+            <span class="landing__hero-search-sep" aria-hidden="true"></span>
+            <label class="landing__hero-search-field landing__hero-search-field--city">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <input
+                v-model="heroSearch.city"
+                type="text"
+                aria-label="Şehir veya Uzaktan"
+                placeholder="Şehir veya Uzaktan"
+              />
+            </label>
+            <button type="submit" class="landing__hero-search-btn">İlan Ara</button>
+          </form>
+
           <div class="landing__cta">
             <button type="button" class="btn btn--hero-light" @click="handleGoogleContinue">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
