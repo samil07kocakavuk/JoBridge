@@ -626,7 +626,7 @@ textarea.input {
   align-items: center;
   gap: 7px;
   padding: 14px 18px 14px 14px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
   color: #ffffff;
@@ -688,7 +688,7 @@ textarea.input {
   z-index: 99;
   pointer-events: none;
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
   box-shadow: 0 16px 34px -12px rgba(37, 99, 235, 0.72), 0 4px 12px rgba(15, 23, 42, 0.16);
 }
