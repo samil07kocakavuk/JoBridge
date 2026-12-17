@@ -206,9 +206,20 @@
   transition: fill 160ms var(--ease), opacity 150ms var(--ease);
 }
 
+.sidebar__icon > * {
+  transition: fill 160ms var(--ease), stroke 160ms var(--ease);
+}
+
 .sidebar__link.is-active .sidebar__icon {
   opacity: 1;
+}
+
+.sidebar__link.is-active .sidebar__icon .icon-fill {
   fill: currentColor;
+}
+
+.sidebar__link.is-active .sidebar__icon .icon-fold {
+  stroke: var(--chrome-bg);
 }
 
 .sidebar__footer {
