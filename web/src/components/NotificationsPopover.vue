@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
+  clearNotifications,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead
@@ -17,6 +18,7 @@ const { t } = useLocale();
 const notifications = ref([]);
 const loading = ref(true);
 const markingAll = ref(false);
+const clearing = ref(false);
 let offRealtime = null;
 
 const unreadCount = computed(() => notifications.value.filter((item) => !item.readAt).length);
@@ -72,6 +74,20 @@ async function markAll() {
   }
 }
 
+async function clearAll() {
+  clearing.value = true;
+  try {
+    await clearNotifications();
+    notifications.value = [];
+    window.dispatchEvent(new Event('notifications:refresh'));
+    ElMessage.success(t('notifications.cleared'));
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    clearing.value = false;
+  }
+}
+
 onMounted(async () => {
   await load();
   offRealtime = subscribeRealtime(({ event, data }) => {
@@ -88,22 +104,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="notifications-popover" role="dialog" aria-label="Bildirimler">
-    <div class="notifications-popover__head">
-      <div class="notifications-popover__title">
-        <strong>{{ t('notifications.title') }}</strong>
-        <span v-if="unreadCount" class="notifications-popover__count">{{ unreadCount }}</span>
-      </div>
-      <button
-        type="button"
-        class="notifications-popover__mark"
-        :disabled="markingAll || !unreadCount"
-        @click="markAll"
-      >
-        {{ markingAll ? t('notifications.marking') : t('notifications.markAll') }}
-      </button>
-    </div>
-
+  <div class="notifications-popover" role="dialog" :aria-label="t('notifications.title')">
     <div class="notifications-popover__body">
       <div v-if="loading" class="notifications-popover__loading">
         <div class="skeleton skeleton--row"></div>
@@ -133,6 +134,26 @@ onBeforeUnmount(() => {
           <span class="notification-row__date">{{ formatDate(notification.createdAt) }}</span>
         </button>
       </div>
+    </div>
+
+    <div v-if="!loading && notifications.length" class="notifications-popover__actions">
+      <button
+        v-if="notifications.length > 1 && unreadCount"
+        type="button"
+        class="notifications-popover__action"
+        :disabled="markingAll"
+        @click="markAll"
+      >
+        {{ markingAll ? t('notifications.marking') : t('notifications.markAll') }}
+      </button>
+      <button
+        type="button"
+        class="notifications-popover__action notifications-popover__action--danger"
+        :disabled="clearing"
+        @click="clearAll"
+      >
+        {{ clearing ? t('notifications.clearing') : t('notifications.clear') }}
+      </button>
     </div>
   </div>
 </template>

@@ -31,6 +31,14 @@ router.post(
   })
 );
 
+router.delete(
+  '/',
+  asyncHandler(async (req, res) => {
+    const result = await notificationsService.clearNotifications(req.user.sub);
+    res.json({ data: result });
+  })
+);
+
 router.patch(
   '/:id/read',
   asyncHandler(async (req, res) => {
