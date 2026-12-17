@@ -1544,6 +1544,16 @@
   gap: 10px;
 }
 
+.jobs-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.jobs-more__btn {
+  min-width: 120px;
+}
+
 .job-card {
   padding: 16px 18px;
   border-radius: var(--radius-md);
