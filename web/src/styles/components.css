@@ -730,15 +730,18 @@ textarea.input {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: 1px solid rgba(37, 99, 235, 0.24);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 52px -16px rgba(37, 99, 235, 0.42), var(--shadow-lg);
+  box-shadow: 0 24px 52px -16px rgba(37, 99, 235, 0.32), var(--shadow-lg);
   overflow: hidden;
   transform-origin: bottom right;
 }
 
 .assistant__head {
-  padding: 14px 12px 14px 16px;
+  margin: 8px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid rgba(37, 99, 235, 0.34);
+  border-radius: var(--radius-md);
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
   color: #ffffff;
   display: flex;
@@ -749,6 +752,7 @@ textarea.input {
 
 .assistant__head.is-morphing-bg {
   background: transparent;
+  border-color: transparent;
 }
 
 .assistant__head-left {

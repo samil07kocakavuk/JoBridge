@@ -311,6 +311,8 @@ async function openAssistant() {
   const head = headRef.value;
   const targetRect = headBrandRef.value?.getBoundingClientRect();
   const headerRect = head?.getBoundingClientRect();
+  const panelRect = panel?.getBoundingClientRect();
+  const headerRadius = head ? getComputedStyle(head).borderRadius : '12px';
   await scrollToEnd();
 
   if (reduceMotion || !panel) return;
@@ -319,13 +321,15 @@ async function openAssistant() {
   const animations = [];
   const extraNodes = [];
 
+  const panelStartTop = panelRect && fabRect ? Math.max(0, panelRect.height - fabRect.height) : 0;
+  const panelStartLeft = panelRect && fabRect ? Math.max(0, panelRect.width - fabRect.width) : 0;
   panel.animate(
     [
-      { opacity: 0, transform: 'translate(16px, 22px) scale(0.94)' },
-      { opacity: 1, transform: 'translate(0, 0) scale(1)' }
+      { clipPath: `inset(${panelStartTop}px 0px 0px ${panelStartLeft}px round 999px)` },
+      { clipPath: 'inset(0px 0px 0px 0px round 16px)' }
     ],
     {
-      duration: 720,
+      duration: 700,
       easing,
       fill: 'backwards'
     }
@@ -369,7 +373,7 @@ async function openAssistant() {
           top: `${headerRect.top}px`,
           width: `${headerRect.width}px`,
           height: `${headerRect.height}px`,
-          borderRadius: '16px 16px 0 0',
+          borderRadius: headerRadius,
           boxShadow: '0 0 0 0 rgba(37, 99, 235, 0), 0 0 0 0 rgba(15, 23, 42, 0)'
         }
       ],
