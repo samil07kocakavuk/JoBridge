@@ -240,6 +240,10 @@ export function markAllNotificationsRead() {
   return apiFetch('/notifications/read-all', { method: 'POST' });
 }
 
+export function clearNotifications() {
+  return apiFetch('/notifications', { method: 'DELETE' });
+}
+
 export function getAnalyticsOverview() {
   return apiFetch('/analytics/overview');
 }
