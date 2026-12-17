@@ -276,7 +276,7 @@
   min-width: 38px;
   min-height: 38px;
   padding: 2px;
-  border: 2px solid var(--muted);
+  border: 2px solid var(--line-strong);
   border-radius: 50%;
   display: block;
   box-sizing: border-box;
@@ -289,7 +289,7 @@
 }
 
 .user-avatar-ring--passive {
-  border-color: var(--muted);
+  border-color: var(--line-strong);
 }
 
 .user-avatar-ring--employer {
@@ -332,20 +332,21 @@
   flex-direction: column;
 }
 
-.sidebar__role {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
-  line-height: 1.2;
-}
-
-.sidebar__email {
-  margin-top: 2px;
-  font-size: 0.82rem;
+.sidebar__user-name {
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--ink);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__user-email {
+  margin-top: 3px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -622,19 +623,6 @@
   position: absolute;
   top: 5px;
   left: 0;
-}
-
-.topbar__crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-
-.topbar__crumb strong {
-  color: var(--ink);
-  font-weight: 600;
 }
 
 .topbar__verify {
