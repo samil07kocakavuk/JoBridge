@@ -15,10 +15,13 @@ const sending = ref(false);
 const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
-const assistantTitle = computed(() => (auth.isEmployer ? 'JoBridge İşveren Asistanı' : auth.isCandidate ? 'JoBridge Kariyer Asistanı' : 'JoBridge Asistan'));
+const assistantTitle = computed(() => 'JoBot');
+const assistantRoleLabel = computed(() =>
+  auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
+);
 const greeting = () => auth.isEmployer
-  ? 'Merhaba. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
-  : 'Merhaba. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
+  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
+  : 'Merhaba, ben JoBot. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -40,7 +43,7 @@ const contextLabel = computed(() => {
   if (context.value.jobId) return 'İlan bağlamı açık';
   if (context.value.cvId) return 'CV bağlamı açık';
   if (context.value.conversationId) return 'Konuşma bağlamı açık';
-  return assistantTitle.value;
+  return assistantRoleLabel.value;
 });
 
 watch(
@@ -232,13 +235,24 @@ watch(open, (value) => {
       v-if="!open"
       type="button"
       class="assistant__fab"
-      aria-label="Masa asistanını aç"
+      aria-label="JoBot'u aç"
       @click="openAssistant"
     >
-      AI
+      <span class="assistant__fab-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="8" width="16" height="11" rx="3.5" />
+          <path d="M12 8V5" />
+          <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
+          <path d="M9.5 16.2h5" />
+          <path d="M2.5 12v3M21.5 12v3" />
+        </svg>
+      </span>
+      <span class="assistant__fab-label">JoBot</span>
     </button>
 
-    <section v-else class="assistant__panel" aria-label="JoBridge Asistan">
+    <section v-else class="assistant__panel" aria-label="JoBot">
       <header class="assistant__head">
         <div>
           <p class="mono small muted">{{ assistantTitle }}</p>
