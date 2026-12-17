@@ -85,7 +85,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Masa / Bildirimler"
       title="Bildirimler"
       lead="Başvuru, durum değişikliği, mesaj ve teknik test hareketleri."
     >

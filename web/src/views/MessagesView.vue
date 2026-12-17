@@ -192,7 +192,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Masa / Mesajlar"
       :title="pageTitle"
       :lead="pageLead"
     >

@@ -117,7 +117,6 @@ onMounted(load);
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Aday / Profil"
       title="Profil"
       lead="CV'lerinin üstünde duran ortak kimlik. Başlık, özet, şehir ve bağlantılar burada."
     >
