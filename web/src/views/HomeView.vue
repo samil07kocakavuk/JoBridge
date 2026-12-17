@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
-import { listApplications, listCvs, listJobs } from '../api';
+import { getGoogleAuthUrl, listApplications, listCvs, listJobs } from '../api';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import BrandLogo from '../components/BrandLogo.vue';
@@ -108,9 +108,13 @@ function selectCategory(category) {
   router.push({ name: 'jobs', query: { q: category } });
 }
 
-function handleGoogleContinue() {
-  ElMessage.info('Google ile tek tık giriş yakında aktif olacak. Şimdilik e-posta ile devam edebilirsiniz.');
-  router.push({ name: 'login', query: { mode: 'register' } });
+async function handleGoogleContinue() {
+  try {
+    const result = await getGoogleAuthUrl({ role: 'candidate' });
+    window.location.href = result.url;
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
 }
 
 function openLegal(key) {

@@ -37,6 +37,14 @@ export const usersRepository = {
     store.delete(id);
   },
 
+  async markEmailVerified(id) {
+    const user = store.get(id);
+    if (!user) return null;
+    user.emailVerified = true;
+    user.updatedAt = new Date().toISOString();
+    return toPublicUser(user);
+  },
+
   createWithPassword,
   findById,
   findByEmailWithPassword
