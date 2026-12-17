@@ -3,21 +3,25 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
+import en from 'element-plus/es/locale/lang/en';
 import { useAuthStore } from './stores/auth';
-import { getProfile, getUnreadNotificationCount } from './api';
+import { getProfile, getUnreadNotificationCount, updateProfile } from './api';
+import { useLocale } from './composables/useLocale';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
-const SEEKING_STORAGE_PREFIX = 'jobridge-job-seeking:';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { locale, t } = useLocale();
+const elementLocale = computed(() => (locale.value === 'en' ? en : tr));
 const navOpen = ref(false);
 const sidebarCollapsed = ref(false);
 const isSeekingJob = ref(true);
+const seekingSaving = ref(false);
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
 const islandRef = ref(null);
@@ -28,23 +32,20 @@ const unreadNotifications = ref(0);
 let unreadTimer = null;
 let offRealtime = null;
 
-function loadSeekingPreference() {
-  const key = `${SEEKING_STORAGE_PREFIX}${auth.user?.id || 'default'}`;
+async function toggleSeekingJob() {
+  if (!auth.isCandidate || seekingSaving.value) return;
+  const previous = isSeekingJob.value;
+  const next = !previous;
+  isSeekingJob.value = next;
+  seekingSaving.value = true;
   try {
-    const raw = window.localStorage.getItem(key);
-    isSeekingJob.value = raw === null ? true : raw === '1';
-  } catch {
-    isSeekingJob.value = true;
-  }
-}
-
-function toggleSeekingJob() {
-  isSeekingJob.value = !isSeekingJob.value;
-  const key = `${SEEKING_STORAGE_PREFIX}${auth.user?.id || 'default'}`;
-  try {
-    window.localStorage.setItem(key, isSeekingJob.value ? '1' : '0');
-  } catch {
-    // Ignore storage restrictions.
+    const profile = await updateProfile({ isSeeking: next });
+    isSeekingJob.value = profile?.isSeeking !== false;
+  } catch (error) {
+    isSeekingJob.value = previous;
+    ElMessage.error(error?.message || t('user.seeking'));
+  } finally {
+    seekingSaving.value = false;
   }
 }
 
@@ -84,39 +85,39 @@ const navItems = computed(() => {
     items.push({
       to: auth.isEmployer ? '/employer' : '/candidate',
       icon: 'home',
-      label: 'Ana Sayfa',
+      label: t('nav.home'),
       names: ['candidate-home', 'employer-home', 'home']
     });
   }
   items.push({
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
     icon: 'briefcase',
-    label: auth.isEmployer ? 'İlanlarım' : 'İlanlar',
+    label: auth.isEmployer ? t('nav.myJobs') : t('nav.jobs'),
     names: ['jobs', 'employer-jobs', 'employer-job-detail', 'job-detail', 'job-edit', 'job-applicants']
   });
 
   if (auth.isCandidate) {
     items.push(
-      { to: '/cvs', icon: 'file', label: "CV'ler", names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
-      { to: '/applications', icon: 'layers', label: 'Başvurular', names: ['applications'] },
-      { to: '/messages', icon: 'message', label: 'Mesajlar', names: ['messages'] }
+      { to: '/cvs', icon: 'file', label: t('nav.cvs'), names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
+      { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
+      { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
     );
   }
 
   if (auth.isEmployer) {
     items.push(
-      { to: '/employer/applications', icon: 'layers', label: 'Başvurular', names: ['employer-applications'] },
-      { to: '/messages', icon: 'message', label: 'Mesajlar', names: ['messages'] },
-      { to: '/analytics', icon: 'chart', label: 'Analitik', names: ['analytics'] },
-      { to: '/meet', icon: 'video', label: 'Mülakatlar', names: ['meet'] }
+      { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
+      { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
+      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
+      { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
   }
 
   if (auth.isAdmin) {
     items.push(
-      { to: '/analytics', icon: 'chart', label: 'Analitik', names: ['analytics'] },
-      { to: '/admin', icon: 'shield', label: 'Yönetim', names: ['admin'] },
-      { to: '/meet', icon: 'video', label: 'Mülakatlar', names: ['meet'] }
+      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
+      { to: '/admin', icon: 'shield', label: t('nav.admin'), names: ['admin'] },
+      { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
   }
 
@@ -150,18 +151,26 @@ async function updateNavIndicator() {
 async function refreshProfileAvatar() {
   if (!auth.isAuthenticated || !auth.isCandidate) {
     profilePhotoUrl.value = '';
+    isSeekingJob.value = true;
     return;
   }
   try {
     const profile = await getProfile();
     profilePhotoUrl.value = profile?.photoUrl || '';
+    isSeekingJob.value = profile?.isSeeking !== false;
   } catch {
     profilePhotoUrl.value = '';
+    isSeekingJob.value = true;
   }
 }
 
 function handleProfileUpdated(event) {
-  profilePhotoUrl.value = event?.detail?.photoUrl || '';
+  const detail = event?.detail;
+  if (!detail) return;
+  profilePhotoUrl.value = detail.photoUrl || '';
+  if (typeof detail.isSeeking === 'boolean') {
+    isSeekingJob.value = detail.isSeeking;
+  }
 }
 
 async function refreshUnread() {
@@ -226,13 +235,11 @@ watch(
   () => [auth.user?.id, navItems.value.length],
   () => {
     navLinkRefs.value = [];
-    loadSeekingPreference();
     updateNavIndicator();
   }
 );
 
 onMounted(async () => {
-  loadSeekingPreference();
   updateNavIndicator();
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
@@ -282,7 +289,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <el-config-provider :locale="tr">
+  <el-config-provider :locale="elementLocale">
     <div v-if="!auth.isAuthenticated" class="public">
       <router-view />
     </div>
@@ -290,14 +297,14 @@ onBeforeUnmount(() => {
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
       <header class="topbar">
         <div class="topbar__left">
-          <button type="button" class="nav-toggle" aria-label="Menüyü aç" @click="navOpen = true">
+          <button type="button" class="nav-toggle" :aria-label="t('menu.open')" @click="navOpen = true">
             <span></span>
           </button>
           <button
             type="button"
             class="sidebar__collapse-btn"
-            :aria-label="sidebarCollapsed ? 'Sol paneli genişlet' : 'Sol paneli daralt'"
-            :title="sidebarCollapsed ? 'Genişlet' : 'Daralt'"
+            :aria-label="sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')"
+            :title="sidebarCollapsed ? t('sidebar.expandShort') : t('sidebar.collapseShort')"
             @click="toggleSidebarCollapse"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -316,9 +323,9 @@ onBeforeUnmount(() => {
             to="/verify-email"
             class="topbar__verify"
           >
-            E-postanı doğrula
+            {{ t('topbar.verify') }}
           </router-link>
-          <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler" title="Bildirimler">
+          <router-link to="/notifications" class="topbar__bell" :aria-label="t('notifications.title')" :title="t('notifications.title')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
@@ -331,7 +338,7 @@ onBeforeUnmount(() => {
       <aside class="sidebar" :class="{ 'is-open': navOpen, 'is-collapsed': sidebarCollapsed }">
         <div class="sidebar__mobile-head">
           <BrandLogo subtitle="" />
-          <button type="button" class="sidebar__close" aria-label="Menüyü kapat" @click="navOpen = false">
+          <button type="button" class="sidebar__close" :aria-label="t('menu.close')" @click="navOpen = false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
@@ -340,7 +347,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="sidebar__section">
-          <nav class="sidebar__nav" aria-label="Ana menü">
+          <nav class="sidebar__nav" :aria-label="t('menu.main')">
             <span class="sidebar__nav-indicator" :style="navIndicatorStyle" aria-hidden="true"></span>
             <router-link
               v-for="(item, index) in navItems"
@@ -367,18 +374,19 @@ onBeforeUnmount(() => {
 
         <div ref="userMenuRef" class="sidebar__footer">
           <Transition name="user-popover">
-            <div v-if="userMenuOpen" class="user-popover" role="menu" aria-label="Kullanıcı menüsü">
+            <div v-if="userMenuOpen" class="user-popover" role="menu" :aria-label="t('menu.user')">
               <template v-if="auth.isCandidate">
                 <button
                   type="button"
                   class="user-popover__status"
                   role="menuitemcheckbox"
                   :aria-checked="isSeekingJob"
+                  :disabled="seekingSaving"
                   @click="toggleSeekingJob"
                 >
                   <span class="user-popover__status-left">
                     <span class="user-popover__dot" :class="{ 'is-on': isSeekingJob }" aria-hidden="true"></span>
-                    <span>Aktif iş arıyorum</span>
+                    <span>{{ t('user.seeking') }}</span>
                   </span>
                   <span class="user-popover__switch" :class="{ 'is-on': isSeekingJob }" aria-hidden="true">
                     <span></span>
@@ -392,7 +400,7 @@ onBeforeUnmount(() => {
                   <circle cx="12" cy="8" r="4" />
                   <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
                 </svg>
-                <span>Profil</span>
+                <span>{{ t('user.profile') }}</span>
               </button>
 
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/account')">
@@ -400,8 +408,10 @@ onBeforeUnmount(() => {
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
-                <span>Settings</span>
+                <span>{{ t('user.settings') }}</span>
               </button>
+
+              <div class="user-popover__divider" aria-hidden="true"></div>
 
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/help')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -409,10 +419,8 @@ onBeforeUnmount(() => {
                   <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
                   <path d="M12 17h.01" />
                 </svg>
-                <span>Help Center</span>
+                <span>{{ t('user.help') }}</span>
               </button>
-
-              <div class="user-popover__divider" aria-hidden="true"></div>
 
               <button type="button" class="user-popover__item user-popover__item--danger" role="menuitem" @click="logout">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -420,7 +428,7 @@ onBeforeUnmount(() => {
                   <polyline points="16 17 21 12 16 7" />
                   <line x1="21" y1="12" x2="9" y2="12" />
                 </svg>
-                <span>Sign out</span>
+                <span>{{ t('user.signOut') }}</span>
               </button>
             </div>
           </Transition>
@@ -471,7 +479,7 @@ onBeforeUnmount(() => {
         v-if="navOpen"
         type="button"
         class="sidebar-scrim"
-        aria-label="Menüyü kapat"
+        :aria-label="t('menu.close')"
         @click="navOpen = false"
       ></button>
 
@@ -483,8 +491,8 @@ onBeforeUnmount(() => {
             </main>
 
             <footer class="app-footer">
-              <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
-              <span>Aday & İşveren Platformu</span>
+              <span>{{ t('footer.tagline') }}</span>
+              <span>{{ t('footer.subtitle') }}</span>
             </footer>
           </div>
         </div>
