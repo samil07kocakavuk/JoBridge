@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   listConversations,
@@ -15,7 +15,6 @@ import { subscribeRealtime } from '../realtime';
 
 const auth = useAuthStore();
 const route = useRoute();
-const router = useRouter();
 
 const conversations = ref([]);
 const selectedId = ref('');
@@ -194,13 +193,7 @@ onBeforeUnmount(() => {
     <PageHeader
       :title="pageTitle"
       :lead="pageLead"
-    >
-      <template #actions>
-        <button type="button" class="btn btn--ghost" @click="router.push({ name: 'notifications' })">
-          Bildirimler
-        </button>
-      </template>
-    </PageHeader>
+    />
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>

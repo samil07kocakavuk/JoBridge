@@ -10,6 +10,7 @@ import { useLocale } from './composables/useLocale';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
+import NotificationsPopover from './components/NotificationsPopover.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
 
@@ -23,7 +24,9 @@ const sidebarCollapsed = ref(false);
 const isSeekingJob = ref(true);
 const seekingSaving = ref(false);
 const userMenuOpen = ref(false);
+const notificationsOpen = ref(false);
 const userMenuRef = ref(null);
+const notificationsMenuRef = ref(null);
 const islandRef = ref(null);
 const navLinkRefs = ref([]);
 const navIndicatorStyle = ref({ transform: 'translateY(0px)', height: '40px', opacity: '0' });
@@ -192,8 +195,19 @@ function goFromUserMenu(path) {
   router.push(path);
 }
 
+function toggleUserMenu() {
+  userMenuOpen.value = !userMenuOpen.value;
+  if (userMenuOpen.value) notificationsOpen.value = false;
+}
+
+function toggleNotifications() {
+  notificationsOpen.value = !notificationsOpen.value;
+  if (notificationsOpen.value) userMenuOpen.value = false;
+}
+
 function logout() {
   userMenuOpen.value = false;
+  notificationsOpen.value = false;
   auth.logout();
   ElMessage.closeAll();
   router.push({ name: 'login' });
@@ -201,6 +215,7 @@ function logout() {
 
 function handleUnauthorized() {
   userMenuOpen.value = false;
+  notificationsOpen.value = false;
   auth.logout();
   ElMessage.closeAll();
   if (route.name !== 'login') {
@@ -209,16 +224,22 @@ function handleUnauthorized() {
 }
 
 function handleDocumentClick(event) {
-  if (!userMenuOpen.value) return;
-  if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
+  if (userMenuOpen.value && userMenuRef.value && !userMenuRef.value.contains(event.target)) {
     userMenuOpen.value = false;
+  }
+  if (
+    notificationsOpen.value &&
+    notificationsMenuRef.value &&
+    !notificationsMenuRef.value.contains(event.target)
+  ) {
+    notificationsOpen.value = false;
   }
 }
 
 function handleKeydown(event) {
-  if (event.key === 'Escape' && userMenuOpen.value) {
-    userMenuOpen.value = false;
-  }
+  if (event.key !== 'Escape') return;
+  if (userMenuOpen.value) userMenuOpen.value = false;
+  if (notificationsOpen.value) notificationsOpen.value = false;
 }
 
 watch(
@@ -226,6 +247,7 @@ watch(
   () => {
     navOpen.value = false;
     userMenuOpen.value = false;
+    notificationsOpen.value = false;
     if (islandRef.value) islandRef.value.scrollTop = 0;
     updateNavIndicator();
   }
@@ -325,13 +347,27 @@ onBeforeUnmount(() => {
           >
             {{ t('topbar.verify') }}
           </router-link>
-          <router-link to="/notifications" class="topbar__bell" :aria-label="t('notifications.title')" :title="t('notifications.title')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-            </svg>
-            <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
-          </router-link>
+          <div ref="notificationsMenuRef" class="topbar__notifications">
+            <button
+              type="button"
+              class="topbar__bell"
+              :class="{ 'is-open': notificationsOpen }"
+              :aria-expanded="notificationsOpen"
+              aria-haspopup="dialog"
+              :aria-label="t('notifications.title')"
+              :title="t('notifications.title')"
+              @click="toggleNotifications"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
+            </button>
+            <Transition name="notifications-popover">
+              <NotificationsPopover v-if="notificationsOpen" @close="notificationsOpen = false" />
+            </Transition>
+          </div>
         </div>
       </header>
 
@@ -440,7 +476,7 @@ onBeforeUnmount(() => {
             :aria-expanded="userMenuOpen"
             aria-haspopup="menu"
             :title="sidebarCollapsed ? `${displayName} · ${auth.user?.email || ''}` : undefined"
-            @click="userMenuOpen = !userMenuOpen"
+            @click="toggleUserMenu"
           >
             <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
               <img
