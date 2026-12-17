@@ -7,7 +7,7 @@
   color-scheme: light;
 
   /* Surfaces */
-  --chrome-bg: #e9eef5;
+  --chrome-bg: var(--surface);
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-2: #f1f5f9;
@@ -95,12 +95,12 @@
 html.dark {
   color-scheme: dark;
 
-  --chrome-bg: #05080e;
-  --bg: #0c1220;
-  --surface: #131c2e;
-  --surface-2: #1b273d;
-  --surface-3: #293852;
-  --surface-elevated: #172238;
+  --chrome-bg: var(--surface);
+  --bg: #090d16;
+  --surface: #111827;
+  --surface-2: #1e293b;
+  --surface-3: #334155;
+  --surface-elevated: #162032;
 
   --ink: #f8fafc;
   --ink-2: #cbd5e1;
