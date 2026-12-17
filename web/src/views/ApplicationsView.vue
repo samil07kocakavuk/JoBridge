@@ -74,7 +74,6 @@ onMounted(load);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Aday / Başvurular"
       title="Başvurular"
       lead="Başvuru durumun ve uyum skorların tek defterde. Kısa liste ve mülakat sinyallerini buradan oku."
     >

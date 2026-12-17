@@ -45,7 +45,6 @@ onMounted(load);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Masa / Analitik"
       title="Analitik"
       lead="Şehir × yetkinlik talebi, dönüşüm hunisi ve en çok aranan yetkinlikler."
     />

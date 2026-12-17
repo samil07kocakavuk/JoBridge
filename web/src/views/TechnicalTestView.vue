@@ -123,7 +123,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Aday / Teknik Değerlendirme"
       title="Teknik test"
       lead="İlandaki yetkinliklere göre hazırlanmış kısa test. Cevaplar kaydedilir, puan işveren karnesine yansır."
     >
