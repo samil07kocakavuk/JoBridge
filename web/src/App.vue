@@ -40,12 +40,6 @@ function toggleSidebarCollapse() {
   }
 }
 
-const today = new Intl.DateTimeFormat('tr-TR', {
-  day: '2-digit',
-  month: 'long',
-  year: 'numeric'
-}).format(new Date());
-
 const routeLabels = {
   home: 'Genel Bakış',
   'candidate-home': 'Aday Paneli',
@@ -267,15 +261,11 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
-      <aside class="sidebar" :class="{ 'is-open': navOpen, 'is-collapsed': sidebarCollapsed }">
-        <button type="button" class="sidebar__close" aria-label="Menüyü kapat" @click="navOpen = false">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
-
-        <div class="sidebar__top">
+      <header class="topbar">
+        <div class="topbar__left">
+          <button type="button" class="nav-toggle" aria-label="Menüyü aç" @click="navOpen = true">
+            <span></span>
+          </button>
           <button
             type="button"
             class="sidebar__collapse-btn"
@@ -290,7 +280,41 @@ onBeforeUnmount(() => {
               <path v-else d="m16 9-3 3 3 3" />
             </svg>
           </button>
-          <BrandLogo class="sidebar__brand" subtitle="" />
+          <BrandLogo class="topbar__brand" subtitle="" />
+          <p class="topbar__crumb">
+            <span>/</span>
+            <strong>{{ routeLabel }}</strong>
+          </p>
+        </div>
+
+        <div class="topbar__right">
+          <router-link
+            v-if="auth.user?.emailVerified === false"
+            to="/verify-email"
+            class="topbar__verify"
+          >
+            E-postanı doğrula
+          </router-link>
+          <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler" title="Bildirimler">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
+          </router-link>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <aside class="sidebar" :class="{ 'is-open': navOpen, 'is-collapsed': sidebarCollapsed }">
+        <div class="sidebar__mobile-head">
+          <BrandLogo subtitle="" />
+          <button type="button" class="sidebar__close" aria-label="Menüyü kapat" @click="navOpen = false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
         </div>
 
         <div class="sidebar__section">
@@ -409,45 +433,17 @@ onBeforeUnmount(() => {
       ></button>
 
       <div class="main">
-        <header class="topbar">
-          <div class="topbar__left">
-            <button type="button" class="nav-toggle" aria-label="Menüyü aç" @click="navOpen = true">
-              <span></span>
-            </button>
-            <p class="topbar__crumb">
-              JoBridge <span>/</span> <strong>{{ routeLabel }}</strong>
-            </p>
-          </div>
-          <div class="topbar__right">
-            <router-link
-              v-if="auth.user?.emailVerified === false"
-              to="/verify-email"
-              class="topbar__verify"
-            >
-              E-postanı doğrula
-            </router-link>
-            <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-              </svg>
-              <span>Bildirimler</span>
-              <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
-            </router-link>
-            <ThemeToggle />
-            <span class="topbar__date">{{ today }}</span>
-          </div>
-        </header>
+        <div class="workspace-island">
+          <div ref="islandRef" class="workspace-island__scroll">
+            <main>
+              <router-view />
+            </main>
 
-        <div ref="islandRef" class="workspace-island">
-          <main>
-            <router-view />
-          </main>
-
-          <footer class="app-footer">
-            <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
-            <span>Aday & İşveren Platformu</span>
-          </footer>
+            <footer class="app-footer">
+              <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
+              <span>Aday & İşveren Platformu</span>
+            </footer>
+          </div>
         </div>
       </div>
 
