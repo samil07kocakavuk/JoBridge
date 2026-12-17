@@ -19,7 +19,6 @@ const GapReportView = () => import('../views/GapReportView.vue');
 const ApplicantDetailView = () => import('../views/ApplicantDetailView.vue');
 const TechnicalTestView = () => import('../views/TechnicalTestView.vue');
 const MessagesView = () => import('../views/MessagesView.vue');
-const NotificationsView = () => import('../views/NotificationsView.vue');
 const AnalyticsView = () => import('../views/AnalyticsView.vue');
 const AdminView = () => import('../views/AdminView.vue');
 const ApplicantsView = () => import('../views/ApplicantsView.vue');
@@ -53,7 +52,6 @@ const routes = [
   { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/applications/:id/test', name: 'technical-test', component: TechnicalTestView, meta: { requiresAuth: true, candidate: true } },
   { path: '/messages', name: 'messages', component: MessagesView, meta: { requiresAuth: true } },
-  { path: '/notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true } },
   { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
   { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },

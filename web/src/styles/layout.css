@@ -658,6 +658,7 @@
   color: var(--ink-2);
   display: inline-grid;
   place-items: center;
+  cursor: pointer;
   transition: color 150ms var(--ease);
 }
 
@@ -665,6 +666,192 @@
   .topbar__bell:hover {
     color: var(--accent);
   }
+}
+
+.topbar__bell.is-open {
+  color: var(--accent);
+}
+
+.topbar__notifications {
+  display: inline-flex;
+}
+
+.notifications-popover {
+  position: fixed;
+  top: calc(var(--topbar-h) + 10px);
+  right: calc(var(--frame-pad) + 10px);
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(440px, calc(100vh - var(--topbar-h) - 36px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  z-index: 80;
+  transform-origin: top right;
+}
+
+.notifications-popover__head {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notifications-popover__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.notifications-popover__count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+.notifications-popover__mark {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .notifications-popover__mark:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
+}
+
+.notifications-popover__mark:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.72;
+}
+
+.notifications-popover__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.notifications-popover__loading {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notifications-popover__empty {
+  padding: 26px 18px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.notifications-popover__empty strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.notifications-popover__empty p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.notifications-popover .notification-list {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.notifications-popover .notification-row {
+  width: 100%;
+  padding: 12px 14px;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms var(--ease);
+}
+
+.notifications-popover .notification-row:last-child {
+  border-bottom: 0;
+}
+
+.notifications-popover .notification-row.is-unread {
+  background: var(--accent-soft);
+}
+
+@media (hover: hover) {
+  .notifications-popover .notification-row:hover {
+    background: var(--surface-2);
+  }
+}
+
+.notifications-popover .notification-row__dot.is-read {
+  background: var(--line-strong);
+}
+
+.notifications-popover .notification-row__title {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.notifications-popover .notification-row__text {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.notifications-popover .notification-row__date {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.notifications-popover-enter-active,
+.notifications-popover-leave-active {
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.notifications-popover-enter-from,
+.notifications-popover-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
 }
 
 .topbar__badge {
