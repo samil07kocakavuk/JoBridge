@@ -16,6 +16,8 @@ const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
 const panelRef = ref(null);
+const fabRef = ref(null);
+const headRef = ref(null);
 const fabBrandRef = ref(null);
 const headBrandRef = ref(null);
 const assistantTitle = computed(() => 'JoBot');
@@ -297,62 +299,118 @@ function stopBrandFly() {
 async function openAssistant() {
   stopBrandFly();
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const fabEl = fabRef.value;
+  const fabRect = fabEl?.getBoundingClientRect();
   const sourceEl = fabBrandRef.value;
   const sourceRect = sourceEl?.getBoundingClientRect();
   const brandClone = sourceEl ? sourceEl.cloneNode(true) : null;
 
   open.value = true;
   await nextTick();
+  const panel = panelRef.value;
+  const head = headRef.value;
   const targetRect = headBrandRef.value?.getBoundingClientRect();
+  const headerRect = head?.getBoundingClientRect();
   await scrollToEnd();
 
-  if (reduceMotion) return;
+  if (reduceMotion || !panel) return;
 
-  if (panelRef.value) {
-    panelRef.value.animate(
-      [
-        { opacity: 0, transform: 'translate(28px, 36px) scale(0.88)' },
-        { opacity: 1, transform: 'translate(0, 0) scale(1)' }
-      ],
-      {
-        duration: 360,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        fill: 'backwards'
-      }
-    );
-  }
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const animations = [];
+  const extraNodes = [];
 
-  if (!sourceRect || !targetRect || !brandClone || !headBrandRef.value) return;
-
-  brandClone.classList.add('assistant__brand-fly');
-  brandClone.style.left = `${sourceRect.left}px`;
-  brandClone.style.top = `${sourceRect.top}px`;
-  brandClone.style.width = `${sourceRect.width}px`;
-  brandClone.style.height = `${sourceRect.height}px`;
-  document.body.appendChild(brandClone);
-  headBrandRef.value.classList.add('is-flying-in');
+  panel.animate(
+    [
+      { opacity: 0, transform: 'translate(16px, 22px) scale(0.94)' },
+      { opacity: 1, transform: 'translate(0, 0) scale(1)' }
+    ],
+    {
+      duration: 720,
+      easing,
+      fill: 'backwards'
+    }
+  );
 
   const cleanup = () => {
-    brandClone.remove();
+    if (brandFlyCleanup !== cleanup) return;
+    brandFlyCleanup = null;
+    head?.classList.remove('is-morphing-bg');
     headBrandRef.value?.classList.remove('is-flying-in');
-    if (brandFlyCleanup === cleanup) brandFlyCleanup = null;
+    extraNodes.forEach((node) => node.remove());
+    animations.forEach((animation) => {
+      if (animation.playState === 'running') animation.cancel();
+    });
   };
   brandFlyCleanup = cleanup;
 
-  const animation = brandClone.animate(
-    [
-      { transform: 'translate(0, 0)' },
+  if (fabRect && headerRect && head) {
+    head.classList.add('is-morphing-bg');
+    const bgClone = document.createElement('div');
+    bgClone.className = 'assistant__bg-fly';
+    bgClone.style.left = `${fabRect.left}px`;
+    bgClone.style.top = `${fabRect.top}px`;
+    bgClone.style.width = `${fabRect.width}px`;
+    bgClone.style.height = `${fabRect.height}px`;
+    document.body.appendChild(bgClone);
+    extraNodes.push(bgClone);
+
+    const bgAnimation = bgClone.animate(
+      [
+        {
+          left: `${fabRect.left}px`,
+          top: `${fabRect.top}px`,
+          width: `${fabRect.width}px`,
+          height: `${fabRect.height}px`,
+          borderRadius: '999px',
+          boxShadow: '0 16px 34px -12px rgba(37, 99, 235, 0.72), 0 4px 12px rgba(15, 23, 42, 0.16)'
+        },
+        {
+          left: `${headerRect.left}px`,
+          top: `${headerRect.top}px`,
+          width: `${headerRect.width}px`,
+          height: `${headerRect.height}px`,
+          borderRadius: '16px 16px 0 0',
+          boxShadow: '0 0 0 0 rgba(37, 99, 235, 0), 0 0 0 0 rgba(15, 23, 42, 0)'
+        }
+      ],
       {
-        transform: `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`
+        duration: 700,
+        easing,
+        fill: 'forwards'
       }
-    ],
-    {
-      duration: 420,
-      easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      fill: 'forwards'
-    }
-  );
-  animation.finished.then(cleanup).catch(cleanup);
+    );
+    animations.push(bgAnimation);
+  }
+
+  if (sourceRect && targetRect && brandClone && headBrandRef.value) {
+    brandClone.classList.add('assistant__brand-fly');
+    brandClone.style.left = `${sourceRect.left}px`;
+    brandClone.style.top = `${sourceRect.top}px`;
+    brandClone.style.width = `${sourceRect.width}px`;
+    brandClone.style.height = `${sourceRect.height}px`;
+    document.body.appendChild(brandClone);
+    extraNodes.push(brandClone);
+    headBrandRef.value.classList.add('is-flying-in');
+
+    const brandAnimation = brandClone.animate(
+      [
+        { transform: 'translate(0, 0)' },
+        {
+          transform: `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`
+        }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'forwards'
+      }
+    );
+    animations.push(brandAnimation);
+  }
+
+  Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (brandFlyCleanup === cleanup) cleanup();
+  });
 }
 
 function closeAssistant() {
@@ -371,6 +429,7 @@ onBeforeUnmount(stopBrandFly);
   <div class="assistant">
     <button
       v-if="!open"
+      ref="fabRef"
       type="button"
       class="assistant__fab"
       aria-label="JoBot'u aç"
@@ -378,14 +437,15 @@ onBeforeUnmount(stopBrandFly);
     >
       <span ref="fabBrandRef" class="assistant__brand assistant__fab-brand">
         <span class="assistant__brand-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="8" width="16" height="11" rx="3.5" />
-            <path d="M12 8V5" />
-            <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
-            <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
-            <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
-            <path d="M9.5 16.2h5" />
-            <path d="M2.5 12v3M21.5 12v3" />
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.8 12.6C4.8 8.8 7.9 5.8 12 5.8c4.1 0 7.2 3 7.2 6.8" />
+            <path d="M7.8 12.6C7.8 10.4 9.6 8.7 12 8.7s4.2 1.7 4.2 3.9" opacity="0.65" />
+            <circle cx="4.8" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
+            <circle cx="19.2" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
+            <rect x="6" y="12.4" width="12" height="8.4" rx="2.8" />
+            <circle cx="9.4" cy="16" r="1.15" fill="currentColor" stroke="none" />
+            <circle cx="14.6" cy="16" r="1.15" fill="currentColor" stroke="none" />
+            <path d="M9.8 18.8h4.4" />
           </svg>
         </span>
         <span class="assistant__brand-label">{{ assistantTitle }}</span>
@@ -393,18 +453,19 @@ onBeforeUnmount(stopBrandFly);
     </button>
 
     <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
-      <header class="assistant__head">
+      <header ref="headRef" class="assistant__head">
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
             <span class="assistant__brand-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="8" width="16" height="11" rx="3.5" />
-                <path d="M12 8V5" />
-                <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
-                <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
-                <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
-                <path d="M9.5 16.2h5" />
-                <path d="M2.5 12v3M21.5 12v3" />
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.8 12.6C4.8 8.8 7.9 5.8 12 5.8c4.1 0 7.2 3 7.2 6.8" />
+                <path d="M7.8 12.6C7.8 10.4 9.6 8.7 12 8.7s4.2 1.7 4.2 3.9" opacity="0.65" />
+                <circle cx="4.8" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="19.2" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
+                <rect x="6" y="12.4" width="12" height="8.4" rx="2.8" />
+                <circle cx="9.4" cy="16" r="1.15" fill="currentColor" stroke="none" />
+                <circle cx="14.6" cy="16" r="1.15" fill="currentColor" stroke="none" />
+                <path d="M9.8 18.8h4.4" />
               </svg>
             </span>
             <strong class="assistant__brand-label">{{ assistantTitle }}</strong>
