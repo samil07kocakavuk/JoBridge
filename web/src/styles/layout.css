@@ -682,6 +682,7 @@
   right: calc(var(--frame-pad) + 10px);
   width: min(380px, calc(100vw - 32px));
   max-height: min(440px, calc(100vh - var(--topbar-h) - 36px));
+  min-height: 148px;
   display: flex;
   flex-direction: column;
   background: var(--surface-elevated);
@@ -693,40 +694,18 @@
   transform-origin: top right;
 }
 
-.notifications-popover__head {
-  padding: 12px 14px;
+.notifications-popover__actions {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
   background: var(--surface-2);
-  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
-.notifications-popover__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink);
-  font-size: 0.9rem;
-}
-
-.notifications-popover__count {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: #ffffff;
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  display: inline-grid;
-  place-items: center;
-}
-
-.notifications-popover__mark {
-  padding: 5px 8px;
+.notifications-popover__action {
+  padding: 5px 9px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -739,15 +718,24 @@
 }
 
 @media (hover: hover) {
-  .notifications-popover__mark:hover:not(:disabled) {
+  .notifications-popover__action:hover:not(:disabled) {
     background: var(--accent-soft);
   }
 }
 
-.notifications-popover__mark:disabled {
-  color: var(--muted);
+.notifications-popover__action:disabled {
   cursor: default;
   opacity: 0.72;
+}
+
+.notifications-popover__action--danger {
+  color: var(--danger);
+}
+
+@media (hover: hover) {
+  .notifications-popover__action--danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
 }
 
 .notifications-popover__body {
