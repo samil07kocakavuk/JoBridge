@@ -138,12 +138,28 @@
 }
 
 .sidebar__nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.sidebar__nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 240ms var(--ease), height 200ms var(--ease), opacity 150ms var(--ease);
+}
+
 .sidebar__link {
+  position: relative;
+  z-index: 1;
   height: 40px;
   display: flex;
   align-items: center;
@@ -167,14 +183,14 @@
 }
 
 @media (hover: hover) {
-  .sidebar__link:hover {
+  .sidebar__link:not(.is-active):hover {
     background: var(--surface-2);
     color: var(--ink);
   }
 }
 
 .sidebar__link.is-active {
-  background: var(--accent-soft);
+  background: transparent;
   color: var(--accent);
   font-weight: 600;
   box-shadow: none;
@@ -221,40 +237,67 @@
   background: var(--surface-2);
 }
 
-.sidebar.is-collapsed .sidebar__user-meta,
-.sidebar.is-collapsed .sidebar__user-chevron {
-  opacity: 0;
-  pointer-events: none;
-}
-
 @media (hover: hover) {
-  .sidebar__user-btn:hover {
+  .sidebar:not(.is-collapsed) .sidebar__user-btn:hover {
     border-color: var(--line-strong);
   }
 }
 
-.sidebar__user-btn.is-open {
+.sidebar:not(.is-collapsed) .sidebar__user-btn.is-open {
   border-color: var(--accent);
 }
 
-/* Ring thickness (2px) === gap (2px) around exact 30x30 circular avatar */
+/* In collapsed view: strictly circular 38x38 trigger, no rectangular box or hover border tint */
+.sidebar.is-collapsed .sidebar__user-btn {
+  width: 38px;
+  height: 38px;
+  margin: 5px 3px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .sidebar.is-collapsed .sidebar__user-btn:hover {
+    background: transparent;
+  }
+}
+
+.sidebar.is-collapsed .sidebar__user-meta,
+.sidebar.is-collapsed .sidebar__user-chevron {
+  display: none;
+}
+
+/* Ring thickness (2px) === gap (2px) around exact 30x30 circular avatar; semantic status colors only */
 .user-avatar-ring {
   width: 38px;
   height: 38px;
   min-width: 38px;
   min-height: 38px;
   padding: 2px;
-  border: 2px solid var(--line-strong);
+  border: 2px solid var(--muted);
   border-radius: 50%;
   display: block;
   box-sizing: border-box;
   flex-shrink: 0;
-  transition: border-color 150ms var(--ease);
+  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 
-.sidebar__user-btn:hover .user-avatar-ring,
-.sidebar__user-btn.is-open .user-avatar-ring {
+.user-avatar-ring--seeking {
   border-color: var(--accent);
+}
+
+.user-avatar-ring--passive {
+  border-color: var(--muted);
+}
+
+.user-avatar-ring--employer {
+  border-color: var(--success);
+}
+
+.user-avatar-ring--admin {
+  border-color: var(--warning);
 }
 
 .user-avatar-ring__img,
@@ -338,6 +381,75 @@
   bottom: 0;
   border-radius: var(--radius-lg);
   padding: 8px;
+}
+
+.user-popover__status {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .user-popover__status:hover {
+    background: var(--surface-2);
+  }
+}
+
+.user-popover__status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.user-popover__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background 180ms var(--ease);
+}
+
+.user-popover__dot.is-on {
+  background: var(--accent);
+}
+
+.user-popover__switch {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  display: inline-flex;
+  align-items: center;
+  transition: background 180ms var(--ease);
+}
+
+.user-popover__switch > span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: var(--shadow-xs);
+  transition: transform 180ms var(--ease);
+}
+
+.user-popover__switch.is-on {
+  background: var(--accent);
+}
+
+.user-popover__switch.is-on > span {
+  transform: translateX(14px);
 }
 
 .user-popover__item {
