@@ -37,7 +37,6 @@ onMounted(load);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="İşveren / İlanlarım"
       title="İlanlarım"
       lead="Yalnızca kendi ilanların. Sağ alttaki İşveren Asistanı ile doğal dilden ilan açabilirsin."
     >

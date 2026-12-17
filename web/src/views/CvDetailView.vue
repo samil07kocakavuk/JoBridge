@@ -126,7 +126,7 @@ onMounted(load);
     </div>
 
     <template v-else-if="cv">
-      <PageHeader eyebrow="Aday / CV Detayı">
+      <PageHeader>
         <template #title>
           <h1 class="detail-title">
             {{ cv.title }}

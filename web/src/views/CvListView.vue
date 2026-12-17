@@ -62,7 +62,6 @@ onMounted(load);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Aday / CV Yönetimi"
       title="CV'ler"
       lead="Birden fazla CV tut, birini aktif seç. Başvurularda aktif CV kullanılır."
     >

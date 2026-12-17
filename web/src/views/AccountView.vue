@@ -41,7 +41,6 @@ async function removeAccount() {
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Hesap & Tercihler"
       title="Ayarlar"
       lead="Oturum bilgilerinizi, görünüm temanızı ve hesap güvenliğinizi yönetin."
     />

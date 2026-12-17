@@ -25,7 +25,7 @@ const platformPillars = [
     badge: 'Eşleşme Motoru',
     title: 'Her başvuru için şeffaf, ölçülebilir uyum puanı',
     description:
-      'JoBridge; kurum içi ilanları, Jooble ve şirket kariyer sayfalarını tek standartta normalize eder. Adayın yetkinlikleri, özgeçmiş metni ve deneyimi ağırlıklandırılarak 100 üzerinden net bir puan üretilir.',
+      'JoBridge; açık pozisyonları tek standartta normalize eder. Adayın yetkinlikleri, özgeçmiş metni ve deneyimi ağırlıklandırılarak 100 üzerinden net bir puan üretilir.',
     highlights: [
       'Yetkinlik, metin ve deneyim bazlı 3 katmanlı puanlama',
       'Başvuru öncesi gerçekçi uygunluk ve sıralama görünürlüğü',
@@ -158,7 +158,7 @@ const audienceCards = [
     role: 'İşverenler',
     headline: 'Yüzlerce başvuru arasında doğru adayı ilk bakışta seçin',
     description:
-      'Kurum içi ilanlarınızı dakikalar içinde yayınlayın; gelen adayları rastgele sırayla değil, pozisyon gereksinimlerine göre hesaplanmış uyum skoruyla değerlendirin.',
+      'İlanlarınızı dakikalar içinde yayınlayın; gelen adayları rastgele sırayla değil, pozisyon gereksinimlerine göre hesaplanmış uyum skoruyla değerlendirin.',
     benefits: [
       'Skora göre sıralı, filtrelenebilir aday havuzu',
       'Aday karnesi üzerinden güçlü/eksik yön analizi',
@@ -182,7 +182,7 @@ const faqItems = [
   {
     question: 'JoBridge nasıl çalışır?',
     answer:
-      'Adaylar PDF/DOCX özgeçmişlerini yükleyip saniyeler içinde profil oluşturur; sistem kurum içi ve harici ilanları analiz ederek en uyumlu fırsatları sıralar. İşverenler ise gelen başvuruları uyum skoruna göre inceleyip tek merkezden ilerler.'
+      'Adaylar PDF/DOCX özgeçmişlerini yükleyip saniyeler içinde profil oluşturur; sistem açık pozisyonları analiz ederek en uyumlu fırsatları sıralar. İşverenler ise gelen başvuruları uyum skoruna göre inceleyip tek merkezden ilerler.'
   },
   {
     question: 'AI Eşleşme ve uyum skoru nasıl hesaplanır?',
@@ -469,7 +469,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="landing__pillar-footer">
-            <span class="small muted">Kurum içi ilanlar · Jooble · Şirket kariyerleri</span>
+            <span class="small muted">Güncel açık pozisyonlar</span>
             <router-link to="/login" class="text-link small">Platforma git</router-link>
           </div>
         </div>
@@ -605,7 +605,6 @@ onBeforeUnmount(() => {
     <section class="hero">
       <div class="hero__head">
         <div>
-          <p class="eyebrow">Aday Paneli</p>
           <h1>Hoş geldin, {{ displayName }}</h1>
         </div>
         <div class="hero__actions">
@@ -629,7 +628,7 @@ onBeforeUnmount(() => {
       <router-link to="/jobs" class="workflow-step">
         <span class="workflow-step__index">Adım 2</span>
         <strong>Uygun ilanları bul</strong>
-        <small>Kurum içi, Jooble ve şirket ilanlarını uyum skoruna göre inceleyin.</small>
+        <small>Açık pozisyonları uyum skoruna göre inceleyin.</small>
       </router-link>
       <router-link to="/applications" class="workflow-step">
         <span class="workflow-step__index">Adım 3</span>
@@ -730,12 +729,12 @@ onBeforeUnmount(() => {
 
             <div v-if="latestJobs.length" class="ledger">
               <router-link
-                v-for="job in latestJobs"
+                v-for="(job, index) in latestJobs"
                 :key="job.id"
                 class="ledger__row"
                 :to="{ name: 'job-detail', params: { id: job.id } }"
               >
-                <span class="ledger__index">{{ job.source === 'jooble' ? 'JB' : 'İÇ' }}</span>
+                <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
                 <span class="ledger__body">
                   <span class="ledger__title">{{ job.title }}</span>
                   <span class="ledger__meta">
@@ -745,7 +744,7 @@ onBeforeUnmount(() => {
                   </span>
                 </span>
                 <span class="ledger__aside">
-                  <StatusPill :status="job.source" />
+                  <StatusPill :status="job.status" />
                   <span class="mono small muted">{{ (job.skills ?? []).slice(0, 2).join(' · ') }}</span>
                 </span>
               </router-link>
@@ -801,7 +800,6 @@ onBeforeUnmount(() => {
     <section class="hero">
       <div class="hero__head">
         <div>
-          <p class="eyebrow">İşveren Paneli</p>
           <h1>İşe alım süreçleriniz tek merkezde</h1>
         </div>
         <div class="hero__actions">
@@ -812,7 +810,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="hero__foot">
         <p class="lede" style="margin-top: 0">
-          Kurum içi ilanlarınızı yayınlayın, adayları uyum skoruna göre sıralayın ve mülakatları planlayın.
+          İlanlarınızı yayınlayın, adayları uyum skoruna göre sıralayın ve mülakatları planlayın.
         </p>
       </div>
     </section>
@@ -845,7 +843,7 @@ onBeforeUnmount(() => {
         <div class="stat">
           <p class="stat__label">Toplam İlan</p>
           <p class="stat__value">{{ ownJobs.length }}</p>
-          <p class="stat__note">Kurum içi pozisyon</p>
+          <p class="stat__note">Açık pozisyon</p>
         </div>
         <div class="stat">
           <p class="stat__label">Açık İlan</p>
@@ -893,7 +891,7 @@ onBeforeUnmount(() => {
             <EmptyState
               v-else
               title="Henüz ilan oluşturmadınız"
-              text="İlk kurum içi ilanınızı açın; adaylar uyum skoruna göre otomatik sıralansın."
+              text="İlk ilanınızı açın; adaylar uyum skoruna göre otomatik sıralansın."
             >
               <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
             </EmptyState>

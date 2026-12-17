@@ -77,7 +77,7 @@ onMounted(load);
     </div>
 
     <template v-else-if="job">
-      <PageHeader eyebrow="İşveren / İlan Detayı">
+      <PageHeader>
         <template #title>
           <h1 class="detail-title">
             {{ job.title }}
