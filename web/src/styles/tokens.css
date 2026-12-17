@@ -7,6 +7,7 @@
   color-scheme: light;
 
   /* Surfaces */
+  --chrome-bg: #e9eef5;
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-2: #f1f5f9;
@@ -58,8 +59,9 @@
   --shadow-lg: 0 20px 44px -12px rgba(15, 23, 42, 0.14);
 
   --shell: 1340px;
-  --sidebar-w: 256px;
-  --topbar-h: 64px;
+  --sidebar-w: 248px;
+  --topbar-h: 54px;
+  --frame-pad: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Element Plus token bridge */
@@ -93,11 +95,12 @@
 html.dark {
   color-scheme: dark;
 
-  --bg: #090d16;
-  --surface: #111827;
-  --surface-2: #1e293b;
-  --surface-3: #334155;
-  --surface-elevated: #162032;
+  --chrome-bg: #05080e;
+  --bg: #0c1220;
+  --surface: #131c2e;
+  --surface-2: #1b273d;
+  --surface-3: #293852;
+  --surface-elevated: #172238;
 
   --ink: #f8fafc;
   --ink-2: #cbd5e1;
