@@ -8,6 +8,14 @@ export function register(data) {
   return apiFetch('/auth/register', { method: 'POST', body: data });
 }
 
+export function getGoogleAuthUrl({ role = 'candidate', redirect = '' } = {}) {
+  const params = new URLSearchParams();
+  if (role) params.set('role', role);
+  if (typeof window !== 'undefined') params.set('origin', window.location.origin);
+  if (redirect) params.set('redirect', redirect);
+  return apiFetch(`/auth/google/url?${params.toString()}`);
+}
+
 export function me() {
   return apiFetch('/auth/me');
 }

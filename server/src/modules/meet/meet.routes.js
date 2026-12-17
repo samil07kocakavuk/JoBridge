@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { createMeetSchema } from './meet.schemas.js';
 import * as meetService from './meet.service.js';
+import { completeGoogleLogin, tryDecodeGoogleLoginState } from '../auth/google-auth.service.js';
 
 export const meetApiRouter = Router();
 export const googleCallbackRouter = Router();
@@ -175,6 +176,29 @@ function renderCallbackHtml({ ok, title, message, organizer, returnUrl }) {
 }
 
 googleCallbackRouter.get('/google/callback', async (req, res) => {
+  const loginState = tryDecodeGoogleLoginState(req.query.state);
+  if (loginState) {
+    const origin = loginState.origin || 'http://localhost:5173';
+    try {
+      const result = await completeGoogleLogin({
+        code: req.query.code,
+        state: req.query.state,
+        error: req.query.error
+      });
+      const fragment = new URLSearchParams({ google_token: result.token });
+      if (result.redirect) fragment.set('redirect', result.redirect);
+      res.redirect(302, `${result.origin}/login#${fragment.toString()}`);
+      return;
+    } catch (error) {
+      const message =
+        error?.name === 'AppError'
+          ? error.message
+          : 'Google ile giriş tamamlanamadı.';
+      res.redirect(302, `${origin}/login?google_error=${encodeURIComponent(message)}`);
+      return;
+    }
+  }
+
   try {
     const result = await meetService.handleOAuthCallback({
       code: req.query.code,
