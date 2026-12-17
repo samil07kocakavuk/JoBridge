@@ -1620,7 +1620,7 @@
 
 .jobs-split__detail {
   position: sticky;
-  top: calc(var(--topbar-h) + 18px);
+  top: 18px;
 }
 
 .jobs-detail-card {
@@ -1628,7 +1628,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  max-height: calc(100vh - var(--topbar-h) - 36px);
+  max-height: calc(100vh - var(--topbar-h) - 52px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1803,7 +1803,7 @@
 
 .cv-preview {
   position: sticky;
-  top: calc(var(--topbar-h) + 20px);
+  top: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);

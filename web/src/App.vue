@@ -19,6 +19,7 @@ const navOpen = ref(false);
 const sidebarCollapsed = ref(false);
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
+const islandRef = ref(null);
 const profilePhotoUrl = ref('');
 const unreadNotifications = ref(0);
 let unreadTimer = null;
@@ -207,6 +208,7 @@ watch(
   () => {
     navOpen.value = false;
     userMenuOpen.value = false;
+    if (islandRef.value) islandRef.value.scrollTop = 0;
   }
 );
 
@@ -438,14 +440,16 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <main>
-          <router-view />
-        </main>
+        <div ref="islandRef" class="workspace-island">
+          <main>
+            <router-view />
+          </main>
 
-        <footer class="app-footer">
-          <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
-          <span>Aday & İşveren Platformu</span>
-        </footer>
+          <footer class="app-footer">
+            <span>JoBridge · Akıllı Yetenek ve Kariyer Köprüsü</span>
+            <span>Aday & İşveren Platformu</span>
+          </footer>
+        </div>
       </div>
 
       <AssistantWidget />
