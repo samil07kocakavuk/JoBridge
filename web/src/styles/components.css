@@ -624,8 +624,8 @@ textarea.input {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 18px 10px 11px;
+  gap: 7px;
+  padding: 14px 18px 14px 14px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
@@ -651,18 +651,20 @@ textarea.input {
 .assistant__brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   color: #ffffff;
 }
 
 .assistant__brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: transparent;
+  width: 26px;
+  height: 26px;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+}
+
+.assistant__brand-icon svg {
+  display: block;
 }
 
 .assistant__brand-label {
@@ -736,7 +738,7 @@ textarea.input {
 }
 
 .assistant__head {
-  padding: 11px 12px 11px 16px;
+  padding: 14px 12px 14px 16px;
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
   color: #ffffff;
   display: flex;

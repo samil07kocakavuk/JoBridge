@@ -437,15 +437,14 @@ onBeforeUnmount(stopBrandFly);
     >
       <span ref="fabBrandRef" class="assistant__brand assistant__fab-brand">
         <span class="assistant__brand-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4.8 12.6C4.8 8.8 7.9 5.8 12 5.8c4.1 0 7.2 3 7.2 6.8" />
-            <path d="M7.8 12.6C7.8 10.4 9.6 8.7 12 8.7s4.2 1.7 4.2 3.9" opacity="0.65" />
-            <circle cx="4.8" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
-            <circle cx="19.2" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
-            <rect x="6" y="12.4" width="12" height="8.4" rx="2.8" />
-            <circle cx="9.4" cy="16" r="1.15" fill="currentColor" stroke="none" />
-            <circle cx="14.6" cy="16" r="1.15" fill="currentColor" stroke="none" />
-            <path d="M9.8 18.8h4.4" />
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16" stroke-width="2.2" />
+            <circle cx="4" cy="17.5" r="2" fill="currentColor" stroke="none" />
+            <circle cx="20" cy="17.5" r="2" fill="currentColor" stroke="none" />
+            <rect x="6.5" y="11.2" width="11" height="9" rx="3" />
+            <circle cx="9.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+            <circle cx="14.2" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+            <path d="M10.2 17.7h3.6" />
           </svg>
         </span>
         <span class="assistant__brand-label">{{ assistantTitle }}</span>
@@ -457,15 +456,14 @@ onBeforeUnmount(stopBrandFly);
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
             <span class="assistant__brand-icon" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.8 12.6C4.8 8.8 7.9 5.8 12 5.8c4.1 0 7.2 3 7.2 6.8" />
-                <path d="M7.8 12.6C7.8 10.4 9.6 8.7 12 8.7s4.2 1.7 4.2 3.9" opacity="0.65" />
-                <circle cx="4.8" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
-                <circle cx="19.2" cy="13.2" r="1.5" fill="currentColor" stroke="none" />
-                <rect x="6" y="12.4" width="12" height="8.4" rx="2.8" />
-                <circle cx="9.4" cy="16" r="1.15" fill="currentColor" stroke="none" />
-                <circle cx="14.6" cy="16" r="1.15" fill="currentColor" stroke="none" />
-                <path d="M9.8 18.8h4.4" />
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16" stroke-width="2.2" />
+                <circle cx="4" cy="17.5" r="2" fill="currentColor" stroke="none" />
+                <circle cx="20" cy="17.5" r="2" fill="currentColor" stroke="none" />
+                <rect x="6.5" y="11.2" width="11" height="9" rx="3" />
+                <circle cx="9.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+                <circle cx="14.2" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+                <path d="M10.2 17.7h3.6" />
               </svg>
             </span>
             <strong class="assistant__brand-label">{{ assistantTitle }}</strong>
