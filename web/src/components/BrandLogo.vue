@@ -2,14 +2,15 @@
 defineProps({
   subtitle: { type: String, default: 'Yetenek ve Kariyer Köprüsü' },
   to: { type: [String, Object], default: '/' },
-  bare: { type: Boolean, default: false }
+  bare: { type: Boolean, default: true },
+  iconOnly: { type: Boolean, default: false }
 });
 </script>
 
 <template>
-  <router-link :to="to" class="brand" aria-label="JoBridge ana sayfa">
-    <span class="brand__logo" :class="{ 'brand__logo--bare': bare }" aria-hidden="true">
-      <svg :width="bare ? 26 : 20" :height="bare ? 26 : 20" viewBox="0 0 24 24" fill="none">
+  <router-link :to="to" class="brand" :class="{ 'brand--icon-only': iconOnly }" aria-label="JoBridge ana sayfa">
+    <span class="brand__logo" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
         <path
           d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16"
           stroke="currentColor"
@@ -27,7 +28,7 @@ defineProps({
         <circle cx="20" cy="17.5" r="2" fill="currentColor" />
       </svg>
     </span>
-    <span class="brand__text">
+    <span v-if="!iconOnly" class="brand__text">
       <span class="brand__word">Jo<em>Bridge</em></span>
       <span v-if="subtitle" class="brand__sub">{{ subtitle }}</span>
     </span>
