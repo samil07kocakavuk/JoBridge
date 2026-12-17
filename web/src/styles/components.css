@@ -624,8 +624,10 @@ textarea.input {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 14px 18px 14px 14px;
+  justify-content: center;
+  gap: 0;
+  height: 54px;
+  padding: 0 15px;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
@@ -683,16 +685,6 @@ textarea.input {
   color: #ffffff;
 }
 
-.assistant__bg-fly {
-  position: fixed;
-  z-index: 99;
-  pointer-events: none;
-  box-sizing: border-box;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  box-shadow: 0 16px 34px -12px rgba(37, 99, 235, 0.72), 0 4px 12px rgba(15, 23, 42, 0.16);
-}
-
 @media (hover: hover) {
   .assistant__fab:hover {
     transform: translateY(-2px) scale(1.02);
@@ -719,8 +711,37 @@ textarea.input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .assistant__fab::before {
+  .assistant__fab::before,
+  .assistant__messages,
+  .assistant__quick,
+  .assistant__compose,
+  .assistant__head-context,
+  .assistant__close {
     animation: none;
+  }
+}
+
+@keyframes assistantContentIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes assistantHeaderIn {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 
@@ -729,8 +750,9 @@ textarea.input {
   height: min(620px, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
+  padding: 0 8px 8px;
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  border: 1px solid rgba(37, 99, 235, 0.34);
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 52px -16px rgba(37, 99, 235, 0.32), var(--shadow-lg);
   overflow: hidden;
@@ -738,11 +760,10 @@ textarea.input {
 }
 
 .assistant__head {
-  margin: 8px;
-  padding: 12px 12px 12px 14px;
-  border: 1px solid rgba(37, 99, 235, 0.34);
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  padding: 11px 4px 9px 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   color: #ffffff;
   display: flex;
   justify-content: space-between;
@@ -750,9 +771,15 @@ textarea.input {
   gap: 12px;
 }
 
-.assistant__head.is-morphing-bg {
-  background: transparent;
-  border-color: transparent;
+.assistant__content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .assistant__head-left {
@@ -779,6 +806,8 @@ textarea.input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  animation: assistantHeaderIn 320ms var(--ease) both;
+  animation-delay: 380ms;
 }
 
 .assistant__close {
@@ -793,6 +822,8 @@ textarea.input {
   flex-shrink: 0;
   cursor: pointer;
   transition: background 150ms var(--ease), color 150ms var(--ease);
+  animation: assistantHeaderIn 320ms var(--ease) both;
+  animation-delay: 430ms;
 }
 
 @media (hover: hover) {
@@ -809,6 +840,8 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  animation: assistantContentIn 380ms var(--ease) both;
+  animation-delay: 200ms;
 }
 
 .assistant__message {
@@ -921,6 +954,8 @@ textarea.input {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  animation: assistantContentIn 380ms var(--ease) both;
+  animation-delay: 300ms;
 }
 
 .assistant__quick button {
@@ -954,6 +989,8 @@ textarea.input {
   background: var(--surface);
   display: flex;
   gap: 8px;
+  animation: assistantContentIn 380ms var(--ease) both;
+  animation-delay: 260ms;
 }
 
 .assistant__rewrite {

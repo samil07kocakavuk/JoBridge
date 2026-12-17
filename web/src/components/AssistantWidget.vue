@@ -16,8 +16,8 @@ const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
 const panelRef = ref(null);
+const contentRef = ref(null);
 const fabRef = ref(null);
-const headRef = ref(null);
 const fabBrandRef = ref(null);
 const headBrandRef = ref(null);
 const assistantTitle = computed(() => 'JoBot');
@@ -301,7 +301,6 @@ async function openAssistant() {
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fabEl = fabRef.value;
   const fabRect = fabEl?.getBoundingClientRect();
-  const fabRadius = fabEl ? getComputedStyle(fabEl).borderRadius : '16px';
   const sourceEl = fabBrandRef.value;
   const sourceRect = sourceEl?.getBoundingClientRect();
   const brandClone = sourceEl ? sourceEl.cloneNode(true) : null;
@@ -309,12 +308,12 @@ async function openAssistant() {
   open.value = true;
   await nextTick();
   const panel = panelRef.value;
-  const head = headRef.value;
+  const content = contentRef.value;
   const targetRect = headBrandRef.value?.getBoundingClientRect();
-  const headerRect = head?.getBoundingClientRect();
   const panelRect = panel?.getBoundingClientRect();
-  const headerRadius = head ? getComputedStyle(head).borderRadius : '12px';
+  const contentRect = content?.getBoundingClientRect();
   const panelRadius = panel ? getComputedStyle(panel).borderRadius : '16px';
+  const contentRadius = content ? getComputedStyle(content).borderRadius : '12px';
   await scrollToEnd();
 
   if (reduceMotion || !panel) return;
@@ -337,10 +336,25 @@ async function openAssistant() {
     }
   );
 
+  if (content && contentRect) {
+    content.animate(
+      [
+        {
+          clipPath: `inset(${contentRect.height}px 0px 0px ${contentRect.width}px round ${contentRadius})`
+        },
+        { clipPath: `inset(0px 0px 0px 0px round ${contentRadius})` }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'backwards'
+      }
+    );
+  }
+
   const cleanup = () => {
     if (brandFlyCleanup !== cleanup) return;
     brandFlyCleanup = null;
-    head?.classList.remove('is-morphing-bg');
     headBrandRef.value?.classList.remove('is-flying-in');
     extraNodes.forEach((node) => node.remove());
     animations.forEach((animation) => {
@@ -348,45 +362,6 @@ async function openAssistant() {
     });
   };
   brandFlyCleanup = cleanup;
-
-  if (fabRect && headerRect && head) {
-    head.classList.add('is-morphing-bg');
-    const bgClone = document.createElement('div');
-    bgClone.className = 'assistant__bg-fly';
-    bgClone.style.left = `${fabRect.left}px`;
-    bgClone.style.top = `${fabRect.top}px`;
-    bgClone.style.width = `${fabRect.width}px`;
-    bgClone.style.height = `${fabRect.height}px`;
-    document.body.appendChild(bgClone);
-    extraNodes.push(bgClone);
-
-    const bgAnimation = bgClone.animate(
-      [
-        {
-          left: `${fabRect.left}px`,
-          top: `${fabRect.top}px`,
-          width: `${fabRect.width}px`,
-          height: `${fabRect.height}px`,
-          borderRadius: fabRadius,
-          boxShadow: '0 16px 34px -12px rgba(37, 99, 235, 0.72), 0 4px 12px rgba(15, 23, 42, 0.16)'
-        },
-        {
-          left: `${headerRect.left}px`,
-          top: `${headerRect.top}px`,
-          width: `${headerRect.width}px`,
-          height: `${headerRect.height}px`,
-          borderRadius: headerRadius,
-          boxShadow: '0 0 0 0 rgba(37, 99, 235, 0), 0 0 0 0 rgba(15, 23, 42, 0)'
-        }
-      ],
-      {
-        duration: 700,
-        easing,
-        fill: 'forwards'
-      }
-    );
-    animations.push(bgAnimation);
-  }
 
   if (sourceRect && targetRect && brandClone && headBrandRef.value) {
     brandClone.classList.add('assistant__brand-fly');
@@ -458,7 +433,7 @@ onBeforeUnmount(stopBrandFly);
     </button>
 
     <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
-      <header ref="headRef" class="assistant__head">
+      <header class="assistant__head">
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
             <span class="assistant__brand-icon" aria-hidden="true">
@@ -484,6 +459,7 @@ onBeforeUnmount(stopBrandFly);
         </button>
       </header>
 
+      <div ref="contentRef" class="assistant__content">
       <div ref="scrollBox" class="assistant__messages">
         <div v-for="(message, index) in messages" :key="index" class="assistant__message" :class="`is-${message.role}`">
           <p>{{ message.text }}</p>
@@ -688,6 +664,7 @@ onBeforeUnmount(stopBrandFly);
         <input v-model="input" class="input" placeholder="Bir şey yaz…" :disabled="sending" />
         <button type="submit" class="btn btn--accent" :disabled="sending || !input.trim()">Gönder</button>
       </form>
+      </div>
     </section>
   </div>
 </template>
