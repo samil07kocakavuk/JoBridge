@@ -750,9 +750,9 @@ textarea.input {
   height: min(620px, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
-  padding: 0 8px 8px;
+  padding: 0 4px 4px;
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  border: 1px solid rgba(37, 99, 235, 0.34);
+  border: 1px solid rgba(37, 99, 235, 0.22);
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 52px -16px rgba(37, 99, 235, 0.32), var(--shadow-lg);
   overflow: hidden;
@@ -760,7 +760,7 @@ textarea.input {
 }
 
 .assistant__head {
-  padding: 11px 4px 9px 6px;
+  padding: 10px 4px 8px 6px;
   background: transparent;
   border: 0;
   border-radius: 0;
