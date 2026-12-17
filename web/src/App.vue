@@ -276,7 +276,6 @@ onBeforeUnmount(() => {
         </button>
 
         <div class="sidebar__top">
-          <BrandLogo subtitle="" :icon-only="sidebarCollapsed" />
           <button
             type="button"
             class="sidebar__collapse-btn"
@@ -284,13 +283,14 @@ onBeforeUnmount(() => {
             :title="sidebarCollapsed ? 'Genişlet' : 'Daralt'"
             @click="toggleSidebarCollapse"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="3" />
               <path d="M9 3v18" />
               <path v-if="sidebarCollapsed" d="m13 9 3 3-3 3" />
               <path v-else d="m16 9-3 3 3 3" />
             </svg>
           </button>
+          <BrandLogo class="sidebar__brand" subtitle="" />
         </div>
 
         <div class="sidebar__section">
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
               <svg v-else-if="item.icon === 'chart'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
               <svg v-else-if="item.icon === 'video'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2" /><path d="m16 10 6-3v10l-6-3z" /></svg>
               <svg v-else-if="item.icon === 'shield'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-              <span v-if="!sidebarCollapsed" class="sidebar__link-text">{{ item.label }}</span>
+              <span class="sidebar__link-text">{{ item.label }}</span>
             </router-link>
           </nav>
         </div>
@@ -377,13 +377,12 @@ onBeforeUnmount(() => {
               <span v-else class="user-avatar-ring__fallback">{{ userInitial }}</span>
             </span>
 
-            <span v-if="!sidebarCollapsed" class="sidebar__user-meta">
+            <span class="sidebar__user-meta">
               <span class="sidebar__role">{{ roleLabel }}</span>
               <span class="sidebar__email">{{ auth.user?.name || auth.user?.email }}</span>
             </span>
 
             <svg
-              v-if="!sidebarCollapsed"
               class="sidebar__user-chevron"
               width="15"
               height="15"
