@@ -136,10 +136,7 @@ const applicationsByJob = computed(
 );
 
 const hasActiveFilters = computed(
-  () =>
-    Boolean(filters.q.trim() || filters.city.trim()) ||
-    quickFilter.value !== 'all' ||
-    sortKey.value !== 'newest'
+  () => Boolean(filters.q.trim() || filters.city.trim()) || quickFilter.value !== 'all'
 );
 
 watch(
@@ -221,7 +218,7 @@ async function loadJobs() {
   }
 }
 
-async function loadRecommended() {
+async function loadRecommended({ silent = false } = {}) {
   if (!auth.isCandidate) return false;
   syncUrlQuery();
   loading.value = true;
@@ -236,10 +233,12 @@ async function loadRecommended() {
     recommendedCv.value = result.cv;
     return true;
   } catch (error) {
-    if (error.payload?.error?.code === 'CV_REQUIRED') {
-      ElMessage.warning('Uyum sıralaması için önce bir CV oluşturun');
-    } else {
-      ElMessage.error(error.message);
+    if (!silent) {
+      if (error.payload?.error?.code === 'CV_REQUIRED') {
+        ElMessage.warning('Uyum sıralaması için önce bir CV oluşturun');
+      } else {
+        ElMessage.error(error.message);
+      }
     }
     return false;
   } finally {
@@ -336,20 +335,33 @@ function showMore() {
   visibleCount.value += 15;
 }
 
+async function loadDefaultJobs() {
+  if (auth.isCandidate) {
+    sortKey.value = 'match';
+    const recommended = await loadRecommended({ silent: true });
+    if (!recommended) {
+      sortKey.value = 'newest';
+      await loadJobs();
+    }
+    return;
+  }
+  sortKey.value = 'newest';
+  await loadJobs();
+}
+
 function clearFilters() {
   filters.q = '';
   filters.city = '';
   quickFilter.value = 'all';
-  sortKey.value = 'newest';
-  recommendedCv.value = null;
   sortMenuOpen.value = false;
-  loadJobs();
+  loadDefaultJobs();
 }
 
 onMounted(async () => {
   document.addEventListener('mousedown', handleSortOutside);
   window.addEventListener('keydown', handleSortKeydown);
-  await Promise.all([loadJobs(), loadApplications()]);
+  loadApplications();
+  await loadDefaultJobs();
 });
 
 onBeforeUnmount(() => {
@@ -538,9 +550,9 @@ onBeforeUnmount(() => {
           </div>
         </article>
 
-        <div v-if="visibleCount < sortedJobs.length" style="text-align: center; margin-top: 8px">
-          <button type="button" class="btn btn--block" @click="showMore">
-            {{ Math.min(15, sortedJobs.length - visibleCount) }} ilan daha yükle
+        <div v-if="visibleCount < sortedJobs.length" class="jobs-more">
+          <button type="button" class="btn jobs-more__btn" @click="showMore">
+            Daha fazla
           </button>
         </div>
       </div>
