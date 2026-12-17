@@ -8,7 +8,6 @@ import { getProfile, getUnreadNotificationCount } from './api';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
-import ThemeToggle from './components/ThemeToggle.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
 const SEEKING_STORAGE_PREFIX = 'jobridge-job-seeking:';
@@ -64,44 +63,7 @@ function toggleSidebarCollapse() {
   }
 }
 
-const routeLabels = {
-  home: 'Genel Bakış',
-  'candidate-home': 'Aday Paneli',
-  'employer-home': 'İşveren Paneli',
-  cvs: "CV'ler",
-  'cv-new': 'Yeni CV',
-  'cv-detail': 'CV Detayı',
-  'cv-edit': 'CV Düzenle',
-  jobs: 'İlanlar',
-  'job-new': 'Yeni İlan',
-  'employer-jobs': 'İlanlarım',
-  'employer-applications': 'Başvurular',
-  'employer-job-detail': 'İlan Detayı',
-  'job-detail': 'İlan Detayı',
-  'job-applicants': 'Başvuranlar',
-  'job-gap': 'Uyum Raporu',
-  'applicant-detail': 'Aday Karnesi',
-  'job-edit': 'İlan Düzenle',
-  applications: 'Başvurular',
-  'technical-test': 'Teknik Test',
-  messages: 'Mesajlar',
-  notifications: 'Bildirimler',
-  'verify-email': 'E-posta Doğrulama',
-  account: 'Ayarlar',
-  help: 'Yardım Merkezi',
-  analytics: 'Analitik',
-  admin: 'Yönetim',
-  profile: 'Profil',
-  meet: 'Mülakatlar'
-};
-
-const routeLabel = computed(() => routeLabels[route.name] ?? 'Panel');
-const roleLabel = computed(() => {
-  if (auth.isAdmin) return 'Admin';
-  if (auth.isEmployer) return 'İşveren';
-  if (auth.isCandidate) return isSeekingJob.value ? 'Aday · İş Arıyor' : 'Aday';
-  return 'Kullanıcı';
-});
+const displayName = computed(() => auth.user?.name?.trim() || auth.user?.email || 'Kullanıcı');
 
 const avatarRingTone = computed(() => {
   if (auth.isEmployer) return 'user-avatar-ring--employer';
@@ -122,7 +84,7 @@ const navItems = computed(() => {
     items.push({
       to: auth.isEmployer ? '/employer' : '/candidate',
       icon: 'home',
-      label: 'Genel Bakış',
+      label: 'Ana Sayfa',
       names: ['candidate-home', 'employer-home', 'home']
     });
   }
@@ -346,10 +308,6 @@ onBeforeUnmount(() => {
             </svg>
           </button>
           <BrandLogo class="topbar__brand" subtitle="" />
-          <p class="topbar__crumb">
-            <span>/</span>
-            <strong>{{ routeLabel }}</strong>
-          </p>
         </div>
 
         <div class="topbar__right">
@@ -367,7 +325,6 @@ onBeforeUnmount(() => {
             </svg>
             <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
           </router-link>
-          <ThemeToggle />
         </div>
       </header>
 
@@ -474,7 +431,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-open': userMenuOpen }"
             :aria-expanded="userMenuOpen"
             aria-haspopup="menu"
-            :title="sidebarCollapsed ? `${roleLabel} · ${auth.user?.email || ''}` : undefined"
+            :title="sidebarCollapsed ? `${displayName} · ${auth.user?.email || ''}` : undefined"
             @click="userMenuOpen = !userMenuOpen"
           >
             <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
@@ -488,8 +445,8 @@ onBeforeUnmount(() => {
             </span>
 
             <span class="sidebar__user-meta">
-              <span class="sidebar__role">{{ roleLabel }}</span>
-              <span class="sidebar__email">{{ auth.user?.name || auth.user?.email }}</span>
+              <span class="sidebar__user-name">{{ displayName }}</span>
+              <span class="sidebar__user-email">{{ auth.user?.email }}</span>
             </span>
 
             <svg
