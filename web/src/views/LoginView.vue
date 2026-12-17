@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { getGoogleAuthUrl } from '../api';
 import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
@@ -23,9 +24,59 @@ function openLegal(key) {
   legalOpen.value = true;
 }
 
-function handleGoogleAuth() {
-  ElMessage.info('Google ile tek tık giriş yakında aktif olacak. Şimdilik e-posta ile devam edebilirsiniz.');
+async function handleGoogleAuth() {
+  error.value = '';
+  loading.value = true;
+  try {
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+    const result = await getGoogleAuthUrl({
+      role: isRegister.value ? form.role : 'candidate',
+      redirect
+    });
+    window.location.href = result.url;
+  } catch (requestError) {
+    error.value = requestError.message;
+    loading.value = false;
+  }
 }
+
+onMounted(async () => {
+  if (typeof route.query.google_error === 'string' && route.query.google_error) {
+    error.value = route.query.google_error;
+  }
+
+  const rawHash = typeof window !== 'undefined' ? window.location.hash : '';
+  if (!rawHash || !rawHash.includes('google_token=')) return;
+
+  const params = new URLSearchParams(rawHash.slice(1));
+  const googleToken = params.get('google_token');
+  const redirect = params.get('redirect');
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  if (!googleToken) return;
+
+  loading.value = true;
+  try {
+    await auth.completeExternalLogin(googleToken);
+    ElMessage.success('Google ile giriş yapıldı');
+    if (redirect) {
+      router.push(redirect);
+    } else {
+      const targetRole = auth.user?.role;
+      router.push(
+        targetRole === 'admin'
+          ? { name: 'admin' }
+          : targetRole === 'employer'
+            ? { name: 'employer-home' }
+            : { name: 'candidate-home' }
+      );
+    }
+  } catch (requestError) {
+    auth.logout();
+    error.value = requestError.message;
+  } finally {
+    loading.value = false;
+  }
+});
 
 const form = reactive({
   name: '',

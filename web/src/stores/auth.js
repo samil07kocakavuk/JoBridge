@@ -33,6 +33,12 @@ export const useAuthStore = defineStore('auth', {
       this.setSession(data);
     },
 
+    async completeExternalLogin(token) {
+      this.token = token;
+      setToken(token);
+      await this.refreshMe();
+    },
+
     async refreshMe() {
       const user = await me();
       // JWT uses `sub`; the UI contract uses `id`.

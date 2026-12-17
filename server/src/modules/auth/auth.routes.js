@@ -1,13 +1,12 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
+import { buildGoogleLoginUrl, issueAuthToken } from './google-auth.service.js';
 
 const router = Router();
 
@@ -56,16 +55,7 @@ function publicUser(user) {
 }
 
 function issueToken(user) {
-  return jwt.sign(
-    {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name
-    },
-    config.jwtSecret,
-    { expiresIn: '7d' }
-  );
+  return issueAuthToken(user);
 }
 
 router.post('/register', async (req, res, next) => {
@@ -100,6 +90,18 @@ router.post('/register', async (req, res, next) => {
     res.status(201).json({
       data: { token: issueToken(user), user: publicUser(user), verificationSent: false }
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/google/url', (req, res, next) => {
+  try {
+    const role = typeof req.query.role === 'string' ? req.query.role : 'candidate';
+    const origin = typeof req.query.origin === 'string' ? req.query.origin : req.get('origin') || '';
+    const redirect = typeof req.query.redirect === 'string' ? req.query.redirect : '';
+    const url = buildGoogleLoginUrl({ role, origin, redirect });
+    res.json({ data: { url } });
   } catch (error) {
     next(error);
   }
