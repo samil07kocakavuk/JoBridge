@@ -33,7 +33,6 @@ function toggle(index) {
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Destek & Rehber"
       title="Yardım Merkezi"
       lead="JoBridge üzerindeki eşleşme, CV yönetimi, teknik test ve mülakat süreçleri hakkında hızlı rehber."
     >

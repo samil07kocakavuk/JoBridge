@@ -43,7 +43,7 @@ onMounted(load);
     </div>
 
     <template v-else-if="job">
-      <PageHeader eyebrow="Aday / Uyum Raporu">
+      <PageHeader>
         <template #title>
           <h1 class="detail-title">{{ job.title }}</h1>
         </template>
@@ -111,7 +111,6 @@ onMounted(load);
           <div class="rail-card rail-card--dark">
             <p class="rail-card__label">Özet</p>
             <div class="cluster">
-              <StatusPill :status="job.source" />
               <StatusPill :status="job.status" />
             </div>
             <dl class="meta-list" style="margin-top: 16px">
