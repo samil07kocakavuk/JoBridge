@@ -73,6 +73,7 @@
 
 .topbar__brand {
   padding: 0 2px;
+  margin-left: 12px;
   white-space: nowrap;
 }
 
@@ -243,10 +244,6 @@
   }
 }
 
-.sidebar:not(.is-collapsed) .sidebar__user-btn.is-open {
-  border-color: var(--accent);
-}
-
 /* In collapsed view: strictly circular 38x38 trigger, no rectangular box or hover border tint */
 .sidebar.is-collapsed .sidebar__user-btn {
   width: 38px;
@@ -376,10 +373,10 @@
   transform-origin: bottom left;
 }
 
-/* When sidebar is collapsed: open from the right of the avatar ring, aligned with the island's bottom-left 16px corner */
+/* When sidebar is collapsed: open from the right of the avatar ring with breathing room from the island corner */
 .sidebar.is-collapsed .user-popover {
-  left: calc(100% + 14px);
-  bottom: 0;
+  left: calc(100% + 24px);
+  bottom: 10px;
   border-radius: var(--radius-lg);
   padding: 8px;
 }

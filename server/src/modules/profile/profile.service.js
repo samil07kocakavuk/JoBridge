@@ -24,7 +24,7 @@ async function getProfile(userId) {
   const [rows] = await pool.execute(
     `SELECT
        u.id AS user_id, u.name, u.email,
-       cp.headline, cp.summary, cp.photo_path, cp.city_id,
+       cp.headline, cp.summary, cp.photo_path, cp.city_id, cp.is_seeking,
        cp.linkedin_url, cp.github_url, cp.portfolio_url,
        cp.updated_at,
        c.name AS city
@@ -62,6 +62,7 @@ async function getProfile(userId) {
     linkedinUrl: row.linkedin_url ?? '',
     githubUrl: row.github_url ?? '',
     portfolioUrl: row.portfolio_url ?? '',
+    isSeeking: row.is_seeking === null || row.is_seeking === undefined ? true : Boolean(row.is_seeking),
     completeness,
     updatedAt: toIso(row.updated_at)
   };
@@ -86,6 +87,11 @@ async function updateProfile(userId, patch) {
     if (value === undefined) continue;
     sets.push(`${column} = ?`);
     values.push(value);
+  }
+
+  if (patch.isSeeking !== undefined) {
+    sets.push('is_seeking = ?');
+    values.push(patch.isSeeking ? 1 : 0);
   }
 
   if (cityId !== undefined) {
