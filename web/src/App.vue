@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
@@ -11,19 +11,43 @@ import BrandLogo from './components/BrandLogo.vue';
 import ThemeToggle from './components/ThemeToggle.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
+const SEEKING_STORAGE_PREFIX = 'jobridge-job-seeking:';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const navOpen = ref(false);
 const sidebarCollapsed = ref(false);
+const isSeekingJob = ref(true);
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
 const islandRef = ref(null);
+const navLinkRefs = ref([]);
+const navIndicatorStyle = ref({ transform: 'translateY(0px)', height: '40px', opacity: '0' });
 const profilePhotoUrl = ref('');
 const unreadNotifications = ref(0);
 let unreadTimer = null;
 let offRealtime = null;
+
+function loadSeekingPreference() {
+  const key = `${SEEKING_STORAGE_PREFIX}${auth.user?.id || 'default'}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    isSeekingJob.value = raw === null ? true : raw === '1';
+  } catch {
+    isSeekingJob.value = true;
+  }
+}
+
+function toggleSeekingJob() {
+  isSeekingJob.value = !isSeekingJob.value;
+  const key = `${SEEKING_STORAGE_PREFIX}${auth.user?.id || 'default'}`;
+  try {
+    window.localStorage.setItem(key, isSeekingJob.value ? '1' : '0');
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
 
 try {
   sidebarCollapsed.value = window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -72,9 +96,18 @@ const routeLabels = {
 };
 
 const routeLabel = computed(() => routeLabels[route.name] ?? 'Panel');
-const roleLabel = computed(() =>
-  auth.isAdmin ? 'Admin' : auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'
-);
+const roleLabel = computed(() => {
+  if (auth.isAdmin) return 'Admin';
+  if (auth.isEmployer) return 'İşveren';
+  if (auth.isCandidate) return isSeekingJob.value ? 'Aday · İş Arıyor' : 'Aday';
+  return 'Kullanıcı';
+});
+
+const avatarRingTone = computed(() => {
+  if (auth.isEmployer) return 'user-avatar-ring--employer';
+  if (auth.isAdmin) return 'user-avatar-ring--admin';
+  return isSeekingJob.value ? 'user-avatar-ring--seeking' : 'user-avatar-ring--passive';
+});
 
 const userInitial = computed(() => {
   const source = auth.user?.name?.trim() || auth.user?.email?.trim() || 'K';
@@ -130,6 +163,26 @@ const navItems = computed(() => {
 
 function isActive(item) {
   return item.names.includes(route.name);
+}
+
+async function updateNavIndicator() {
+  await nextTick();
+  const activeIndex = navItems.value.findIndex((item) => isActive(item));
+  if (activeIndex < 0) {
+    navIndicatorStyle.value = { ...navIndicatorStyle.value, opacity: '0' };
+    return;
+  }
+  const rawEl = navLinkRefs.value[activeIndex];
+  const el = rawEl?.$el ?? rawEl;
+  if (!el || typeof el.offsetTop !== 'number') {
+    navIndicatorStyle.value = { ...navIndicatorStyle.value, opacity: '0' };
+    return;
+  }
+  navIndicatorStyle.value = {
+    transform: `translateY(${el.offsetTop}px)`,
+    height: `${el.offsetHeight || 40}px`,
+    opacity: '1'
+  };
 }
 
 async function refreshProfileAvatar() {
@@ -203,10 +256,22 @@ watch(
     navOpen.value = false;
     userMenuOpen.value = false;
     if (islandRef.value) islandRef.value.scrollTop = 0;
+    updateNavIndicator();
+  }
+);
+
+watch(
+  () => [auth.user?.id, navItems.value.length],
+  () => {
+    navLinkRefs.value = [];
+    loadSeekingPreference();
+    updateNavIndicator();
   }
 );
 
 onMounted(async () => {
+  loadSeekingPreference();
+  updateNavIndicator();
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
   window.addEventListener('profile:updated', handleProfileUpdated);
@@ -319,9 +384,11 @@ onBeforeUnmount(() => {
 
         <div class="sidebar__section">
           <nav class="sidebar__nav" aria-label="Ana menü">
+            <span class="sidebar__nav-indicator" :style="navIndicatorStyle" aria-hidden="true"></span>
             <router-link
-              v-for="item in navItems"
+              v-for="(item, index) in navItems"
               :key="item.to"
+              :ref="(el) => { if (el) navLinkRefs[index] = el; }"
               :to="item.to"
               class="sidebar__link"
               :class="{ 'is-active': isActive(item) }"
@@ -344,6 +411,25 @@ onBeforeUnmount(() => {
         <div ref="userMenuRef" class="sidebar__footer">
           <Transition name="user-popover">
             <div v-if="userMenuOpen" class="user-popover" role="menu" aria-label="Kullanıcı menüsü">
+              <template v-if="auth.isCandidate">
+                <button
+                  type="button"
+                  class="user-popover__status"
+                  role="menuitemcheckbox"
+                  :aria-checked="isSeekingJob"
+                  @click="toggleSeekingJob"
+                >
+                  <span class="user-popover__status-left">
+                    <span class="user-popover__dot" :class="{ 'is-on': isSeekingJob }" aria-hidden="true"></span>
+                    <span>Aktif iş arıyorum</span>
+                  </span>
+                  <span class="user-popover__switch" :class="{ 'is-on': isSeekingJob }" aria-hidden="true">
+                    <span></span>
+                  </span>
+                </button>
+                <div class="user-popover__divider" aria-hidden="true"></div>
+              </template>
+
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu(profileRoute)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="8" r="4" />
@@ -391,7 +477,7 @@ onBeforeUnmount(() => {
             :title="sidebarCollapsed ? `${roleLabel} · ${auth.user?.email || ''}` : undefined"
             @click="userMenuOpen = !userMenuOpen"
           >
-            <span class="user-avatar-ring" aria-hidden="true">
+            <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
               <img
                 v-if="profilePhotoUrl"
                 :src="profilePhotoUrl"
