@@ -25,6 +25,7 @@ const AdminView = () => import('../views/AdminView.vue');
 const ApplicantsView = () => import('../views/ApplicantsView.vue');
 const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
+const HelpCenterView = () => import('../views/HelpCenterView.vue');
 
 const routes = [
   { path: '/', name: 'home', component: HomeView },
@@ -33,7 +34,8 @@ const routes = [
   { path: '/login', name: 'login', component: LoginView },
   { path: '/employer-start', name: 'employer-start', component: EmployerStartView },
   { path: '/verify-email', name: 'verify-email', component: VerifyEmailView, meta: { requiresAuth: true } },
-  { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true, employer: true } },
+  { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true } },
+  { path: '/help', name: 'help', component: HelpCenterView, meta: { requiresAuth: true } },
   { path: '/cvs', name: 'cvs', component: CvListView, meta: { requiresAuth: true, candidate: true } },
   { path: '/cvs/new', name: 'cv-new', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
   { path: '/cvs/:id', name: 'cv-detail', component: CvDetailView, meta: { requiresAuth: true, candidate: true } },

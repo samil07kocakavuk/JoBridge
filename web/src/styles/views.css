@@ -1110,6 +1110,10 @@
   gap: 32px;
 }
 
+.login__aside .brand__logo {
+  color: #60a5fa;
+}
+
 .login__aside .brand__word {
   color: #ffffff;
 }
