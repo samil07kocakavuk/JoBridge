@@ -1,14 +1,17 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   applyToJob,
   getRecommendedJobs,
+  importJoobleJobs,
   listApplications,
   listJobs
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useLocale } from '../composables/useLocale';
+import { coordsForCity, distanceKm } from '../utils/geo';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -17,16 +20,21 @@ import SkillList from '../components/SkillList.vue';
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { t } = useLocale();
 
 const jobs = ref([]);
 const applications = ref([]);
 const loading = ref(false);
 const applyingId = ref('');
 const visibleCount = ref(15);
-const mode = ref('all');
 const quickFilter = ref('all');
 const selectedJobId = ref('');
 const recommendedCv = ref(null);
+const sortKey = ref('newest');
+const sortMenuOpen = ref(false);
+const sortMenuRef = ref(null);
+const userLocation = ref(null);
+const locating = ref(false);
 
 const filters = reactive({
   q: typeof route.query.q === 'string' ? route.query.q : '',
@@ -36,6 +44,27 @@ const filters = reactive({
 function isRemoteJob(job) {
   const city = String(job.city ?? '').toLowerCase();
   return !city || city.includes('uzaktan') || city.includes('remote');
+}
+
+function jobTimestamp(job) {
+  const value = job?.postedAt || job?.createdAt || '';
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+function salaryValue(job) {
+  const numbers = String(job?.salary ?? '').match(/\d[\d.,]*/g);
+  if (!numbers?.length) return -1;
+  const parsed = numbers
+    .map((raw) => Number(raw.replace(/[.,]/g, '')))
+    .filter((value) => Number.isFinite(value));
+  if (!parsed.length) return -1;
+  return parsed.reduce((sum, value) => sum + value, 0) / parsed.length;
+}
+
+function jobDistance(job) {
+  if (!userLocation.value || isRemoteJob(job)) return Infinity;
+  return distanceKm(userLocation.value, coordsForCity(job.city));
 }
 
 const filteredJobs = computed(() => {
@@ -53,10 +82,53 @@ const quickFilterOptions = computed(() => [
   { key: 'remote', label: 'Uzaktan', count: filterCounts.value.remote }
 ]);
 
-const displayJobs = computed(() => filteredJobs.value.slice(0, visibleCount.value));
+const sortOptions = computed(() => {
+  const options = [
+    { key: 'newest', label: t('sort.newest') },
+    { key: 'oldest', label: t('sort.oldest') },
+    { key: 'nearest', label: t('sort.nearest') }
+  ];
+  if (auth.isCandidate) {
+    options.push({ key: 'match', label: t('sort.match') });
+  }
+  options.push({ key: 'salary', label: t('sort.salary') });
+  return options;
+});
+
+const activeSortLabel = computed(
+  () => sortOptions.value.find((option) => option.key === sortKey.value)?.label ?? t('sort.newest')
+);
+
+const sortedJobs = computed(() => {
+  const list = [...filteredJobs.value];
+  if (sortKey.value === 'oldest') {
+    list.sort((a, b) => jobTimestamp(a) - jobTimestamp(b));
+  } else if (sortKey.value === 'nearest' && userLocation.value) {
+    const distances = new Map(list.map((job) => [job.id, jobDistance(job)]));
+    list.sort((a, b) => {
+      const diff = distances.get(a.id) - distances.get(b.id);
+      return diff !== 0 ? diff : jobTimestamp(b) - jobTimestamp(a);
+    });
+  } else if (sortKey.value === 'salary') {
+    list.sort((a, b) => {
+      const diff = salaryValue(b) - salaryValue(a);
+      return diff !== 0 ? diff : jobTimestamp(b) - jobTimestamp(a);
+    });
+  } else if (sortKey.value === 'match') {
+    list.sort((a, b) => {
+      const diff = (b.match?.score ?? -1) - (a.match?.score ?? -1);
+      return diff !== 0 ? diff : jobTimestamp(b) - jobTimestamp(a);
+    });
+  } else {
+    list.sort((a, b) => jobTimestamp(b) - jobTimestamp(a));
+  }
+  return list;
+});
+
+const displayJobs = computed(() => sortedJobs.value.slice(0, visibleCount.value));
 
 const selectedJob = computed(
-  () => filteredJobs.value.find((job) => job.id === selectedJobId.value) ?? displayJobs.value[0] ?? null
+  () => sortedJobs.value.find((job) => job.id === selectedJobId.value) ?? displayJobs.value[0] ?? null
 );
 
 const applicationsByJob = computed(
@@ -64,11 +136,14 @@ const applicationsByJob = computed(
 );
 
 const hasActiveFilters = computed(
-  () => Boolean(filters.q.trim() || filters.city.trim() || quickFilter.value !== 'all')
+  () =>
+    Boolean(filters.q.trim() || filters.city.trim()) ||
+    quickFilter.value !== 'all' ||
+    sortKey.value !== 'newest'
 );
 
 watch(
-  filteredJobs,
+  sortedJobs,
   (list) => {
     if (!list.length) {
       selectedJobId.value = '';
@@ -101,6 +176,13 @@ function formatDate(value) {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
+function distanceLabel(job) {
+  if (sortKey.value !== 'nearest') return '';
+  const distance = jobDistance(job);
+  if (!Number.isFinite(distance)) return '';
+  return `${Math.round(distance)} km`;
+}
+
 async function loadApplications() {
   if (!auth.isCandidate) return;
   try {
@@ -110,13 +192,24 @@ async function loadApplications() {
   }
 }
 
+async function syncSearchJobs() {
+  const keywords = filters.q.trim();
+  const city = filters.city.trim();
+  if (!keywords && !city) return;
+  try {
+    await importJoobleJobs({ keywords, location: city, resultOnPage: 20 });
+  } catch {
+    // Best-effort sync: never block local results when the external source is unavailable.
+  }
+}
+
 async function loadJobs() {
   syncUrlQuery();
   loading.value = true;
   visibleCount.value = 15;
-  mode.value = 'all';
   recommendedCv.value = null;
   try {
+    await syncSearchJobs();
     jobs.value = await listJobs({
       q: filters.q.trim() || undefined,
       city: filters.city.trim() || undefined
@@ -129,25 +222,96 @@ async function loadJobs() {
 }
 
 async function loadRecommended() {
+  if (!auth.isCandidate) return false;
   syncUrlQuery();
   loading.value = true;
   visibleCount.value = 15;
   try {
+    await syncSearchJobs();
     const result = await getRecommendedJobs({
       q: filters.q.trim() || undefined,
       city: filters.city.trim() || undefined
     });
     jobs.value = result.jobs;
     recommendedCv.value = result.cv;
-    mode.value = 'recommended';
+    return true;
   } catch (error) {
     if (error.payload?.error?.code === 'CV_REQUIRED') {
       ElMessage.warning('Uyum sıralaması için önce bir CV oluşturun');
     } else {
       ElMessage.error(error.message);
     }
+    return false;
   } finally {
     loading.value = false;
+  }
+}
+
+function runSearch() {
+  if (sortKey.value === 'match' && auth.isCandidate) return loadRecommended();
+  return loadJobs();
+}
+
+function requestLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject({ code: 'unsupported' });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const location = [position.coords.latitude, position.coords.longitude];
+        userLocation.value = location;
+        resolve(location);
+      },
+      (error) => reject(error),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+}
+
+async function selectSort(key) {
+  sortMenuOpen.value = false;
+  if (key === sortKey.value && key !== 'nearest') return;
+
+  if (key === 'nearest') {
+    locating.value = true;
+    try {
+      await requestLocation();
+      if (sortKey.value === 'match') recommendedCv.value = null;
+      sortKey.value = 'nearest';
+    } catch (error) {
+      if (error?.code === 1) ElMessage.warning(t('jobs.geoDenied'));
+      else if (error?.code === 'unsupported') ElMessage.warning(t('jobs.geoUnsupported'));
+      else ElMessage.warning(t('jobs.geoUnavailable'));
+    } finally {
+      locating.value = false;
+    }
+    return;
+  }
+
+  if (key === 'match') {
+    const previous = sortKey.value;
+    const ok = await loadRecommended();
+    if (ok) sortKey.value = 'match';
+    else sortKey.value = previous;
+    return;
+  }
+
+  if (sortKey.value === 'match') recommendedCv.value = null;
+  sortKey.value = key;
+}
+
+function handleSortOutside(event) {
+  if (!sortMenuOpen.value) return;
+  if (sortMenuRef.value && !sortMenuRef.value.contains(event.target)) {
+    sortMenuOpen.value = false;
+  }
+}
+
+function handleSortKeydown(event) {
+  if (event.key === 'Escape' && sortMenuOpen.value) {
+    sortMenuOpen.value = false;
   }
 }
 
@@ -176,17 +340,27 @@ function clearFilters() {
   filters.q = '';
   filters.city = '';
   quickFilter.value = 'all';
+  sortKey.value = 'newest';
+  recommendedCv.value = null;
+  sortMenuOpen.value = false;
   loadJobs();
 }
 
 onMounted(async () => {
+  document.addEventListener('mousedown', handleSortOutside);
+  window.addEventListener('keydown', handleSortKeydown);
   await Promise.all([loadJobs(), loadApplications()]);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', handleSortOutside);
+  window.removeEventListener('keydown', handleSortKeydown);
 });
 </script>
 
 <template>
   <div class="page">
-    <form class="search-capsule" role="search" @submit.prevent="mode === 'recommended' ? loadRecommended() : loadJobs()">
+    <form class="search-capsule" role="search" @submit.prevent="runSearch">
       <label class="search-capsule__field">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8" />
@@ -237,17 +411,7 @@ onMounted(async () => {
         </button>
       </div>
 
-      <div class="jobs-toolbar__sources">
-        <button
-          v-if="auth.isCandidate"
-          type="button"
-          class="btn btn--sm"
-          :class="mode === 'recommended' ? 'btn--ghost' : 'btn--primary'"
-          :disabled="loading"
-          @click="mode === 'recommended' ? loadJobs() : loadRecommended()"
-        >
-          {{ mode === 'recommended' ? 'Tüm ilanlara dön' : 'CV uyumu en yüksek' }}
-        </button>
+      <div v-if="auth.isEmployer || hasActiveFilters" class="jobs-toolbar__sources">
         <router-link v-if="auth.isEmployer" to="/jobs/new" class="btn btn--sm btn--primary">
           Yeni ilan yayınla
         </router-link>
@@ -257,7 +421,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-if="mode === 'recommended'" class="recommend-banner" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+    <div v-if="sortKey === 'match' && recommendedCv" class="recommend-banner" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px">
       <span>
         <strong>{{ recommendedCv?.title || 'Aktif CV' }}</strong> baz alınarak uyum skoruna göre sıralandı
         ({{ recommendedCv?.skills?.length ?? 0 }} yetkinlik)
@@ -267,14 +431,48 @@ onMounted(async () => {
 
     <div class="results-bar">
       <p class="small muted">
-        <strong style="color: var(--ink)" class="mono">{{ filteredJobs.length }}</strong> ilan listeleniyor
+        <strong style="color: var(--ink)" class="mono">{{ sortedJobs.length }}</strong> {{ t('jobs.results') }}
         <template v-if="filters.q || filters.city">
           · “{{ [filters.q, filters.city].filter(Boolean).join(' / ') }}”
         </template>
       </p>
-      <p class="small muted mono">
-        {{ mode === 'recommended' ? 'Sıralama: Uyum Skoru' : 'Sıralama: En Yeni' }}
-      </p>
+
+      <div ref="sortMenuRef" class="sort-menu">
+        <button
+          type="button"
+          class="sort-menu__trigger"
+          :aria-expanded="sortMenuOpen"
+          aria-haspopup="menu"
+          :disabled="loading || locating"
+          @click="sortMenuOpen = !sortMenuOpen"
+        >
+          <span class="muted">{{ t('sort.label') }}</span>
+          <strong>{{ locating ? '…' : activeSortLabel }}</strong>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <Transition name="sort-menu">
+          <div v-if="sortMenuOpen" class="sort-menu__popover" role="menu">
+            <button
+              v-for="option in sortOptions"
+              :key="option.key"
+              type="button"
+              class="sort-menu__item"
+              :class="{ 'is-active': sortKey === option.key }"
+              role="menuitemradio"
+              :aria-checked="sortKey === option.key"
+              @click="selectSort(option.key)"
+            >
+              <span>{{ option.label }}</span>
+              <svg v-if="sortKey === option.key" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m5 12 4 4 10-10" />
+              </svg>
+            </button>
+          </div>
+        </Transition>
+      </div>
     </div>
 
     <div v-if="loading" class="stack-sm">
@@ -284,7 +482,7 @@ onMounted(async () => {
     </div>
 
     <EmptyState
-      v-else-if="!filteredJobs.length"
+      v-else-if="!sortedJobs.length"
       title="Aramanızla eşleşen ilan bulunamadı"
       text="Filtreleri sıfırlayabilir veya arama kriterlerini değiştirebilirsiniz."
     >
@@ -329,16 +527,20 @@ onMounted(async () => {
           </div>
 
           <div class="job-card__foot">
-            <span class="small muted mono">{{ formatDate(job.postedAt) }}<template v-if="job.salary"> · {{ job.salary }}</template></span>
+            <span class="small muted mono">
+              {{ formatDate(job.postedAt) }}
+              <template v-if="job.salary"> · {{ job.salary }}</template>
+              <template v-if="distanceLabel(job)"> · {{ distanceLabel(job) }}</template>
+            </span>
             <router-link :to="{ name: 'job-detail', params: { id: job.id } }" class="job-card__mobile-link text-link small" @click.stop>
               İlanı aç
             </router-link>
           </div>
         </article>
 
-        <div v-if="visibleCount < filteredJobs.length" style="text-align: center; margin-top: 8px">
+        <div v-if="visibleCount < sortedJobs.length" style="text-align: center; margin-top: 8px">
           <button type="button" class="btn btn--block" @click="showMore">
-            {{ Math.min(15, filteredJobs.length - visibleCount) }} ilan daha yükle
+            {{ Math.min(15, sortedJobs.length - visibleCount) }} ilan daha yükle
           </button>
         </div>
       </div>
@@ -349,6 +551,7 @@ onMounted(async () => {
             <div class="cluster" style="margin-bottom: 8px">
               <StatusPill :status="selectedJob.status" />
               <StatusPill v-if="applicationFor(selectedJob.id)" :status="applicationFor(selectedJob.id).status" />
+              <span v-if="distanceLabel(selectedJob)" class="pill pill--muted">{{ distanceLabel(selectedJob) }}</span>
             </div>
             <h2>{{ selectedJob.title }}</h2>
             <p class="jobs-detail-card__sub">
