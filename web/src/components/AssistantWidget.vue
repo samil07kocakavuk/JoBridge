@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
@@ -15,6 +15,9 @@ const sending = ref(false);
 const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
+const panelRef = ref(null);
+const fabBrandRef = ref(null);
+const headBrandRef = ref(null);
 const assistantTitle = computed(() => 'JoBot');
 const assistantRoleLabel = computed(() =>
   auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
@@ -53,7 +56,7 @@ watch(
   }
 );
 
-const quickPrompts = computed(() => {
+const initialPrompts = computed(() => {
   if (auth.isEmployer) {
     return [
       context.value.jobId ? 'Bu ilandaki en uygun 5 adayı göster' : 'İstanbul’da Node.js backend ilanı aç',
@@ -66,6 +69,70 @@ const quickPrompts = computed(() => {
     'CV’mi daha teknik ve kısa yap',
     'Şu mesajı düzelt: selam mülakata gelir misin?'
   ];
+});
+
+function suggestionsForMessage(message) {
+  if (!message || message === messages.value[0]) return initialPrompts.value;
+  if (message.plan) return [];
+
+  const data = message.data;
+  const type = data?.type;
+
+  if (type === 'jobs') {
+    const count = data.jobs?.length ?? 0;
+    if (count <= 1) return ['Bana birkaç ilan daha öner', 'Bu ilan için CV’mi uyarla'];
+    return ['İlk 3 ilanı karşılaştır', 'Daha fazla ilan öner', 'Başvuru sırasını planla'];
+  }
+  if (type === 'applicants') {
+    const count = data.candidates?.length ?? 0;
+    if (!count) return ['Başka bir ilan seç', 'Aday havuzunu yeniden sırala'];
+    return ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaylara mesaj taslağı yaz'];
+  }
+  if (type === 'applications') {
+    return ['Mülakatı olan başvurularımı göster', 'Başvuru durumlarımı özetle'];
+  }
+  if (type === 'cv') {
+    return ['Özetimi daha teknik yap', 'Yetkinliklerimi geliştir', 'Bu CV ile uygun ilanları bul'];
+  }
+  if (type === 'message') {
+    return ['Daha resmi bir tonla yaz', 'Daha kısa hale getir', 'Daha samimi yaz'];
+  }
+  if (type === 'job_draft') {
+    return ['İlan metnini daha çekici yap', 'Maaş aralığını güncelle', 'Yetkinlikleri netleştir'];
+  }
+  if (type === 'created_job') {
+    return ['Bu ilana uygun adayları listele', 'Bir mülakat planla'];
+  }
+  if (type === 'interview') {
+    return ['Adaya hatırlatma mesajı yaz', 'Mülakat akışını özetle'];
+  }
+  if (type === 'plan_result') {
+    const failed = (data.results ?? []).some((item) => !item.ok);
+    return failed
+      ? ['Kalan adımı tekrar dene', 'Planı yeniden oluştur', 'Adaya bilgi mesajı yaz']
+      : ['Sonucu özetle', 'Yeni bir plan hazırla'];
+  }
+
+  const text = String(message.text ?? '').toLocaleLowerCase('tr-TR');
+  if (text.includes('tarih') || text.includes('saat') || text.includes('zaman')) {
+    return ['Yarın 14:00', 'Cuma günü 10:00'];
+  }
+  if (text.includes('ilan')) {
+    return auth.isEmployer
+      ? ['İlan metnini yaz', 'Yeni ilan aç']
+      : ['Bana uygun ilanları göster', 'Bu ilan için CV’mi uyarla'];
+  }
+  if (text.includes('cv')) return ['CV özetimi kısalt', 'CV’ime uygun ilanları bul'];
+  if (text.includes('mesaj')) return ['Mesajı daha resmi yap', 'Mesajı daha kısa yap'];
+  if (text.includes('başvuru')) return ['Başvuru durumlarımı özetle', 'Mülakatı olan başvuruları göster'];
+  if (auth.isEmployer) return ['Bu konuda bana seçenek sun', 'Örnek bir ilan taslağı hazırla'];
+  return ['Bana uygun ilanları göster', 'CV’imi daha güçlü yap'];
+}
+
+const suggestedPrompts = computed(() => {
+  if (sending.value) return [];
+  const lastAssistant = [...messages.value].reverse().find((message) => message.role === 'assistant');
+  return suggestionsForMessage(lastAssistant);
 });
 
 function toLocalDateTime(value) {
@@ -219,14 +286,85 @@ function applyCv(data) {
   }
 }
 
-function openAssistant() {
+let brandFlyCleanup = null;
+
+function stopBrandFly() {
+  if (!brandFlyCleanup) return;
+  brandFlyCleanup();
+  brandFlyCleanup = null;
+}
+
+async function openAssistant() {
+  stopBrandFly();
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const sourceEl = fabBrandRef.value;
+  const sourceRect = sourceEl?.getBoundingClientRect();
+  const brandClone = sourceEl ? sourceEl.cloneNode(true) : null;
+
   open.value = true;
-  scrollToEnd();
+  await nextTick();
+  const targetRect = headBrandRef.value?.getBoundingClientRect();
+  await scrollToEnd();
+
+  if (reduceMotion) return;
+
+  if (panelRef.value) {
+    panelRef.value.animate(
+      [
+        { opacity: 0, transform: 'translate(28px, 36px) scale(0.88)' },
+        { opacity: 1, transform: 'translate(0, 0) scale(1)' }
+      ],
+      {
+        duration: 360,
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        fill: 'backwards'
+      }
+    );
+  }
+
+  if (!sourceRect || !targetRect || !brandClone || !headBrandRef.value) return;
+
+  brandClone.classList.add('assistant__brand-fly');
+  brandClone.style.left = `${sourceRect.left}px`;
+  brandClone.style.top = `${sourceRect.top}px`;
+  brandClone.style.width = `${sourceRect.width}px`;
+  brandClone.style.height = `${sourceRect.height}px`;
+  document.body.appendChild(brandClone);
+  headBrandRef.value.classList.add('is-flying-in');
+
+  const cleanup = () => {
+    brandClone.remove();
+    headBrandRef.value?.classList.remove('is-flying-in');
+    if (brandFlyCleanup === cleanup) brandFlyCleanup = null;
+  };
+  brandFlyCleanup = cleanup;
+
+  const animation = brandClone.animate(
+    [
+      { transform: 'translate(0, 0)' },
+      {
+        transform: `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`
+      }
+    ],
+    {
+      duration: 420,
+      easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      fill: 'forwards'
+    }
+  );
+  animation.finished.then(cleanup).catch(cleanup);
+}
+
+function closeAssistant() {
+  stopBrandFly();
+  open.value = false;
 }
 
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
+
+onBeforeUnmount(stopBrandFly);
 </script>
 
 <template>
@@ -238,27 +376,47 @@ watch(open, (value) => {
       aria-label="JoBot'u aç"
       @click="openAssistant"
     >
-      <span class="assistant__fab-icon" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="4" y="8" width="16" height="11" rx="3.5" />
-          <path d="M12 8V5" />
-          <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
-          <path d="M9.5 16.2h5" />
-          <path d="M2.5 12v3M21.5 12v3" />
-        </svg>
+      <span ref="fabBrandRef" class="assistant__brand assistant__fab-brand">
+        <span class="assistant__brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="8" width="16" height="11" rx="3.5" />
+            <path d="M12 8V5" />
+            <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
+            <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
+            <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
+            <path d="M9.5 16.2h5" />
+            <path d="M2.5 12v3M21.5 12v3" />
+          </svg>
+        </span>
+        <span class="assistant__brand-label">{{ assistantTitle }}</span>
       </span>
-      <span class="assistant__fab-label">JoBot</span>
     </button>
 
-    <section v-else class="assistant__panel" aria-label="JoBot">
+    <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
       <header class="assistant__head">
-        <div>
-          <p class="mono small muted">{{ assistantTitle }}</p>
-          <strong>{{ contextLabel }}</strong>
+        <div class="assistant__head-left">
+          <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
+            <span class="assistant__brand-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="8" width="16" height="11" rx="3.5" />
+                <path d="M12 8V5" />
+                <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
+                <circle cx="9" cy="13" r="1.25" fill="currentColor" stroke="none" />
+                <circle cx="15" cy="13" r="1.25" fill="currentColor" stroke="none" />
+                <path d="M9.5 16.2h5" />
+                <path d="M2.5 12v3M21.5 12v3" />
+              </svg>
+            </span>
+            <strong class="assistant__brand-label">{{ assistantTitle }}</strong>
+          </div>
+          <span class="assistant__head-context">{{ contextLabel }}</span>
         </div>
-        <button type="button" class="assistant__close" aria-label="Kapat" @click="open = false">×</button>
+        <button type="button" class="assistant__close" aria-label="Kapat" @click="closeAssistant">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
       </header>
 
       <div ref="scrollBox" class="assistant__messages">
@@ -455,8 +613,8 @@ watch(open, (value) => {
         </div>
       </div>
 
-      <div class="assistant__quick">
-        <button v-for="prompt in quickPrompts" :key="prompt" type="button" @click="send(prompt)">
+      <div v-if="suggestedPrompts.length" class="assistant__quick">
+        <button v-for="(prompt, index) in suggestedPrompts" :key="`${index}-${prompt}`" type="button" @click="send(prompt)">
           {{ prompt }}
         </button>
       </div>
