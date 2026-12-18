@@ -2021,12 +2021,16 @@
 .conversation-item {
   width: 100%;
   text-align: left;
-  padding: 14px 16px;
+  padding: 15px 16px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
   cursor: pointer;
   transition: background 140ms var(--ease);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
 }
 
 .conversation-item:hover {
@@ -2041,30 +2045,42 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .conversation-item__identity {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-weight: 600;
 }
 
+.conversation-item__identity strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .conversation-item__date {
+  display: block;
+  margin-top: 2px;
   font-size: 0.74rem;
   color: var(--muted);
 }
 
 .conversation-item__job {
-  margin-top: 4px;
+  display: block;
+  margin-top: 0;
   font-size: 0.8rem;
   color: var(--accent);
   font-weight: 500;
+  line-height: 1.35;
 }
 
 .conversation-item__preview {
-  margin-top: 4px;
+  display: block;
+  margin-top: 0;
   font-size: 0.82rem;
   color: var(--muted);
   white-space: nowrap;
@@ -2093,9 +2109,18 @@
 }
 
 .message-thread__head {
-  padding: 14px 18px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.message-thread__head > div {
+  min-width: 0;
 }
 
 .message-thread__title {
@@ -2104,17 +2129,17 @@
 
 .message-scroll {
   flex: 1;
-  padding: 18px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   max-height: 460px;
   overflow-y: auto;
 }
 
 .message {
   max-width: 78%;
-  padding: 11px 14px;
+  padding: 12px 15px;
   border-radius: var(--radius-md);
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -2131,7 +2156,8 @@
 .message__meta {
   font-size: 0.72rem;
   opacity: 0.75;
-  margin-bottom: 4px;
+  margin-top: 7px;
+  margin-bottom: 0;
 }
 
 .message__body {
@@ -2460,6 +2486,10 @@
 .detail-sub {
   color: var(--muted);
   margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
 }
 
 .detail-body {

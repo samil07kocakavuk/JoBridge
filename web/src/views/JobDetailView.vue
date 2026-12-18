@@ -175,7 +175,14 @@ onMounted(load);
         </template>
         <template #meta>
           <div class="detail-sub">
-            <span>{{ job.company }}</span>
+            <router-link
+              v-if="job.companyId"
+              :to="{ name: 'company', params: { id: job.companyId } }"
+              class="text-link"
+            >
+              {{ job.company }}
+            </router-link>
+            <span v-else>{{ job.company }}</span>
             <span>{{ job.city || 'Uzaktan' }}</span>
             <span>{{ formatDate(job.postedAt) }}</span>
             <span v-if="job.salary">{{ job.salary }}</span>
@@ -292,7 +299,19 @@ onMounted(load);
           <div class="rail-card">
             <p class="rail-card__label">İlan künyesi</p>
             <dl class="meta-list">
-              <div class="meta-list__row"><dt>Şirket</dt><dd>{{ job.company }}</dd></div>
+              <div class="meta-list__row">
+                <dt>Şirket</dt>
+                <dd>
+                  <router-link
+                    v-if="job.companyId"
+                    :to="{ name: 'company', params: { id: job.companyId } }"
+                    class="text-link"
+                  >
+                    {{ job.company }}
+                  </router-link>
+                  <span v-else>{{ job.company }}</span>
+                </dd>
+              </div>
               <div class="meta-list__row"><dt>Şehir</dt><dd>{{ job.city || 'Uzaktan' }}</dd></div>
               <div class="meta-list__row"><dt>Maaş</dt><dd>{{ job.salary || 'Belirtilmedi' }}</dd></div>
               <div class="meta-list__row"><dt>Tip</dt><dd>{{ job.employmentType || 'Belirtilmedi' }}</dd></div>

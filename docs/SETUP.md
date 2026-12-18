@@ -82,7 +82,7 @@ npm install
 node scripts/migrate.js
 ```
 
-Migration'lar `db/migrations/` altında sırayla uygulanır (`001`–`022`; AI planları dahil).
+Migration'lar `db/migrations/` altında sırayla uygulanır (`001`–`023`; AI planları dahil).
 
 ## 6. Opsiyonel benchmark seed
 
