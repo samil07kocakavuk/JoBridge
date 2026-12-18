@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { google } from 'googleapis';
 import { config } from '../../config.js';
@@ -129,16 +128,16 @@ export async function completeGoogleLogin({ code, state, error }) {
     if (!user.emailVerified && profileResponse?.data?.verified_email !== false) {
       user = await usersRepository.markEmailVerified(user.id);
     }
+    user = await usersRepository.linkGoogleAccount(user.id);
   } else {
-    const randomSecret = crypto.randomBytes(32).toString('hex');
-    const passwordHash = await bcrypt.hash(randomSecret, 10);
     const displayName = googleName.length >= 2 ? googleName.slice(0, 100) : googleEmail.split('@')[0];
     user = await usersRepository.createWithPassword({
       id: crypto.randomUUID(),
       email: googleEmail,
       role: decoded.role === 'employer' ? 'employer' : 'candidate',
       name: displayName,
-      passwordHash
+      passwordHash: null,
+      authProvider: 'google'
     });
     if (profileResponse?.data?.verified_email !== false) {
       user = await usersRepository.markEmailVerified(user.id);
