@@ -30,6 +30,7 @@ function rowToJob(row) {
     source: row.source,
     externalId: row.external_id,
     employerId: row.employer_id,
+    companyId: row.company_id ?? null,
     title: row.title,
     company: row.company,
     city: row.city,

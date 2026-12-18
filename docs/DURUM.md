@@ -15,7 +15,7 @@ Bu doküman tek güncel durum özetidir. Güncel kodla çelişen eski plan/TODO 
 
 | Alan | Durum |
 |---|---|
-| MySQL şeması | 22 migration; tablo, FK/UNIQUE/CHECK, index |
+| MySQL şeması | 23 migration; tablo, FK/UNIQUE/CHECK, index |
 | DB ders isterleri | 5 view, 2 stored procedure, 2 UDF, roller + maskeleme |
 | Performans | SQL-side filtre, composite/descending index, `EXPLAIN ANALYZE` kanıtı |
 | Auth | bcrypt cost 12, JWT, e-posta doğrulama, hesap kapatma |
@@ -30,6 +30,7 @@ Bu doküman tek güncel durum özetidir. Güncel kodla çelişen eski plan/TODO 
 | AI asistan | Çok adımlı plan, tool registry, onay, kalıcı plan, idempotent çalıştırma |
 | Analitik | Şehir × yetkinlik, dönüşüm hunisi |
 | Admin | Kullanıcı/ilan/başvuru moderasyonu, audit log |
+| Şirket profili | İşveren işyeri açıklaması/sektör/web sitesi; adaylar için işyeri sayfası |
 | Frontend | Vue 3, responsive, klavye odağı, Element Plus component auto-import |
 | Test/lint | `server npm run check` (14 test), `web npm run check` |
 
