@@ -61,7 +61,18 @@ curl -s http://127.0.0.1:3100/api/auth/me \
   -H "Authorization: Bearer <TOKEN>"
 ```
 
-## 6. Sınırlar
+## 6. Google ile giriş
+
+Google OAuth ile oluşturulan hesaplarda `users.auth_provider = 'google'` ve `password_hash = NULL` olur. Daha önce oluşturulmuş Google hesapları bir sonraki Google girişinde `google` olarak işaretlenir.
+
+Bu hesaplarda şifre bulunmadığı için hesap silme akışı şifre yerine **e-posta adresini yazarak doğrulama** ister:
+
+- Şifreli hesap: `DELETE /api/auth/account` + `{ "password": "..." }`
+- Google hesabı: `DELETE /api/auth/account` + `{ "confirmEmail": "kullanici@example.com" }`
+
+Migration: `db/migrations/021_auth_provider.sql`.
+
+## 7. Sınırlar
 
 - E-posta doğrulama **vardır**: 6 haneli kod, `email_verification_codes`, 10 dakika TTL, 5 hatalı deneme sınırı; `POST /api/auth/verify-email/confirm` ve `/verify-email/resend`.
 - Parola sıfırlama yok.

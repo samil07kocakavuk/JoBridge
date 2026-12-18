@@ -104,7 +104,7 @@
       "protocol": "MySQL 8.4 / TCP",
       "endpoint": "127.0.0.1:3306",
       "database": "employment_oltp",
-      "schema": "db/migrations/001_init.sql … 019_ai_plans.sql",
+      "schema": "db/migrations/001_init.sql … 021_auth_provider.sql",
       "status": "implemented",
       "owner": "platform"
     },
