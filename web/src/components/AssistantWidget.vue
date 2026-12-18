@@ -652,6 +652,10 @@ onBeforeUnmount(stopBrandFly);
             </div>
           </div>
         </div>
+        <div v-if="sending" class="assistant__message is-assistant assistant__thinking" role="status" aria-live="polite">
+          <span class="assistant__thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Düşünüyor…</span>
+        </div>
       </div>
 
       <div v-if="suggestedPrompts.length" class="assistant__quick">
