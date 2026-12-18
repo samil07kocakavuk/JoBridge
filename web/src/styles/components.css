@@ -517,10 +517,20 @@ textarea.input {
 }
 
 .application-person strong,
-.application-person .table-sub {
+.application-person__name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.application-person__name {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.application-person__name:hover {
+  color: var(--accent);
 }
 
 .table-actions {
@@ -757,6 +767,10 @@ textarea.input {
     animation: none;
     opacity: 0.7;
   }
+
+  .assistant__panel {
+    transition: none;
+  }
 }
 
 @keyframes assistantContentIn {
@@ -795,6 +809,13 @@ textarea.input {
   box-shadow: 0 24px 52px -16px rgba(37, 99, 235, 0.32), var(--shadow-lg);
   overflow: hidden;
   transform-origin: bottom right;
+  transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+}
+
+.assistant__panel.is-closing {
+  opacity: 0;
+  transform: translateY(14px) scale(0.97);
+  pointer-events: none;
 }
 
 .assistant__head {

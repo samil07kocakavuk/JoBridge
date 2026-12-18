@@ -385,3 +385,10 @@ export function listMeetInterviews() {
 export function createMeet(data) {
   return apiFetch('/meet/create', { method: 'POST', body: data });
 }
+
+export function updateInterviewJoinStatus(interviewId, joinStatus) {
+  return apiFetch(`/meet/interviews/${interviewId}/join-status`, {
+    method: 'PATCH',
+    body: { joinStatus }
+  });
+}

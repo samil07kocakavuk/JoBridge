@@ -39,8 +39,17 @@ export const meetRepository = {
         }
       }
     }
-    interviewStore.set(interview.id, { ...interview });
+    interviewStore.set(interview.id, { joinStatus: 'pending', ...interview });
     return interviewStore.get(interview.id);
+  },
+
+  async updateJoinStatus(id, employerId, joinStatus) {
+    const item = interviewStore.get(id);
+    if (!item) return null;
+    if (employerId && item.employerId !== employerId) return null;
+    item.joinStatus = joinStatus;
+    item.updatedAt = new Date().toISOString();
+    return { ...item };
   },
 
   async findInterviewByApplicationId(applicationId) {

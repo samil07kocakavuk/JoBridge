@@ -10,6 +10,8 @@ const route = useRoute();
 const router = useRouter();
 
 const open = ref(false);
+const closing = ref(false);
+let closeTimer = null;
 const input = ref('');
 const sending = ref(false);
 const confirming = ref('');
@@ -297,6 +299,11 @@ function stopBrandFly() {
 }
 
 async function openAssistant() {
+  if (closeTimer) {
+    window.clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+  closing.value = false;
   stopBrandFly();
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fabEl = fabRef.value;
@@ -395,15 +402,24 @@ async function openAssistant() {
 }
 
 function closeAssistant() {
+  if (closing.value) return;
   stopBrandFly();
-  open.value = false;
+  closing.value = true;
+  closeTimer = window.setTimeout(() => {
+    open.value = false;
+    closing.value = false;
+    closeTimer = null;
+  }, 240);
 }
 
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
 
-onBeforeUnmount(stopBrandFly);
+onBeforeUnmount(() => {
+  if (closeTimer) window.clearTimeout(closeTimer);
+  stopBrandFly();
+});
 </script>
 
 <template>
@@ -432,7 +448,7 @@ onBeforeUnmount(stopBrandFly);
       </span>
     </button>
 
-    <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
+    <section v-else ref="panelRef" class="assistant__panel" :class="{ 'is-closing': closing }" aria-label="JoBot">
       <header class="assistant__head">
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
