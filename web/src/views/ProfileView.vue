@@ -60,6 +60,7 @@ async function uploadPhoto(event) {
   photoUploading.value = true;
   try {
     profile.value = await uploadProfilePhoto(file);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
     ElMessage.success('Profil fotoğrafı güncellendi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -116,7 +117,6 @@ onMounted(load);
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Aday masası / Profil"
       title="Profil"
       lead="CV'lerinin üstünde duran ortak kimlik. Başlık, özet, şehir ve bağlantılar burada."
     >

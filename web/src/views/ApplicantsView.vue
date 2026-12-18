@@ -204,7 +204,6 @@ onMounted(async () => {
 
     <template v-else-if="job">
       <PageHeader
-        eyebrow="İşveren masası / Aday havuzu"
         title="Başvuranlar"
         :lead="`${job.title} · ${job.company} — Adaylar uyum skoruna göre sıralanır.`"
       >

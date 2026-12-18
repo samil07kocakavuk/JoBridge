@@ -83,3 +83,11 @@ export async function markAllNotificationsRead(userId) {
   );
   return { updated: result.affectedRows };
 }
+
+export async function clearNotifications(userId) {
+  const [result] = await pool.execute(
+    'DELETE FROM notifications WHERE user_id = ?',
+    [userId]
+  );
+  return { deleted: result.affectedRows };
+}

@@ -27,8 +27,8 @@ export const recommendedQuerySchema = z.object({
 });
 
 export const joobleImportSchema = z.object({
-  keywords: z.string().trim().min(1).max(200),
-  location: z.string().trim().min(1).max(100),
+  keywords: z.string().trim().max(200).optional().default(''),
+  location: z.string().trim().max(100).optional().default(''),
   page: z.coerce.number().int().min(1).max(10).optional(),
   resultOnPage: z.coerce.number().int().min(1).max(50).optional()
 });

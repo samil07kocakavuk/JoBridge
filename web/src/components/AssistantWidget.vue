@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
@@ -15,10 +15,18 @@ const sending = ref(false);
 const confirming = ref('');
 const publishing = ref(false);
 const scrollBox = ref(null);
-const assistantTitle = computed(() => (auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Aday Asistanı' : 'Masa Asistanı'));
+const panelRef = ref(null);
+const contentRef = ref(null);
+const fabRef = ref(null);
+const fabBrandRef = ref(null);
+const headBrandRef = ref(null);
+const assistantTitle = computed(() => 'JoBot');
+const assistantRoleLabel = computed(() =>
+  auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
+);
 const greeting = () => auth.isEmployer
-  ? 'Merhaba. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
-  : 'Merhaba. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
+  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
+  : 'Merhaba, ben JoBot. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -40,7 +48,7 @@ const contextLabel = computed(() => {
   if (context.value.jobId) return 'İlan bağlamı açık';
   if (context.value.cvId) return 'CV bağlamı açık';
   if (context.value.conversationId) return 'Konuşma bağlamı açık';
-  return assistantTitle.value;
+  return assistantRoleLabel.value;
 });
 
 watch(
@@ -50,7 +58,7 @@ watch(
   }
 );
 
-const quickPrompts = computed(() => {
+const initialPrompts = computed(() => {
   if (auth.isEmployer) {
     return [
       context.value.jobId ? 'Bu ilandaki en uygun 5 adayı göster' : 'İstanbul’da Node.js backend ilanı aç',
@@ -63,6 +71,70 @@ const quickPrompts = computed(() => {
     'CV’mi daha teknik ve kısa yap',
     'Şu mesajı düzelt: selam mülakata gelir misin?'
   ];
+});
+
+function suggestionsForMessage(message) {
+  if (!message || message === messages.value[0]) return initialPrompts.value;
+  if (message.plan) return [];
+
+  const data = message.data;
+  const type = data?.type;
+
+  if (type === 'jobs') {
+    const count = data.jobs?.length ?? 0;
+    if (count <= 1) return ['Bana birkaç ilan daha öner', 'Bu ilan için CV’mi uyarla'];
+    return ['İlk 3 ilanı karşılaştır', 'Daha fazla ilan öner', 'Başvuru sırasını planla'];
+  }
+  if (type === 'applicants') {
+    const count = data.candidates?.length ?? 0;
+    if (!count) return ['Başka bir ilan seç', 'Aday havuzunu yeniden sırala'];
+    return ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaylara mesaj taslağı yaz'];
+  }
+  if (type === 'applications') {
+    return ['Mülakatı olan başvurularımı göster', 'Başvuru durumlarımı özetle'];
+  }
+  if (type === 'cv') {
+    return ['Özetimi daha teknik yap', 'Yetkinliklerimi geliştir', 'Bu CV ile uygun ilanları bul'];
+  }
+  if (type === 'message') {
+    return ['Daha resmi bir tonla yaz', 'Daha kısa hale getir', 'Daha samimi yaz'];
+  }
+  if (type === 'job_draft') {
+    return ['İlan metnini daha çekici yap', 'Maaş aralığını güncelle', 'Yetkinlikleri netleştir'];
+  }
+  if (type === 'created_job') {
+    return ['Bu ilana uygun adayları listele', 'Bir mülakat planla'];
+  }
+  if (type === 'interview') {
+    return ['Adaya hatırlatma mesajı yaz', 'Mülakat akışını özetle'];
+  }
+  if (type === 'plan_result') {
+    const failed = (data.results ?? []).some((item) => !item.ok);
+    return failed
+      ? ['Kalan adımı tekrar dene', 'Planı yeniden oluştur', 'Adaya bilgi mesajı yaz']
+      : ['Sonucu özetle', 'Yeni bir plan hazırla'];
+  }
+
+  const text = String(message.text ?? '').toLocaleLowerCase('tr-TR');
+  if (text.includes('tarih') || text.includes('saat') || text.includes('zaman')) {
+    return ['Yarın 14:00', 'Cuma günü 10:00'];
+  }
+  if (text.includes('ilan')) {
+    return auth.isEmployer
+      ? ['İlan metnini yaz', 'Yeni ilan aç']
+      : ['Bana uygun ilanları göster', 'Bu ilan için CV’mi uyarla'];
+  }
+  if (text.includes('cv')) return ['CV özetimi kısalt', 'CV’ime uygun ilanları bul'];
+  if (text.includes('mesaj')) return ['Mesajı daha resmi yap', 'Mesajı daha kısa yap'];
+  if (text.includes('başvuru')) return ['Başvuru durumlarımı özetle', 'Mülakatı olan başvuruları göster'];
+  if (auth.isEmployer) return ['Bu konuda bana seçenek sun', 'Örnek bir ilan taslağı hazırla'];
+  return ['Bana uygun ilanları göster', 'CV’imi daha güçlü yap'];
+}
+
+const suggestedPrompts = computed(() => {
+  if (sending.value) return [];
+  const lastAssistant = [...messages.value].reverse().find((message) => message.role === 'assistant');
+  return suggestionsForMessage(lastAssistant);
 });
 
 function toLocalDateTime(value) {
@@ -216,37 +288,178 @@ function applyCv(data) {
   }
 }
 
-function openAssistant() {
+let brandFlyCleanup = null;
+
+function stopBrandFly() {
+  if (!brandFlyCleanup) return;
+  brandFlyCleanup();
+  brandFlyCleanup = null;
+}
+
+async function openAssistant() {
+  stopBrandFly();
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const fabEl = fabRef.value;
+  const fabRect = fabEl?.getBoundingClientRect();
+  const sourceEl = fabBrandRef.value;
+  const sourceRect = sourceEl?.getBoundingClientRect();
+  const brandClone = sourceEl ? sourceEl.cloneNode(true) : null;
+
   open.value = true;
-  scrollToEnd();
+  await nextTick();
+  const panel = panelRef.value;
+  const content = contentRef.value;
+  const targetRect = headBrandRef.value?.getBoundingClientRect();
+  const panelRect = panel?.getBoundingClientRect();
+  const contentRect = content?.getBoundingClientRect();
+  const panelRadius = panel ? getComputedStyle(panel).borderRadius : '16px';
+  const contentRadius = content ? getComputedStyle(content).borderRadius : '12px';
+  await scrollToEnd();
+
+  if (reduceMotion || !panel) return;
+
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const animations = [];
+  const extraNodes = [];
+
+  const panelStartTop = panelRect && fabRect ? Math.max(0, panelRect.height - fabRect.height) : 0;
+  const panelStartLeft = panelRect && fabRect ? Math.max(0, panelRect.width - fabRect.width) : 0;
+  panel.animate(
+    [
+      { clipPath: `inset(${panelStartTop}px 0px 0px ${panelStartLeft}px round ${panelRadius})` },
+      { clipPath: `inset(0px 0px 0px 0px round ${panelRadius})` }
+    ],
+    {
+      duration: 700,
+      easing,
+      fill: 'backwards'
+    }
+  );
+
+  if (content && contentRect) {
+    content.animate(
+      [
+        {
+          clipPath: `inset(${contentRect.height}px 0px 0px ${contentRect.width}px round ${contentRadius})`
+        },
+        { clipPath: `inset(0px 0px 0px 0px round ${contentRadius})` }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'backwards'
+      }
+    );
+  }
+
+  const cleanup = () => {
+    if (brandFlyCleanup !== cleanup) return;
+    brandFlyCleanup = null;
+    headBrandRef.value?.classList.remove('is-flying-in');
+    extraNodes.forEach((node) => node.remove());
+    animations.forEach((animation) => {
+      if (animation.playState === 'running') animation.cancel();
+    });
+  };
+  brandFlyCleanup = cleanup;
+
+  if (sourceRect && targetRect && brandClone && headBrandRef.value) {
+    brandClone.classList.add('assistant__brand-fly');
+    brandClone.style.left = `${sourceRect.left}px`;
+    brandClone.style.top = `${sourceRect.top}px`;
+    brandClone.style.width = `${sourceRect.width}px`;
+    brandClone.style.height = `${sourceRect.height}px`;
+    document.body.appendChild(brandClone);
+    extraNodes.push(brandClone);
+    headBrandRef.value.classList.add('is-flying-in');
+
+    const brandAnimation = brandClone.animate(
+      [
+        { transform: 'translate(0, 0)' },
+        {
+          transform: `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`
+        }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'forwards'
+      }
+    );
+    animations.push(brandAnimation);
+  }
+
+  Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (brandFlyCleanup === cleanup) cleanup();
+  });
+}
+
+function closeAssistant() {
+  stopBrandFly();
+  open.value = false;
 }
 
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
+
+onBeforeUnmount(stopBrandFly);
 </script>
 
 <template>
   <div class="assistant">
     <button
       v-if="!open"
+      ref="fabRef"
       type="button"
       class="assistant__fab"
-      aria-label="Masa asistanını aç"
+      aria-label="JoBot'u aç"
       @click="openAssistant"
     >
-      AI
+      <span ref="fabBrandRef" class="assistant__brand assistant__fab-brand">
+        <span class="assistant__brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16" stroke-width="2.2" />
+            <circle cx="4" cy="17.5" r="2" fill="currentColor" stroke="none" />
+            <circle cx="20" cy="17.5" r="2" fill="currentColor" stroke="none" />
+            <rect x="6.5" y="11.2" width="11" height="9" rx="3" />
+            <circle cx="9.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+            <circle cx="14.2" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+            <path d="M10.2 17.7h3.6" />
+          </svg>
+        </span>
+        <span class="assistant__brand-label">{{ assistantTitle }}</span>
+      </span>
     </button>
 
-    <section v-else class="assistant__panel" aria-label="Masa asistanı">
+    <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
       <header class="assistant__head">
-        <div>
-          <p class="mono small muted">{{ assistantTitle }}</p>
-          <strong>{{ contextLabel }}</strong>
+        <div class="assistant__head-left">
+          <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
+            <span class="assistant__brand-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 16C4 11.5817 7.58172 8 12 8C16.4183 8 20 11.5817 20 16" stroke-width="2.2" />
+                <circle cx="4" cy="17.5" r="2" fill="currentColor" stroke="none" />
+                <circle cx="20" cy="17.5" r="2" fill="currentColor" stroke="none" />
+                <rect x="6.5" y="11.2" width="11" height="9" rx="3" />
+                <circle cx="9.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+                <circle cx="14.2" cy="14.8" r="1.15" fill="currentColor" stroke="none" />
+                <path d="M10.2 17.7h3.6" />
+              </svg>
+            </span>
+            <strong class="assistant__brand-label">{{ assistantTitle }}</strong>
+          </div>
+          <span class="assistant__head-context">{{ contextLabel }}</span>
         </div>
-        <button type="button" class="assistant__close" aria-label="Kapat" @click="open = false">×</button>
+        <button type="button" class="assistant__close" aria-label="Kapat" @click="closeAssistant">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
       </header>
 
+      <div ref="contentRef" class="assistant__content">
       <div ref="scrollBox" class="assistant__messages">
         <div v-for="(message, index) in messages" :key="index" class="assistant__message" :class="`is-${message.role}`">
           <p>{{ message.text }}</p>
@@ -441,8 +654,8 @@ watch(open, (value) => {
         </div>
       </div>
 
-      <div class="assistant__quick">
-        <button v-for="prompt in quickPrompts" :key="prompt" type="button" @click="send(prompt)">
+      <div v-if="suggestedPrompts.length" class="assistant__quick">
+        <button v-for="(prompt, index) in suggestedPrompts" :key="`${index}-${prompt}`" type="button" @click="send(prompt)">
           {{ prompt }}
         </button>
       </div>
@@ -451,6 +664,7 @@ watch(open, (value) => {
         <input v-model="input" class="input" placeholder="Bir şey yaz…" :disabled="sending" />
         <button type="submit" class="btn btn--accent" :disabled="sending || !input.trim()">Gönder</button>
       </form>
+      </div>
     </section>
   </div>
 </template>

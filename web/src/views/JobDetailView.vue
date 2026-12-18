@@ -166,11 +166,10 @@ onMounted(load);
     </div>
 
     <template v-else-if="job">
-      <PageHeader eyebrow="İlan dosyası">
+      <PageHeader>
         <template #title>
           <h1 class="detail-title">
             {{ job.title }}
-            <StatusPill :status="job.source" />
             <StatusPill :status="job.status" />
           </h1>
         </template>
@@ -218,18 +217,6 @@ onMounted(load);
             </div>
           </section>
 
-          <section v-if="job.source !== 'internal'" class="section">
-            <div class="section__head">
-              <h2 class="section__title"><span class="section__index">02</span> Kaynak</h2>
-            </div>
-            <p class="muted small">
-              Bu ilan {{ job.source === 'lever' ? 'şirket kariyer sitesinden (Lever)' : "Jooble'dan" }}
-              içe aktarıldı; kurum içi ilan gibi düzenlenemez.
-            </p>
-            <a v-if="job.url" :href="job.url" target="_blank" rel="noreferrer" class="text-link small">
-              İlanı kaynağında görüntüle <span class="arrow">↗</span>
-            </a>
-          </section>
         </div>
 
         <aside class="rail">
@@ -401,7 +388,7 @@ onMounted(load);
 
 .tailor-block {
   padding: 10px 12px;
-  border: 1px solid var(--border, #e2e4dd);
+  border: 1px solid var(--line);
   border-radius: 6px;
 }
 
