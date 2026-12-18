@@ -17,20 +17,23 @@ const { locale, setLocale, t } = useLocale();
 const roleLabel = computed(() =>
   auth.isAdmin ? t('role.admin') : auth.isEmployer ? t('role.employer') : t('role.candidate')
 );
+const isGoogleAccount = computed(() => auth.user?.authProvider === 'google');
 
 async function removeAccount() {
   try {
+    const googleAccount = isGoogleAccount.value;
     const { value } = await ElMessageBox.prompt(
-      t('account.deletePrompt'),
+      googleAccount ? t('account.deleteGooglePrompt') : t('account.deletePrompt'),
       t('account.delete'),
       {
-        inputType: 'password',
+        inputType: googleAccount ? 'text' : 'password',
+        inputPlaceholder: googleAccount ? auth.user?.email : '',
         confirmButtonText: t('account.deleteConfirm'),
         cancelButtonText: t('account.cancel'),
         type: 'warning'
       }
     );
-    await deleteAccount(value);
+    await deleteAccount(googleAccount ? { confirmEmail: value } : { password: value });
     auth.logout();
     ElMessage.success(t('account.deleted'));
     router.push({ name: 'login' });

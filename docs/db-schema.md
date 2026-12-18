@@ -26,7 +26,7 @@ erDiagram
 
 | Tablo | Amaç | Anahtar / ilişki |
 |---|---|---|
-| `users` | Aday/işveren/admin kimliği | PK `id`; UNIQUE `email`; CHECK role; `password_hash` (bcrypt, NULL eski kayıtlar) |
+| `users` | Aday/işveren/admin kimliği | PK `id`; UNIQUE `email`; CHECK role; `password_hash` (bcrypt, NULL Google-only); `auth_provider` (`password`/`google`) |
 | `candidate_profiles` | Aday profili (1:1 users) | PK/FK `user_id`; FK `city_id`; LinkedIn/GitHub/portfolyo URL'leri |
 | `cities` | Şehir boyutu | PK `id`; UNIQUE `name` |
 | `companies` | Şirket boyutu | PK `id`; UNIQUE `name`; FK `city_id` |
@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `019_ai_plans.sql`
+- Migration: `db/migrations/001_init.sql` … `021_auth_provider.sql`
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.

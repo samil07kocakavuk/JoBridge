@@ -20,8 +20,8 @@ export function me() {
   return apiFetch('/auth/me');
 }
 
-export function deleteAccount(password) {
-  return apiFetch('/auth/account', { method: 'DELETE', body: { password } });
+export function deleteAccount(payload) {
+  return apiFetch('/auth/account', { method: 'DELETE', body: payload });
 }
 
 export function verifyEmail(code) {

@@ -208,7 +208,7 @@ Notlar:
 
 Tamamlanan ana başlıklar:
 
-- MySQL 8.4.9 + 19 migration; 5 view, 2 SP, 2 UDF, roller/maskeleme ve performans kanıtı.
+- MySQL 8.4.9 + 21 migration; 5 view, 2 SP, 2 UDF, roller/maskeleme ve performans kanıtı.
 - bcrypt + JWT auth, e-posta doğrulama, hesap kapatma ve profil yönetimi.
 - CV CRUD, PDF/DOCX/TXT parse, canlı önizleme, iki şablon ve ilana özel AI adaptasyonu.
 - Jooble/Lever/kurum içi ilanlar; kural tabanlı skor, gap raporu, önerilen ilanlar.
