@@ -10,5 +10,6 @@ export const profileUpdateSchema = z.object({
   city: z.string().trim().max(100, 'Şehir adı çok uzun').optional(),
   linkedinUrl: optionalUrl,
   githubUrl: optionalUrl,
-  portfolioUrl: optionalUrl
+  portfolioUrl: optionalUrl,
+  isSeeking: z.boolean().optional()
 });

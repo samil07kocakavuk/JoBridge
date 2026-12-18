@@ -109,7 +109,7 @@ onMounted(load);
     </div>
 
     <template v-else-if="application">
-      <PageHeader eyebrow="İşveren masası / Aday karne">
+      <PageHeader>
         <template #title>
           <h1 class="detail-title">
             <img

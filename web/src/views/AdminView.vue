@@ -175,7 +175,6 @@ onMounted(loadAll);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="Masa / Yönetim"
       title="Admin"
       lead="Kullanıcı, ilan ve başvuru moderasyonu; kritik işlemler audit log'a yazılır."
     >

@@ -6,7 +6,6 @@ import EmailVerificationCard from '../components/EmailVerificationCard.vue';
 <template>
   <div class="page page--form">
     <PageHeader
-      eyebrow="Hesap / Doğrulama"
       title="E-posta doğrulama"
       lead="Kayıt olduğun e-posta adresine gönderilen 6 haneli kodu gir."
     >

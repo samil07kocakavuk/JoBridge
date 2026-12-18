@@ -272,7 +272,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page page--form">
     <PageHeader
-      :eyebrow="isEdit ? 'Aday masası / CV düzenle' : 'Aday masası / Yeni dosya'"
       :title="isEdit ? 'CV düzenle' : 'Yeni CV'"
       lead="PDF/DOCX/TXT yükle; Gemini alanları çıkarsın. Kaydetmeden önce önizlemeden kontrol edebilirsin."
     >

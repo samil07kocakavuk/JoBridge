@@ -1,97 +1,126 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
+import en from 'element-plus/es/locale/lang/en';
 import { useAuthStore } from './stores/auth';
-import { getUnreadNotificationCount } from './api';
+import { getProfile, getUnreadNotificationCount, updateProfile } from './api';
+import { useLocale } from './composables/useLocale';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
+import BrandLogo from './components/BrandLogo.vue';
+import NotificationsPopover from './components/NotificationsPopover.vue';
+
+const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { locale, t } = useLocale();
+const elementLocale = computed(() => (locale.value === 'en' ? en : tr));
 const navOpen = ref(false);
+const sidebarCollapsed = ref(false);
+const isSeekingJob = ref(true);
+const seekingSaving = ref(false);
+const userMenuOpen = ref(false);
+const notificationsOpen = ref(false);
+const userMenuRef = ref(null);
+const notificationsMenuRef = ref(null);
+const islandRef = ref(null);
+const navLinkRefs = ref([]);
+const navIndicatorStyle = ref({ transform: 'translateY(0px)', height: '40px', opacity: '0' });
+const profilePhotoUrl = ref('');
 const unreadNotifications = ref(0);
 let unreadTimer = null;
 let offRealtime = null;
 
-const today = new Intl.DateTimeFormat('tr-TR', {
-  day: '2-digit',
-  month: 'long',
-  year: 'numeric'
-}).format(new Date());
+async function toggleSeekingJob() {
+  if (!auth.isCandidate || seekingSaving.value) return;
+  const previous = isSeekingJob.value;
+  const next = !previous;
+  isSeekingJob.value = next;
+  seekingSaving.value = true;
+  try {
+    const profile = await updateProfile({ isSeeking: next });
+    isSeekingJob.value = profile?.isSeeking !== false;
+  } catch (error) {
+    isSeekingJob.value = previous;
+    ElMessage.error(error?.message || t('user.seeking'));
+  } finally {
+    seekingSaving.value = false;
+  }
+}
 
-const routeLabels = {
-  home: 'Genel Bakış',
-  'candidate-home': 'Aday Masası',
-  'employer-home': 'İşveren Masası',
-  cvs: "CV'ler",
-  'cv-new': 'Yeni CV',
-  'cv-detail': 'CV Detayı',
-  'cv-edit': 'CV Düzenle',
-  jobs: 'İlanlar',
-  'job-new': 'Yeni İlan',
-  'employer-jobs': 'İlanlarım',
-  'employer-applications': 'Başvurular',
-  'employer-job-detail': 'İlan Detayı',
-  'job-detail': 'İlan Detayı',
-  'job-applicants': 'Başvuranlar',
-  'job-gap': 'Gap Raporu',
-  'applicant-detail': 'Aday Karnesi',
-  'job-edit': 'İlan Düzenle',
-  applications: 'Başvurular',
-  'technical-test': 'Teknik Test',
-  messages: 'Mesajlar',
-  notifications: 'Bildirimler',
-  'verify-email': 'E-posta Doğrulama',
-  account: 'Hesap',
-  analytics: 'Analitik',
-  admin: 'Admin',
-  profile: 'Profil',
-  meet: 'Google Meet'
-};
+try {
+  sidebarCollapsed.value = window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+} catch {
+  sidebarCollapsed.value = false;
+}
 
-const routeLabel = computed(() => routeLabels[route.name] ?? 'Masa');
-const roleLabel = computed(() => (auth.isAdmin ? 'Admin' : auth.isEmployer ? 'İşveren' : auth.isCandidate ? 'Aday' : 'Kullanıcı'));
-const sidebarLabel = computed(() => (auth.isAdmin ? 'Yönetim masası' : auth.isEmployer ? 'İşveren masası' : 'Aday masası'));
+function toggleSidebarCollapse() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  try {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed.value ? '1' : '0');
+  } catch {
+    // Ignore private-browsing storage restrictions.
+  }
+}
+
+const displayName = computed(() => auth.user?.name?.trim() || auth.user?.email || 'Kullanıcı');
+
+const avatarRingTone = computed(() => {
+  if (auth.isEmployer) return 'user-avatar-ring--employer';
+  if (auth.isAdmin) return 'user-avatar-ring--admin';
+  return isSeekingJob.value ? 'user-avatar-ring--seeking' : 'user-avatar-ring--passive';
+});
+
+const userInitial = computed(() => {
+  const source = auth.user?.name?.trim() || auth.user?.email?.trim() || 'K';
+  return source.slice(0, 1).toUpperCase();
+});
+
+const profileRoute = computed(() => (auth.isCandidate ? '/profile' : '/account'));
 
 const navItems = computed(() => {
   const items = [];
   if (!auth.isAdmin) {
-    items.push({ to: auth.isEmployer ? '/employer' : '/candidate', index: '00', label: 'Genel Bakış', names: ['candidate-home', 'employer-home', 'home'] });
+    items.push({
+      to: auth.isEmployer ? '/employer' : '/candidate',
+      icon: 'home',
+      label: t('nav.home'),
+      names: ['candidate-home', 'employer-home', 'home']
+    });
   }
   items.push({
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
-    index: '01',
-    label: auth.isEmployer ? 'İlanlarım' : 'İlanlar',
+    icon: 'briefcase',
+    label: auth.isEmployer ? t('nav.myJobs') : t('nav.jobs'),
     names: ['jobs', 'employer-jobs', 'employer-job-detail', 'job-detail', 'job-edit', 'job-applicants']
   });
 
   if (auth.isCandidate) {
     items.push(
-      { to: '/cvs', index: '02', label: "CV'ler", names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
-      { to: '/applications', index: '03', label: 'Başvurular', names: ['applications'] },
-      { to: '/profile', index: '04', label: 'Profil', names: ['profile'] },
-      { to: '/messages', index: '05', label: 'Mesajlar', names: ['messages'] }
+      { to: '/cvs', icon: 'file', label: t('nav.cvs'), names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
+      { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
+      { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
     );
   }
 
   if (auth.isEmployer) {
     items.push(
-      { to: '/employer/applications', index: '02', label: 'Başvurular', names: ['employer-applications'] },
-      { to: '/messages', index: '03', label: 'Mesajlar', names: ['messages'] },
-      { to: '/analytics', index: '04', label: 'Analitik', names: ['analytics'] },
-      { to: '/meet', index: '05', label: 'Google Meet', names: ['meet'] },
-      { to: '/account', index: '06', label: 'Hesap', names: ['account'] }
+      { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
+      { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
+      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
+      { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
   }
 
   if (auth.isAdmin) {
     items.push(
-      { to: '/analytics', index: '02', label: 'Analitik', names: ['analytics'] },
-      { to: '/admin', index: '03', label: 'Admin', names: ['admin'] },
-      { to: '/meet', index: '04', label: 'Google Meet', names: ['meet'] }
+      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
+      { to: '/admin', icon: 'shield', label: t('nav.admin'), names: ['admin'] },
+      { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
   }
 
@@ -100,6 +129,51 @@ const navItems = computed(() => {
 
 function isActive(item) {
   return item.names.includes(route.name);
+}
+
+async function updateNavIndicator() {
+  await nextTick();
+  const activeIndex = navItems.value.findIndex((item) => isActive(item));
+  if (activeIndex < 0) {
+    navIndicatorStyle.value = { ...navIndicatorStyle.value, opacity: '0' };
+    return;
+  }
+  const rawEl = navLinkRefs.value[activeIndex];
+  const el = rawEl?.$el ?? rawEl;
+  if (!el || typeof el.offsetTop !== 'number') {
+    navIndicatorStyle.value = { ...navIndicatorStyle.value, opacity: '0' };
+    return;
+  }
+  navIndicatorStyle.value = {
+    transform: `translateY(${el.offsetTop}px)`,
+    height: `${el.offsetHeight || 40}px`,
+    opacity: '1'
+  };
+}
+
+async function refreshProfileAvatar() {
+  if (!auth.isAuthenticated || !auth.isCandidate) {
+    profilePhotoUrl.value = '';
+    isSeekingJob.value = true;
+    return;
+  }
+  try {
+    const profile = await getProfile();
+    profilePhotoUrl.value = profile?.photoUrl || '';
+    isSeekingJob.value = profile?.isSeeking !== false;
+  } catch {
+    profilePhotoUrl.value = '';
+    isSeekingJob.value = true;
+  }
+}
+
+function handleProfileUpdated(event) {
+  const detail = event?.detail;
+  if (!detail) return;
+  profilePhotoUrl.value = detail.photoUrl || '';
+  if (typeof detail.isSeeking === 'boolean') {
+    isSeekingJob.value = detail.isSeeking;
+  }
 }
 
 async function refreshUnread() {
@@ -115,13 +189,33 @@ async function refreshUnread() {
   }
 }
 
+function goFromUserMenu(path) {
+  userMenuOpen.value = false;
+  navOpen.value = false;
+  router.push(path);
+}
+
+function toggleUserMenu() {
+  userMenuOpen.value = !userMenuOpen.value;
+  if (userMenuOpen.value) notificationsOpen.value = false;
+}
+
+function toggleNotifications() {
+  notificationsOpen.value = !notificationsOpen.value;
+  if (notificationsOpen.value) userMenuOpen.value = false;
+}
+
 function logout() {
+  userMenuOpen.value = false;
+  notificationsOpen.value = false;
   auth.logout();
   ElMessage.closeAll();
   router.push({ name: 'login' });
 }
 
 function handleUnauthorized() {
+  userMenuOpen.value = false;
+  notificationsOpen.value = false;
   auth.logout();
   ElMessage.closeAll();
   if (route.name !== 'login') {
@@ -129,25 +223,61 @@ function handleUnauthorized() {
   }
 }
 
+function handleDocumentClick(event) {
+  if (userMenuOpen.value && userMenuRef.value && !userMenuRef.value.contains(event.target)) {
+    userMenuOpen.value = false;
+  }
+  if (
+    notificationsOpen.value &&
+    notificationsMenuRef.value &&
+    !notificationsMenuRef.value.contains(event.target)
+  ) {
+    notificationsOpen.value = false;
+  }
+}
+
+function handleKeydown(event) {
+  if (event.key !== 'Escape') return;
+  if (userMenuOpen.value) userMenuOpen.value = false;
+  if (notificationsOpen.value) notificationsOpen.value = false;
+}
+
 watch(
   () => route.fullPath,
   () => {
     navOpen.value = false;
+    userMenuOpen.value = false;
+    notificationsOpen.value = false;
+    if (islandRef.value) islandRef.value.scrollTop = 0;
+    updateNavIndicator();
+  }
+);
+
+watch(
+  () => [auth.user?.id, navItems.value.length],
+  () => {
+    navLinkRefs.value = [];
+    updateNavIndicator();
   }
 );
 
 onMounted(async () => {
+  updateNavIndicator();
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
+  window.addEventListener('profile:updated', handleProfileUpdated);
+  document.addEventListener('mousedown', handleDocumentClick);
+  window.addEventListener('keydown', handleKeydown);
   offRealtime = subscribeRealtime(({ event }) => {
     if (event === 'notification.created') refreshUnread();
   });
   if (auth.isAuthenticated) startRealtime();
-  await refreshUnread();
+  await Promise.all([refreshUnread(), refreshProfileAvatar()]);
   unreadTimer = window.setInterval(refreshUnread, 30000);
   if (!auth.token) return;
   try {
     await auth.refreshMe();
+    await refreshProfileAvatar();
   } catch {
     auth.logout();
     router.push({ name: 'login' });
@@ -157,8 +287,13 @@ onMounted(async () => {
 watch(
   () => auth.isAuthenticated,
   (authenticated) => {
-    if (authenticated) startRealtime();
-    else stopRealtime();
+    if (authenticated) {
+      startRealtime();
+      refreshProfileAvatar();
+    } else {
+      stopRealtime();
+      profilePhotoUrl.value = '';
+    }
     refreshUnread();
   }
 );
@@ -166,6 +301,9 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('auth:unauthorized', handleUnauthorized);
   window.removeEventListener('notifications:refresh', refreshUnread);
+  window.removeEventListener('profile:updated', handleProfileUpdated);
+  document.removeEventListener('mousedown', handleDocumentClick);
+  window.removeEventListener('keydown', handleKeydown);
   if (offRealtime) offRealtime();
   stopRealtime();
   if (unreadTimer) window.clearInterval(unreadTimer);
@@ -173,101 +311,230 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <el-config-provider :locale="tr">
-  <div v-if="!auth.isAuthenticated" class="public">
-    <router-view />
-  </div>
+  <el-config-provider :locale="elementLocale">
+    <div v-if="!auth.isAuthenticated" class="public">
+      <router-view />
+    </div>
 
-  <div v-else class="app-shell">
-    <aside class="sidebar" :class="{ 'is-open': navOpen }">
-      <button type="button" class="sidebar__close" aria-label="Menüyü kapat" @click="navOpen = false">×</button>
-
-      <router-link to="/" class="brand" aria-label="İstihdam Masası ana sayfa">
-        <span class="brand__mark" aria-hidden="true"></span>
-        <span>
-          <span class="brand__word">İstihdam<em>Masası</em></span>
-          <span class="brand__sub">Yetenek ile ilan<br />aynı masada</span>
-        </span>
-      </router-link>
-
-      <div class="sidebar__section">
-        <p class="sidebar__label">{{ sidebarLabel }}</p>
-        <nav class="sidebar__nav" aria-label="Ana menü">
-          <router-link
-            v-for="item in navItems"
-            :key="item.to"
-            :to="item.to"
-            class="sidebar__link"
-            :class="{ 'is-active': isActive(item) }"
-            :aria-current="isActive(item) ? 'page' : undefined"
-          >
-            <span class="sidebar__idx">{{ item.index }}</span>
-            <span>{{ item.label }}</span>
-          </router-link>
-        </nav>
-      </div>
-
-      <div class="sidebar__footer">
-        <div class="sidebar__user">
-          <p class="sidebar__role">{{ roleLabel }}</p>
-          <p class="sidebar__email">{{ auth.user?.email }}</p>
-          <div class="sidebar__actions">
-            <button type="button" class="sidebar__action" @click="logout">Çıkış yap</button>
-          </div>
-        </div>
-        <p class="sidebar__stamp">
-          Yerel masa · 2026<br />
-          Veritabanı + SOA
-        </p>
-      </div>
-    </aside>
-
-    <button
-      v-if="navOpen"
-      type="button"
-      class="sidebar-scrim"
-      aria-label="Menüyü kapat"
-      @click="navOpen = false"
-    ></button>
-
-    <div class="main">
+    <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
       <header class="topbar">
         <div class="topbar__left">
-          <button type="button" class="nav-toggle" aria-label="Menüyü aç" @click="navOpen = true">
+          <button type="button" class="nav-toggle" :aria-label="t('menu.open')" @click="navOpen = true">
             <span></span>
           </button>
-          <p class="topbar__crumb">
-            MASA <span>/</span> <strong>{{ routeLabel }}</strong>
-          </p>
+          <button
+            type="button"
+            class="sidebar__collapse-btn"
+            :aria-label="sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')"
+            :title="sidebarCollapsed ? t('sidebar.expandShort') : t('sidebar.collapseShort')"
+            @click="toggleSidebarCollapse"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M9 3v18" />
+              <path v-if="sidebarCollapsed" d="m13 9 3 3-3 3" />
+              <path v-else d="m16 9-3 3 3 3" />
+            </svg>
+          </button>
+          <BrandLogo class="topbar__brand" subtitle="" />
         </div>
+
         <div class="topbar__right">
           <router-link
             v-if="auth.user?.emailVerified === false"
             to="/verify-email"
             class="topbar__verify"
           >
-            E-postanı doğrula
+            {{ t('topbar.verify') }}
           </router-link>
-          <router-link to="/notifications" class="topbar__bell" aria-label="Bildirimler">
-            Bildirimler
-            <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
-          </router-link>
-          <span class="topbar__date">{{ today }}</span>
-          <span class="status"><i></i> Yerel MySQL</span>
+          <div ref="notificationsMenuRef" class="topbar__notifications">
+            <button
+              type="button"
+              class="topbar__bell"
+              :class="{ 'is-open': notificationsOpen }"
+              :aria-expanded="notificationsOpen"
+              aria-haspopup="dialog"
+              :aria-label="t('notifications.title')"
+              :title="t('notifications.title')"
+              @click="toggleNotifications"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span v-if="unreadNotifications" class="topbar__badge">{{ unreadNotifications }}</span>
+            </button>
+            <Transition name="notifications-popover">
+              <NotificationsPopover v-if="notificationsOpen" @close="notificationsOpen = false" />
+            </Transition>
+          </div>
         </div>
       </header>
 
-      <main>
-        <router-view />
-      </main>
+      <aside class="sidebar" :class="{ 'is-open': navOpen, 'is-collapsed': sidebarCollapsed }">
+        <div class="sidebar__mobile-head">
+          <BrandLogo subtitle="" />
+          <button type="button" class="sidebar__close" :aria-label="t('menu.close')" @click="navOpen = false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
 
-      <footer class="app-footer">
-        <span>İstihdam Masası · Akıllı yetenek eşleştirme</span>
-        <span>YZM 3101 · YZM 3219</span>
-      </footer>
+        <div class="sidebar__section">
+          <nav class="sidebar__nav" :aria-label="t('menu.main')">
+            <span class="sidebar__nav-indicator" :style="navIndicatorStyle" aria-hidden="true"></span>
+            <router-link
+              v-for="(item, index) in navItems"
+              :key="item.to"
+              :ref="(el) => { if (el) navLinkRefs[index] = el; }"
+              :to="item.to"
+              class="sidebar__link"
+              :class="{ 'is-active': isActive(item) }"
+              :aria-current="isActive(item) ? 'page' : undefined"
+              :title="sidebarCollapsed ? item.label : undefined"
+            >
+              <svg v-if="item.icon === 'home'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="M3 10.5 12 3l9 7.5" /><path class="icon-fill" d="M5 9.5V20h14V9.5" /></svg>
+              <svg v-else-if="item.icon === 'briefcase'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-fill" x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
+              <svg v-else-if="item.icon === 'file'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path class="icon-fold" d="M14 2v6h6" /></svg>
+              <svg v-else-if="item.icon === 'layers'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" /></svg>
+              <svg v-else-if="item.icon === 'message'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+              <svg v-else-if="item.icon === 'chart'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><rect class="icon-fill" x="7" y="13" width="3" height="5" rx="1" /><rect class="icon-fill" x="12" y="8" width="3" height="10" rx="1" /><rect class="icon-fill" x="17" y="4" width="3" height="14" rx="1" /></svg>
+              <svg v-else-if="item.icon === 'video'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-fill" x="2" y="6" width="14" height="12" rx="2" /><path class="icon-fill" d="m16 10 6-3v10l-6-3z" /></svg>
+              <svg v-else-if="item.icon === 'shield'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+              <span class="sidebar__link-text">{{ item.label }}</span>
+            </router-link>
+          </nav>
+        </div>
+
+        <div ref="userMenuRef" class="sidebar__footer">
+          <Transition name="user-popover">
+            <div v-if="userMenuOpen" class="user-popover" role="menu" :aria-label="t('menu.user')">
+              <template v-if="auth.isCandidate">
+                <button
+                  type="button"
+                  class="user-popover__status"
+                  role="menuitemcheckbox"
+                  :aria-checked="isSeekingJob"
+                  :disabled="seekingSaving"
+                  @click="toggleSeekingJob"
+                >
+                  <span class="user-popover__status-left">
+                    <span class="user-popover__dot" :class="{ 'is-on': isSeekingJob }" aria-hidden="true"></span>
+                    <span>{{ t('user.seeking') }}</span>
+                  </span>
+                  <span class="user-popover__switch" :class="{ 'is-on': isSeekingJob }" aria-hidden="true">
+                    <span></span>
+                  </span>
+                </button>
+                <div class="user-popover__divider" aria-hidden="true"></div>
+              </template>
+
+              <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu(profileRoute)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
+                </svg>
+                <span>{{ t('user.profile') }}</span>
+              </button>
+
+              <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/account')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+                <span>{{ t('user.settings') }}</span>
+              </button>
+
+              <div class="user-popover__divider" aria-hidden="true"></div>
+
+              <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/help')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                  <path d="M12 17h.01" />
+                </svg>
+                <span>{{ t('user.help') }}</span>
+              </button>
+
+              <button type="button" class="user-popover__item user-popover__item--danger" role="menuitem" @click="logout">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>{{ t('user.signOut') }}</span>
+              </button>
+            </div>
+          </Transition>
+
+          <button
+            type="button"
+            class="sidebar__user-btn"
+            :class="{ 'is-open': userMenuOpen }"
+            :aria-expanded="userMenuOpen"
+            aria-haspopup="menu"
+            :title="sidebarCollapsed ? `${displayName} · ${auth.user?.email || ''}` : undefined"
+            @click="toggleUserMenu"
+          >
+            <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
+              <img
+                v-if="profilePhotoUrl"
+                :src="profilePhotoUrl"
+                alt=""
+                class="user-avatar-ring__img"
+              />
+              <span v-else class="user-avatar-ring__fallback">{{ userInitial }}</span>
+            </span>
+
+            <span class="sidebar__user-meta">
+              <span class="sidebar__user-name">{{ displayName }}</span>
+              <span class="sidebar__user-email">{{ auth.user?.email }}</span>
+            </span>
+
+            <svg
+              class="sidebar__user-chevron"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m18 15-6-6-6 6" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+
+      <button
+        v-if="navOpen"
+        type="button"
+        class="sidebar-scrim"
+        :aria-label="t('menu.close')"
+        @click="navOpen = false"
+      ></button>
+
+      <div class="main">
+        <div class="workspace-island">
+          <div ref="islandRef" class="workspace-island__scroll">
+            <main>
+              <router-view />
+            </main>
+
+            <footer class="app-footer">
+              <span>{{ t('footer.tagline') }}</span>
+              <span>{{ t('footer.subtitle') }}</span>
+            </footer>
+          </div>
+        </div>
+      </div>
+
+      <AssistantWidget />
     </div>
-
-    <AssistantWidget />
-  </div>
   </el-config-provider>
 </template>
