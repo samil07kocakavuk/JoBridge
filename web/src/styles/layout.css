@@ -937,6 +937,16 @@ main {
   flex-shrink: 0;
 }
 
+.page-head__actions .btn--ghost {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.page-head__actions .btn--ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
 .page-head__meta {
   margin-top: 12px;
   display: flex;
@@ -1036,6 +1046,21 @@ main {
 
 .rail-card--dark .muted {
   color: #94a3b8;
+}
+
+.rail-card--dark .btn--primary,
+.rail-card--dark .btn--accent {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #dbeafe;
+  box-shadow: none;
+}
+
+.rail-card--dark .btn--primary:hover:not(:disabled),
+.rail-card--dark .btn--accent:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.28);
+  border-color: rgba(147, 197, 253, 0.8);
+  color: #ffffff;
 }
 
 .rail-card__label {

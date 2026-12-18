@@ -452,10 +452,6 @@ onMounted(async () => {
               <dt>Kayıtlı Meet</dt>
               <dd>{{ pastInterviews.length }}</dd>
             </div>
-            <div class="meta-list__row">
-              <dt>Callback</dt>
-              <dd class="mono">localhost:3100</dd>
-            </div>
           </dl>
         </div>
 
@@ -479,15 +475,6 @@ onMounted(async () => {
               </a>
             </div>
           </div>
-        </div>
-
-        <div class="rail-card">
-          <p class="rail-card__label">Kurulum kontrolü</p>
-          <p class="muted small">
-            Google Cloud Console'da <strong>Google Calendar API</strong> etkin olmalı ve OAuth Web
-            Client Redirect URI alanı
-            <code>http://localhost:3100/auth/google/callback</code> olarak tanımlanmalıdır.
-          </p>
         </div>
       </aside>
     </div>
