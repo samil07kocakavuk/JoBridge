@@ -9,7 +9,13 @@ Durum: **Çalışıyor.** Her işveren kendi Google hesabını bağlar; Calendar
 3. Google `GET /auth/google/callback` adresine döner.
 4. Refresh/access token `user_google_tokens` tablosuna **AES-256-GCM** ile şifrelenerek yazılır.
 5. Başvuru “mülakat” durumuna alınınca Calendar etkinliği + Meet linki oluşturulur.
-6. Link `interviews` tablosunda saklanır; aday ve işveren ekranında görünür.
+6. Link `interviews` tablosunda saklanır; aday ancak işveren katılımı onayladıktan sonra linki görür.
+
+## Katılım onayı
+
+Yeni mülakatlar `join_status = pending` ile oluşur. İşveren Başvuranlar ekranından **Katılımı onayla / reddet** seçer. Adayın Meet linki yalnızca `approved` durumunda gösterilir.
+
+`PATCH /api/meet/interviews/:id/join-status` — `{ "joinStatus": "approved" | "rejected" }`.
 
 ## Endpoint’ler
 
