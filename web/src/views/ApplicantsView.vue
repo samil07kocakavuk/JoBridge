@@ -8,7 +8,8 @@ import {
   getMeetStatus,
   listApplicants,
   scheduleApplicationInterview,
-  updateApplicationStatus
+  updateApplicationStatus,
+  updateInterviewJoinStatus
 } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -24,6 +25,7 @@ const applicants = ref([]);
 const meetStatus = ref({ configured: false, connected: false, organizer: null });
 const loading = ref(true);
 const updatingId = ref('');
+const updatingJoinId = ref('');
 const connectingGoogle = ref(false);
 const scheduleTarget = ref(null);
 const scheduling = ref(false);
@@ -124,6 +126,20 @@ async function setStatus(applicant, status) {
   }
 }
 
+async function setJoinStatus(applicant, joinStatus) {
+  if (!applicant.interview?.id) return;
+  updatingJoinId.value = applicant.id;
+  try {
+    await updateInterviewJoinStatus(applicant.interview.id, joinStatus);
+    ElMessage.success(joinStatus === 'approved' ? 'Meet katılımı onaylandı' : 'Meet katılımı reddedildi');
+    await load();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    updatingJoinId.value = '';
+  }
+}
+
 function openInterviewScheduler(applicant) {
   const slot = defaultInterviewSlot();
   scheduleTarget.value = applicant;
@@ -204,8 +220,8 @@ onMounted(async () => {
 
     <template v-else-if="job">
       <PageHeader
-        title="Başvuranlar"
-        :lead="`${job.title} · ${job.company} — Adaylar uyum skoruna göre sıralanır.`"
+        title="İlan Başvuranları"
+        :lead="`${job.title} · ${job.company} — Bu ilana özel adaylar uyum skoruna göre sıralanır.`"
       >
         <template #meta>
           <div class="page-head__meta">
@@ -364,9 +380,12 @@ onMounted(async () => {
                 alt="Aday fotoğrafı"
                 class="person-avatar person-avatar--sm"
               />
-              <div class="rank-row__name">
+              <router-link
+                :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: applicant.id } }"
+                class="rank-row__name rank-row__name--link"
+              >
                 {{ displayName(applicant) }}
-              </div>
+              </router-link>
               <div class="rank-row__meta">
                 {{ applicant.candidateEmail || 'E-posta yok' }} · {{ applicant.cv?.title || 'CV' }}
                 <span v-if="applicant.cv?.headline"> · {{ applicant.cv.headline }}</span>
@@ -388,6 +407,9 @@ onMounted(async () => {
               >
                 <p class="mono small" style="color: var(--olive)">
                   GOOGLE MEET PLANLANDI · {{ formatDateTime(applicant.interview.startAt) }}
+                  <template v-if="applicant.interview.joinStatus === 'pending'"> · KATILIM ONAYI BEKLİYOR</template>
+                  <template v-else-if="applicant.interview.joinStatus === 'rejected'"> · KATILIM REDDEDİLDİ</template>
+                  <template v-else> · KATILIM ONAYLANDI</template>
                 </p>
                 <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px">
                   <a
@@ -407,6 +429,24 @@ onMounted(async () => {
                   >
                     Takvimde gör
                   </a>
+                  <button
+                    v-if="applicant.interview.joinStatus !== 'approved'"
+                    type="button"
+                    class="btn btn--sm btn--primary"
+                    :disabled="updatingJoinId === applicant.id"
+                    @click="setJoinStatus(applicant, 'approved')"
+                  >
+                    {{ updatingJoinId === applicant.id ? 'Onaylanıyor…' : 'Katılımı onayla' }}
+                  </button>
+                  <button
+                    v-if="applicant.interview.joinStatus !== 'rejected'"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="updatingJoinId === applicant.id"
+                    @click="setJoinStatus(applicant, 'rejected')"
+                  >
+                    Katılımı reddet
+                  </button>
                 </div>
               </div>
 

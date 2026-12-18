@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { createMeetSchema } from './meet.schemas.js';
+import { createMeetSchema, joinStatusSchema } from './meet.schemas.js';
 import * as meetService from './meet.service.js';
 import { completeGoogleLogin, tryDecodeGoogleLoginState } from '../auth/google-auth.service.js';
 
@@ -73,6 +73,21 @@ meetApiRouter.post(
       applicationId: input.applicationId ?? null
     });
     res.status(201).json({ data: meeting });
+  })
+);
+
+meetApiRouter.patch(
+  '/interviews/:id/join-status',
+  requireAuth,
+  requireRole('employer', 'admin'),
+  asyncHandler(async (req, res) => {
+    const input = joinStatusSchema.parse(req.body ?? {});
+    const interview = await meetService.setInterviewJoinStatus({
+      interviewId: req.params.id,
+      employerId: req.user.role === 'admin' ? null : req.user.sub,
+      joinStatus: input.joinStatus
+    });
+    res.json({ data: interview });
   })
 );
 

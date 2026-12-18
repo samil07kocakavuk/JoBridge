@@ -108,7 +108,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration: `db/migrations/001`–`021` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı, e-posta doğrulama, AI planları, iş arama durumu, auth sağlayıcısı).
+Migration: `db/migrations/001`–`022` (CV/ilan/başvuru, performans, auth, demo filtresi, Lever, profil, CV şablonu, işveren notu, teknik test, mesajlaşma/bildirim, admin/audit, Meet, profil fotoğrafı, e-posta doğrulama, AI planları, iş arama durumu, auth sağlayıcısı, Meet katılım onayı).
 
 ### 4. Ortam değişkenleri
 
@@ -412,12 +412,12 @@ npm run dev
 Detay: `docs/db-schema.md`.
 
 - Çekirdek 10 tablo: `users`, `candidate_profiles`, `cities`, `companies`, `skills`, `candidate_skills`, `cvs`, `job_postings`, `job_requirements`, `applications`.
-- Ek modüller: teknik test, mesajlaşma/bildirim, Meet, admin/audit, e-posta doğrulama, `ai_plans` (migration `012`–`019`).
+- Ek modüller: teknik test, mesajlaşma/bildirim, Meet, admin/audit, e-posta doğrulama, `ai_plans`, iş arama durumu, auth sağlayıcısı ve Meet katılım onayı (migration `012`–`022`).
 - 5 view: `vw_job_catalog`, `vw_employer_shortlist`, `vw_candidate_gap_report`, `vw_city_skill_demand`, `vw_application_funnel`.
 - 2 SP: `sp_apply_to_job`, `sp_set_application_status`.
 - 2 UDF: `fn_mask_email`, `fn_skill_overlap_score`.
 - Roller: `role_candidate`, `role_employer`, `role_bi`; maskeleme `vw_employer_shortlist`.
-- Migration: `db/migrations/001_init.sql` … `021_auth_provider.sql`; roller: `db/security/roles.sql`.
+- Migration: `db/migrations/001_init.sql` … `022_interview_join_status.sql`; roller: `db/security/roles.sql`.
 - Seed: `db/seed/benchmark_data.sql` (551 benchmark ilanı; `is_demo=1` olduğu için kullanıcı akışında görünmez); plan: `db/seed/explain_queries.sql`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 - Auth güvenliği: `docs/auth.md` (bcrypt, JWT, şifre politikası).
@@ -429,5 +429,7 @@ Detay: `docs/db-schema.md`.
 ## Sıradaki adımlar
 
 1. Demo provası + ekran kaydı yedeği.
-2. LLM parse (Gemini): `rawText` → yapılandırılmış CV + gap analizi.
-3. Teknik test + Chat/LLM + Google Meet servisleri.
+2. Sunumlarda repo/Trello linkleri ve ekip bilgilerinin son kontrolü.
+3. Sunum tarihlerinin teyidi.
+
+Açık teknik iş yok; bilinçli kapsam dışı maddeler `docs/DURUM.md` içinde.

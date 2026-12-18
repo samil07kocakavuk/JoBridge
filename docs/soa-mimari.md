@@ -74,7 +74,7 @@ Slayttaki alt kırılımlarla:
 
 - Node/Express modülleri: auth (bcrypt + JWT), CV, jobs, applications, matching, SOAP server/client, gRPC server/client.
 - Vue 3: login, CV, ilan, başvuru, başvuran ekranları.
-- SQL migration: `db/migrations/001_init.sql` … `021_auth_provider.sql`; MySQL repository'leri (`DB_DRIVER=mysql`).
+- SQL migration: `db/migrations/001_init.sql` … `022_interview_join_status.sql`; MySQL repository'leri (`DB_DRIVER=mysql`).
 - LLM adapter: Gemini (JSON çıktı + fallback model).
 - PDF/DOCX/TXT parser: `pdf-parse`, `mammoth`.
 - SSE event bus + Google OAuth/Calendar client.

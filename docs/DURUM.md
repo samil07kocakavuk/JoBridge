@@ -15,7 +15,7 @@ Bu doküman tek güncel durum özetidir. Güncel kodla çelişen eski plan/TODO 
 
 | Alan | Durum |
 |---|---|
-| MySQL şeması | 21 migration; tablo, FK/UNIQUE/CHECK, index |
+| MySQL şeması | 22 migration; tablo, FK/UNIQUE/CHECK, index |
 | DB ders isterleri | 5 view, 2 stored procedure, 2 UDF, roller + maskeleme |
 | Performans | SQL-side filtre, composite/descending index, `EXPLAIN ANALYZE` kanıtı |
 | Auth | bcrypt cost 12, JWT, e-posta doğrulama, hesap kapatma |
@@ -26,7 +26,7 @@ Bu doküman tek güncel durum özetidir. Güncel kodla çelişen eski plan/TODO 
 | Teknik test | Deterministik + LLM soru üretimi, cevap kaydı, işveren karne/denemeler |
 | Mesajlaşma | Başvuruya bağlı konuşma, okundu, SSE bildirim |
 | Bildirim | Uygulama içi bildirim merkezi |
-| Google Meet | İşveren bazlı OAuth, Calendar etkinliği + Meet linki |
+| Google Meet | İşveren bazlı OAuth, Calendar etkinliği + Meet linki; aday katılımı işveren onayına bağlı |
 | AI asistan | Çok adımlı plan, tool registry, onay, kalıcı plan, idempotent çalıştırma |
 | Analitik | Şehir × yetkinlik, dönüşüm hunisi |
 | Admin | Kullanıcı/ilan/başvuru moderasyonu, audit log |

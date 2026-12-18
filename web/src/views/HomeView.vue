@@ -696,6 +696,7 @@ onBeforeUnmount(() => {
                   </span>
                   <span v-if="application.interview?.meetLink" style="display: block; margin-top: 8px">
                     <a
+                      v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
                       :href="application.interview.meetLink"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -703,6 +704,10 @@ onBeforeUnmount(() => {
                     >
                       Meet mülakatına katıl
                     </a>
+                    <span v-else-if="application.interview.joinStatus === 'pending'" class="small muted">
+                      Meet katılımı işveren onayı bekliyor
+                    </span>
+                    <span v-else class="small muted">Meet katılımı onaylanmadı</span>
                   </span>
                 </span>
                 <span class="ledger__aside">

@@ -137,6 +137,7 @@ export async function createMeetMeeting(input, { employerId, applicationId = nul
     organizer: event.organizer,
     attendees: event.attendees,
     status: 'scheduled',
+    joinStatus: 'pending',
     createdAt: nowIso,
     updatedAt: nowIso
   };
@@ -157,6 +158,14 @@ export async function listEmployerInterviews(employerId) {
   } catch {
     return [];
   }
+}
+
+export async function setInterviewJoinStatus({ interviewId, employerId, joinStatus }) {
+  const updated = await meetRepository.updateJoinStatus(interviewId, employerId, joinStatus);
+  if (!updated) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı veya yetkiniz yok', 404);
+  }
+  return updated;
 }
 
 export async function getInterviewsMapByApplicationIds(applicationIds) {
