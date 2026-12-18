@@ -33,7 +33,7 @@ async function load() {
   try {
     const job = await getJob(id.value);
     if (job.source !== 'internal') {
-      ElMessage.warning('Jooble ilanları düzenlenemez');
+      ElMessage.warning('Bu ilan düzenlenemez');
       router.push({ name: 'job-detail', params: { id: job.id } });
       return;
     }
@@ -87,9 +87,8 @@ onMounted(load);
 <template>
   <div class="page page--form">
     <PageHeader
-      :eyebrow="isEdit ? 'İşveren masası / İlan düzenle' : 'İşveren masası / Yeni ilan'"
       :title="isEdit ? 'İlan düzenle' : 'Yeni ilan'"
-      lead="Kurum içi ilan oluştur. Jooble ilanları otomatik içe aktarılır; bu form yalnızca size ait ilanlar içindir."
+      lead="İlan bilgilerini gir ve yayınla; başvuruları uyum skoruna göre değerlendirebilirsin."
     >
       <template #actions>
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">Geri</button>

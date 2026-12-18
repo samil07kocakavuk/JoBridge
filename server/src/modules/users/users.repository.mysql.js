@@ -92,9 +92,19 @@ async function deleteAccount(id) {
   }
 }
 
+async function markEmailVerified(id) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  await pool.execute(
+    'UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?',
+    [timestamp, timestamp, id]
+  );
+  return findById(id);
+}
+
 export const usersRepository = {
   createWithPassword,
   deleteAccount,
   findById,
-  findByEmailWithPassword
+  findByEmailWithPassword,
+  markEmailVerified
 };
