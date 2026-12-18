@@ -8,6 +8,7 @@ import { useTheme } from '../composables/useTheme';
 import { useLocale } from '../composables/useLocale';
 import PageHeader from '../components/PageHeader.vue';
 import EmailVerificationCard from '../components/EmailVerificationCard.vue';
+import CompanyProfileCard from '../components/CompanyProfileCard.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -102,6 +103,8 @@ async function removeAccount() {
           </div>
         </div>
       </section>
+
+      <CompanyProfileCard v-if="auth.isEmployer" />
 
       <EmailVerificationCard />
 

@@ -48,6 +48,7 @@ function jobSummary(job) {
     id: job.id,
     title: job.title,
     company: job.company,
+    companyId: job.companyId ?? null,
     city: job.city,
     source: job.source,
     status: job.status,

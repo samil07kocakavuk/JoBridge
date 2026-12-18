@@ -46,6 +46,18 @@ export function uploadProfilePhoto(file) {
   return apiFetch('/profile/photo', { method: 'POST', body: form });
 }
 
+export function getCompany(id) {
+  return apiFetch(`/companies/${id}`);
+}
+
+export function getMyCompany() {
+  return apiFetch('/companies/mine');
+}
+
+export function updateMyCompany(data) {
+  return apiFetch('/companies/mine', { method: 'PATCH', body: data });
+}
+
 export function listCvs() {
   return apiFetch('/cvs');
 }

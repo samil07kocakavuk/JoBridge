@@ -24,6 +24,7 @@ const AdminView = () => import('../views/AdminView.vue');
 const ApplicantsView = () => import('../views/ApplicantsView.vue');
 const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
+const CompanyView = () => import('../views/CompanyView.vue');
 const HelpCenterView = () => import('../views/HelpCenterView.vue');
 
 const routes = [
@@ -54,6 +55,7 @@ const routes = [
   { path: '/messages', name: 'messages', component: MessagesView, meta: { requiresAuth: true } },
   { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
   { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
+  { path: '/companies/:id', name: 'company', component: CompanyView, meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
   { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } }
 ];
