@@ -28,7 +28,7 @@ const assistantRoleLabel = computed(() =>
 );
 const greeting = () => auth.isEmployer
   ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
-  : 'Merhaba, ben JoBot. CV oluşturabilir, CV’lerinizi listeleyebilir, size uygun ilanları bulabilir, ilanlara başvurabilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
+  : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
