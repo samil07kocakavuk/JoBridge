@@ -14,7 +14,7 @@ Slaytlardaki NoSQL/çizge/bulut haftaları ayrı track'ler (MongoDB, OrientDB/Ne
 | Hafta | Slayt konusu | Projede karşılığı | Durum |
 |---|---|---|---|
 | 1 | Ders tanıtımı, proje %20 | Tek proje, iki ders; DB deck + demo | Var |
-| 2 | VTYS'ye giriş, ilişkisel model, OLTP/OLAP | 10 tablo, PK/FK, 3NF çekirdek; OLTP | Var |
+| 2 | VTYS'ye giriş, ilişkisel model, OLTP/OLAP | 23 tablo (10 çekirdek + 13 destek), PK/FK, 3NF çekirdek; OLTP | Var |
 | 3 | VIEW, SP, UDF, transaction, trigger, constraint, cascade, index | 5 view, 2 SP, 2 UDF, PK/FK/UNIQUE/CHECK/NOT NULL, ON DELETE stratejileri, index'ler | Var |
 | 4 | MsSQL ileri: sistem DB'leri, SQL Agent, mirroring, DDM, import/export, execution plan, index türleri | MySQL karşılıkları: `EXPLAIN ANALYZE`, composite/descending index, view+UDF maskeleme, `mysqldump`/migration | Var |
 | 5 | MySQL/PostgreSQL/Oracle/SQLite alternatifleri | MySQL 8.4.9 seçimi; Node/Vue ekosistemiyle uyum | Var |
@@ -54,7 +54,7 @@ Kapanan:
 
 - Seed + `EXPLAIN ANALYZE` önce/sonra kanıtı (`docs/performance-evidence.md`).
 - Filtrelerin SQL'e taşınması; `idx_job_source_posted`, `idx_application_job_rank`.
-- 5 view, 2 SP, 2 UDF, roller/maskeleme, 10 tablo, constraint'ler.
+- 5 view, 2 SP, 2 UDF, roller/maskeleme, 23 tablo (10 çekirdek + 13 destek), constraint'ler.
 - Vue front-end ve uçtan uca akış.
 
 Kalan:
