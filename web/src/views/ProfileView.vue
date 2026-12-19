@@ -121,6 +121,7 @@ onMounted(load);
       lead="CV'lerinin üstünde duran ortak kimlik. Başlık, özet, şehir ve bağlantılar burada."
     >
       <template #actions>
+        <router-link to="/research/profile" class="btn btn--ghost">Akademik geçmiş</router-link>
         <router-link to="/cvs" class="btn btn--ghost">CV'lerim</router-link>
         <button type="submit" form="profile-form" class="btn btn--accent" :disabled="saving">
           {{ saving ? 'Kaydediliyor…' : 'Profili kaydet' }}
