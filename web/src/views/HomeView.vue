@@ -810,7 +810,6 @@ onBeforeUnmount(() => {
         <div class="hero__actions">
           <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
           <router-link to="/employer/applications" class="btn">Başvuruları incele</router-link>
-          <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
         </div>
       </div>
       <div class="hero__foot">
