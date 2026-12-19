@@ -14,6 +14,8 @@ test('employer catalog exposes interview and message tools but not candidate app
   assert.ok(names.includes('schedule_interview'));
   assert.ok(names.includes('send_application_message'));
   assert.ok(names.includes('create_job'));
+  assert.ok(names.includes('reschedule_interview'));
+  assert.ok(names.includes('cancel_interview'));
   assert.equal(names.includes('apply_to_job'), false);
 });
 
