@@ -9,6 +9,9 @@ const auth = useAuthStore();
 const loading = ref(true);
 const saving = ref(false);
 const academicName = ref(auth.user?.name || '');
+const academicOrcid = ref('');
+const academicSearched = ref(false);
+const academicWorksLoading = ref(false);
 const academicSearching = ref(false);
 const academicCandidates = ref([]);
 const selectedAuthor = ref(null);
@@ -31,6 +34,7 @@ const form = reactive({
 onMounted(async () => {
   try {
     Object.assign(form, await getResearchProfile());
+    academicOrcid.value = form.orcid;
     importedWorks.value = await listAcademicWorks();
   } catch (error) {
     ElMessage.error(error.message);
@@ -41,12 +45,15 @@ onMounted(async () => {
 
 async function searchAcademic() {
   academicSearching.value = true;
+  academicSearched.value = false;
   selectedAuthor.value = null;
   academicWorks.value = [];
   selectedWorkIds.value = [];
   try {
-    academicCandidates.value = await searchAcademicAuthors(academicName.value);
-    if (!academicCandidates.value.length) ElMessage.info('Bu isimle araştırmacı bulunamadı');
+    academicCandidates.value = await searchAcademicAuthors(academicName.value, academicOrcid.value);
+    academicSearched.value = true;
+    if (!academicCandidates.value.length) ElMessage.info('Bu isim/ORCID ile araştırmacı bulunamadı');
+    else if (academicOrcid.value && academicCandidates.value.length === 1) await chooseAuthor(academicCandidates.value[0]);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -58,13 +65,32 @@ async function chooseAuthor(author) {
   selectedAuthor.value = author;
   academicWorks.value = [];
   selectedWorkIds.value = [];
+  academicWorksLoading.value = true;
   try {
     const result = await previewAcademicWorks(author.id);
     academicWorks.value = result.works;
     selectedWorkIds.value = result.works.map((work) => work.id);
   } catch (error) {
     ElMessage.error(error.message);
+  } finally {
+    academicWorksLoading.value = false;
   }
+}
+
+function clearAcademicSearch() {
+  academicCandidates.value = [];
+  academicSearched.value = false;
+  selectedAuthor.value = null;
+  academicWorks.value = [];
+  selectedWorkIds.value = [];
+}
+
+function selectAllWorks() {
+  selectedWorkIds.value = academicWorks.value.map((work) => work.id);
+}
+
+function clearAllWorks() {
+  selectedWorkIds.value = [];
 }
 
 function toggleWork(id) {
@@ -179,26 +205,34 @@ async function save() {
           <div class="field-grid">
             <label class="field">
               <span class="field__label">Araştırmacı adı</span>
-              <input v-model="academicName" class="input" placeholder="Ad Soyad" />
+              <input v-model="academicName" class="input" placeholder="Ad Soyad" @keyup.enter="searchAcademic" />
             </label>
-            <div class="field" style="align-content: end">
-              <span class="field__label">&nbsp;</span>
-              <button type="button" class="btn" :disabled="academicSearching" @click="searchAcademic">
-                {{ academicSearching ? 'Aranıyor…' : 'Akademik geçmişimi getir' }}
-              </button>
-            </div>
+            <label class="field">
+              <span class="field__label">ORCID (varsa daha kesin)</span>
+              <input v-model="academicOrcid" class="input" placeholder="0000-0000-0000-0000" @keyup.enter="searchAcademic" />
+            </label>
+          </div>
+          <div class="cluster">
+            <button type="button" class="btn btn--accent" :disabled="academicSearching" @click="searchAcademic">
+              {{ academicSearching ? 'Aranıyor…' : 'Akademik geçmişimi getir' }}
+            </button>
+            <button v-if="academicCandidates.length || selectedAuthor" type="button" class="btn btn--ghost" @click="clearAcademicSearch">Temizle</button>
+            <span class="mono small muted">Kaynak: OpenAlex</span>
           </div>
 
-          <p class="form-note">Aynı isimde birden fazla araştırmacı olabilir. Doğru kişiyi seçmeden hiçbir veri kaydedilmez.</p>
+          <p class="form-note">Aynı isimde birden fazla araştırmacı olabilir. ORCID varsa onu kullan; yoksa kurum ve çalışma sayısına göre doğru kişiyi seç.</p>
+
+          <p v-if="academicSearched && !academicCandidates.length" class="muted small">
+            Eşleşen araştırmacı bulunamadı. ORCID ekleyerek tekrar dene.
+          </p>
 
           <div v-if="academicCandidates.length" class="stack-sm">
             <button
               v-for="author in academicCandidates"
               :key="author.id"
               type="button"
-              class="recent-row"
-              style="width: 100%; text-align: left; cursor: pointer"
-              :style="selectedAuthor?.id === author.id ? 'border-color: var(--accent)' : ''"
+              class="academic-candidate"
+              :class="{ 'is-selected': selectedAuthor?.id === author.id }"
               @click="chooseAuthor(author)"
             >
               <div>
@@ -214,10 +248,27 @@ async function save() {
             </button>
           </div>
 
+          <div v-if="selectedAuthor" class="recent-row" style="border: 1px solid var(--accent); background: var(--accent-soft)">
+            <div>
+              <div class="recent-row__title">Seçilen araştırmacı: {{ selectedAuthor.name }}</div>
+              <div class="recent-row__meta">{{ selectedAuthor.institutions.join(', ') || 'Kurum bilgisi yok' }} · {{ selectedAuthor.worksCount }} çalışma</div>
+            </div>
+            <span class="pill pill--success">Doğru kişi</span>
+          </div>
+
+          <div v-if="academicWorksLoading" class="stack-sm">
+            <div class="skeleton skeleton--line"></div>
+            <div class="skeleton skeleton--row"></div>
+          </div>
+
           <div v-if="academicWorks.length" class="stack-sm">
-            <div class="cluster" style="justify-content: space-between">
+            <div class="cluster" style="justify-content: space-between; align-items: center; flex-wrap: wrap">
               <strong>Çalışmalar</strong>
-              <span class="mono small muted">{{ selectedWorkCount }}/{{ academicWorks.length }} seçili</span>
+              <div class="cluster">
+                <button type="button" class="btn btn--sm btn--ghost" @click="selectAllWorks">Tümünü seç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="clearAllWorks">Temizle</button>
+                <span class="mono small muted">{{ selectedWorkCount }}/{{ academicWorks.length }} seçili</span>
+              </div>
             </div>
             <label v-for="work in academicWorks" :key="work.id" class="recent-row" style="cursor: pointer">
               <span style="display: flex; gap: 10px; align-items: flex-start">

@@ -13,7 +13,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/academic/search', requireRole('candidate'), asyncHandler(async (req, res) => {
-  res.json({ data: await academicService.searchAuthors(req.query.name) });
+  res.json({ data: await academicService.searchAuthors(req.query.name, req.query.orcid) });
 }));
 
 router.get('/academic/works', requireRole('candidate'), asyncHandler(async (req, res) => {

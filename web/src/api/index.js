@@ -458,8 +458,8 @@ export function createResearchOpportunity(data) {
   return apiFetch('/research/employer/opportunities', { method: 'POST', body: data });
 }
 
-export function searchAcademicAuthors(name) {
-  const query = new URLSearchParams({ name });
+export function searchAcademicAuthors(name, orcid = '') {
+  const query = new URLSearchParams({ name, orcid });
   return apiFetch(`/research/academic/search?${query.toString()}`);
 }
 
