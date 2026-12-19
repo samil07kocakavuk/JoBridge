@@ -5,6 +5,7 @@ import * as messagesService from '../messages/messages.service.js';
 import * as cvService from '../cv/cv.service.js';
 import * as jobsService from '../jobs/jobs.service.js';
 import * as meetService from '../meet/meet.service.js';
+import * as researchService from '../research/research.service.js';
 import * as aiService from './ai.service.js';
 
 const uuid = z.string().uuid();
@@ -28,6 +29,14 @@ const optionalCvArgs = z.object({
 
 const jobDetailArgs = z.object({
   jobId: uuid
+}).strict();
+
+const researchSearchArgs = z.object({
+  q: z.string().trim().max(200).optional().default(''),
+  field: z.string().trim().max(150).optional().default(''),
+  country: z.string().trim().max(100).optional().default(''),
+  type: z.string().trim().max(60).optional().default(''),
+  remote: z.boolean().optional().default(false)
 }).strict();
 
 const draftJobArgs = z.object({
@@ -289,6 +298,18 @@ const TOOLS = {
           unread: item.unread
         }))
       };
+    }
+  },
+
+  search_research_opportunities: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Akademik araştırma fırsatlarını alan, ülke, tür ve uzaktan çalışma filtresiyle arar.',
+    parameters: { q: 'string?', field: 'string?', country: 'string?', type: 'string?', remote: 'boolean?' },
+    schema: researchSearchArgs,
+    run: async ({ user, args }) => {
+      const opportunities = await researchService.listOpportunities(args, user.role === 'candidate' ? user.sub : null);
+      return { opportunities: opportunities.slice(0, 20) };
     }
   },
 

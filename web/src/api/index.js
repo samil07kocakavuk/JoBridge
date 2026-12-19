@@ -404,3 +404,56 @@ export function updateInterviewJoinStatus(interviewId, joinStatus) {
     body: { joinStatus }
   });
 }
+
+export function listResearchOpportunities(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
+  });
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/research/opportunities${suffix}`);
+}
+
+export function getResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}`);
+}
+
+export function getResearchMeta() {
+  return apiFetch('/research/meta');
+}
+
+export function saveResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}/save`, { method: 'POST' });
+}
+
+export function unsaveResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}/save`, { method: 'DELETE' });
+}
+
+export function listSavedResearch() {
+  return apiFetch('/research/saved');
+}
+
+export function applyResearchOpportunity(id, note = '') {
+  return apiFetch(`/research/opportunities/${id}/apply`, { method: 'POST', body: { note } });
+}
+
+export function listResearchApplications() {
+  return apiFetch('/research/applications');
+}
+
+export function getResearchProfile() {
+  return apiFetch('/research/profile');
+}
+
+export function updateResearchProfile(data) {
+  return apiFetch('/research/profile', { method: 'PATCH', body: data });
+}
+
+export function listEmployerResearch() {
+  return apiFetch('/research/employer/opportunities');
+}
+
+export function createResearchOpportunity(data) {
+  return apiFetch('/research/employer/opportunities', { method: 'POST', body: data });
+}
