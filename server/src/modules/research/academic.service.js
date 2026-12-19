@@ -1,0 +1,153 @@
+import crypto from 'node:crypto';
+import { pool } from '../../db.js';
+import { AppError } from '../../lib/errors.js';
+
+const OPENALEX = 'https://api.openalex.org';
+const MAILTO = process.env.OPENALEX_MAILTO || undefined;
+
+function nowSql() {
+  return new Date().toISOString().slice(0, 23).replace('T', ' ');
+}
+
+async function openAlex(path) {
+  const url = new URL(`${OPENALEX}${path}`);
+  if (MAILTO) url.searchParams.set('mailto', MAILTO);
+  const response = await fetch(url, { headers: { 'User-Agent': 'JoBridge-Academic-Import/1.0' } });
+  if (!response.ok) {
+    throw new AppError('OPENALEX_ERROR', `OpenAlex isteği başarısız (HTTP ${response.status})`, 502);
+  }
+  return response.json();
+}
+
+function mapAuthor(author) {
+  const institutions = new Set();
+  for (const item of author.last_known_institutions ?? []) {
+    if (item?.display_name) institutions.add(item.display_name);
+  }
+  for (const item of author.affiliations ?? []) {
+    const name = item?.institution?.display_name;
+    if (name) institutions.add(name);
+  }
+  return {
+    id: author.id,
+    name: author.display_name ?? 'Bilinmeyen yazar',
+    worksCount: Number(author.works_count ?? 0),
+    citedByCount: Number(author.cited_by_count ?? 0),
+    orcid: author.orcid ?? '',
+    institutions: [...institutions].slice(0, 5)
+  };
+}
+
+function mapWork(work) {
+  return {
+    id: work.id,
+    doi: work.doi ?? '',
+    title: work.title || work.display_name || 'Başlıksız çalışma',
+    type: work.type ?? '',
+    venue: work.primary_location?.source?.display_name ?? '',
+    year: work.publication_year ?? null,
+    citations: Number(work.cited_by_count ?? 0),
+    url: work.doi || work.id,
+    authors: (work.authorships ?? [])
+      .map((item) => item.author?.display_name)
+      .filter(Boolean)
+      .slice(0, 30)
+  };
+}
+
+export async function searchAuthors(name) {
+  const query = String(name ?? '').trim();
+  if (query.length < 2) {
+    throw new AppError('ACADEMIC_NAME_REQUIRED', 'Aramak için ad soyad gir', 400);
+  }
+  const data = await openAlex(`/authors?search=${encodeURIComponent(query)}&per-page=10`);
+  return (data.results ?? []).map(mapAuthor);
+}
+
+export async function previewWorks(authorId) {
+  if (!/^https:\/\/openalex\.org\/A\d+/.test(String(authorId ?? ''))) {
+    throw new AppError('ACADEMIC_AUTHOR_INVALID', 'Geçerli bir OpenAlex yazar kimliği gerekli', 422);
+  }
+  const author = mapAuthor(await openAlex(`/authors/${encodeURIComponent(authorId.replace('https://openalex.org/', ''))}`));
+  const data = await openAlex(`/works?filter=author.id:${encodeURIComponent(authorId)}&per-page=50`);
+  return {
+    author,
+    works: (data.results ?? []).map(mapWork)
+  };
+}
+
+export async function importWorks(userId, { authorId, workIds = [] }) {
+  const preview = await previewWorks(authorId);
+  const selected = new Set((workIds ?? []).map(String));
+  const works = selected.size ? preview.works.filter((work) => selected.has(work.id)) : preview.works;
+  if (!works.length) {
+    throw new AppError('ACADEMIC_WORK_EMPTY', 'İçe aktarılacak çalışma seçilmedi', 422);
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const identityId = crypto.randomUUID();
+    const timestamp = nowSql();
+    await connection.execute(
+      `INSERT INTO academic_identities
+       (id, user_id, source, external_id, display_name, institution, orcid, works_count, created_at, updated_at)
+       VALUES (?, ?, 'openalex', ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         display_name = VALUES(display_name), institution = VALUES(institution),
+         orcid = VALUES(orcid), works_count = VALUES(works_count), updated_at = VALUES(updated_at)`,
+      [
+        identityId, userId, preview.author.id, preview.author.name,
+        preview.author.institutions.join(', ') || null, preview.author.orcid || null,
+        preview.author.worksCount, timestamp, timestamp
+      ]
+    );
+    let imported = 0;
+    for (const work of works) {
+      await connection.execute(
+        `INSERT INTO academic_works
+         (id, user_id, source, external_id, doi, title, type, venue, year, authors, citations, url, imported_at)
+         VALUES (?, ?, 'openalex', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           doi = VALUES(doi), title = VALUES(title), type = VALUES(type), venue = VALUES(venue),
+           year = VALUES(year), authors = VALUES(authors), citations = VALUES(citations),
+           url = VALUES(url), imported_at = VALUES(imported_at)`,
+        [
+          crypto.randomUUID(), userId, work.id, work.doi || null, work.title, work.type || null,
+          work.venue || null, work.year, JSON.stringify(work.authors), work.citations,
+          work.url || null, timestamp
+        ]
+      );
+      imported += 1;
+    }
+    await connection.commit();
+    return { author: preview.author, imported };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function listWorks(userId) {
+  const [rows] = await pool.execute(
+    `SELECT id, source, external_id, doi, title, type, venue, year, authors, citations, url, imported_at
+     FROM academic_works WHERE user_id = ? ORDER BY year DESC, citations DESC`,
+    [userId]
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    source: row.source,
+    externalId: row.external_id,
+    doi: row.doi ?? '',
+    title: row.title,
+    type: row.type ?? '',
+    venue: row.venue ?? '',
+    year: row.year,
+    authors: typeof row.authors === 'string' ? JSON.parse(row.authors) : row.authors ?? [],
+    citations: row.citations,
+    url: row.url ?? '',
+    importedAt: row.imported_at
+  }));
+}

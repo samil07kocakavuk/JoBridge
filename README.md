@@ -17,7 +17,7 @@ Yardımcı dosyalar: `docs/performance-before.txt`, `docs/performance-after.txt`
 
 ## Veritabanı isterleri
 
-- 10+ çekirdek varlık; migration `db/migrations/001`–`024`
+- 10+ çekirdek varlık; migration `db/migrations/001`–`025`
 - 3NF çekirdek + gerekçeli JSON alanları
 - PK/FK/UNIQUE/CHECK/NOT NULL constraint'leri
 - 5 view, 2 stored procedure, 2 kullanıcı tanımlı fonksiyon

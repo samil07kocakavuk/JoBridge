@@ -7,9 +7,28 @@ import {
   researchProfileSchema
 } from './research.schemas.js';
 import * as researchService from './research.service.js';
+import * as academicService from './academic.service.js';
 
 const router = Router();
 router.use(requireAuth);
+
+router.get('/academic/search', requireRole('candidate'), asyncHandler(async (req, res) => {
+  res.json({ data: await academicService.searchAuthors(req.query.name) });
+}));
+
+router.get('/academic/works', requireRole('candidate'), asyncHandler(async (req, res) => {
+  if (req.query.authorId) {
+    res.json({ data: await academicService.previewWorks(String(req.query.authorId)) });
+    return;
+  }
+  res.json({ data: await academicService.listWorks(req.user.sub) });
+}));
+
+router.post('/academic/import', requireRole('candidate'), asyncHandler(async (req, res) => {
+  const authorId = String(req.body?.authorId ?? '');
+  const workIds = Array.isArray(req.body?.workIds) ? req.body.workIds : [];
+  res.status(201).json({ data: await academicService.importWorks(req.user.sub, { authorId, workIds }) });
+}));
 
 router.get('/meta', asyncHandler(async (req, res) => {
   res.json({ data: await researchService.getMeta() });
