@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `024_research_opportunities.sql`
+- Migration: `db/migrations/001_init.sql` … `025_academic_history.sql`
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.

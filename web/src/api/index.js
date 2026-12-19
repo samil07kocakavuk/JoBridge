@@ -457,3 +457,24 @@ export function listEmployerResearch() {
 export function createResearchOpportunity(data) {
   return apiFetch('/research/employer/opportunities', { method: 'POST', body: data });
 }
+
+export function searchAcademicAuthors(name) {
+  const query = new URLSearchParams({ name });
+  return apiFetch(`/research/academic/search?${query.toString()}`);
+}
+
+export function previewAcademicWorks(authorId) {
+  const query = new URLSearchParams({ authorId });
+  return apiFetch(`/research/academic/works?${query.toString()}`);
+}
+
+export function listAcademicWorks() {
+  return apiFetch('/research/academic/works');
+}
+
+export function importAcademicWorks(authorId, workIds) {
+  return apiFetch('/research/academic/import', {
+    method: 'POST',
+    body: { authorId, workIds }
+  });
+}
