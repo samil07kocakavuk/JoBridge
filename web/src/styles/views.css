@@ -1365,7 +1365,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-  margin-top: 18px;
+  margin: 18px 0 24px;
 }
 
 .stats--three {
@@ -1722,9 +1722,18 @@
 .filter-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+
+.filter-row .field {
+  min-width: 180px;
+  flex: 1 1 200px;
+}
+
+.filter-row > .btn {
+  flex-shrink: 0;
 }
 
 .results-bar {
@@ -2271,9 +2280,16 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 170px 140px;
   align-items: start;
-  gap: 14px;
-  padding: 14px 18px;
+  gap: 16px;
+  padding: 18px 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.rank-row__identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
 .rank-row:last-child {
@@ -2309,6 +2325,7 @@
 .rank-row__side,
 .rank-row__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
