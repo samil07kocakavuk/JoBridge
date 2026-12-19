@@ -82,9 +82,20 @@ async function importSelected() {
   }
   importing.value = true;
   try {
+    const selected = new Set(selectedWorkIds.value);
+    const selectedWorks = academicWorks.value.filter((work) => selected.has(work.id));
     const result = await importAcademicWorks(selectedAuthor.value.id, selectedWorkIds.value);
+    const topics = result.author?.topics ?? [];
+    if (!form.field && topics.length) form.field = topics[0];
+    if (!form.researchInterests && topics.length) form.researchInterests = topics.join(', ');
+    if (!form.orcid && result.author?.orcid) form.orcid = result.author.orcid;
+    if (!form.publications && selectedWorks.length) {
+      form.publications = selectedWorks
+        .map((work) => `${work.title} (${work.year || '—'})${work.venue ? ` — ${work.venue}` : ''}`)
+        .join('\n');
+    }
     importedWorks.value = await listAcademicWorks();
-    ElMessage.success(`${result.imported} çalışma akademik profiline eklendi`);
+    ElMessage.success(`${result.imported} çalışma eklendi; profil alanları önerilerle dolduruldu, kontrol edip kaydet`);
     academicWorks.value = [];
     selectedWorkIds.value = [];
   } catch (error) {

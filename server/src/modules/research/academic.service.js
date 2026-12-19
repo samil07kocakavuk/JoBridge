@@ -28,13 +28,19 @@ function mapAuthor(author) {
     const name = item?.institution?.display_name;
     if (name) institutions.add(name);
   }
+  const topics = [
+    ...(author.topics ?? []).map((item) => item?.display_name),
+    ...(author.x_concepts ?? []).map((item) => item?.display_name)
+  ].filter(Boolean);
+
   return {
     id: author.id,
     name: author.display_name ?? 'Bilinmeyen yazar',
     worksCount: Number(author.works_count ?? 0),
     citedByCount: Number(author.cited_by_count ?? 0),
     orcid: author.orcid ?? '',
-    institutions: [...institutions].slice(0, 5)
+    institutions: [...institutions].slice(0, 5),
+    topics: [...new Set(topics)].slice(0, 8)
   };
 }
 
