@@ -98,6 +98,7 @@ function toAssistantData(tool, result, args) {
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
+  if (tool === 'search_research_opportunities') return { type: 'research', ...result };
   if (tool === 'assist_cv' || tool === 'tailor_cv') return { type: 'cv', ...result };
   if (tool === 'draft_job') return { type: 'job_draft', ...result };
   if (tool === 'rewrite_message') return { type: 'message', ...result };

@@ -101,6 +101,7 @@ const navItems = computed(() => {
 
   if (auth.isCandidate) {
     items.push(
+      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-applications', 'research-profile'] },
       { to: '/cvs', icon: 'file', label: t('nav.cvs'), names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
       { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
@@ -109,6 +110,7 @@ const navItems = computed(() => {
 
   if (auth.isEmployer) {
     items.push(
+      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-new'] },
       { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
       { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },

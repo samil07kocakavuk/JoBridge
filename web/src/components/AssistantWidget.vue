@@ -28,7 +28,7 @@ const assistantRoleLabel = computed(() =>
 );
 const greeting = () => auth.isEmployer
   ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mülakatı yeniden planlayabilir veya iptal edebilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
-  : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
+  : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları ve akademik araştırma fırsatlarını bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -74,7 +74,8 @@ const initialPrompts = computed(() => {
     'Yeni CV oluştur',
     'Bana uygun ilanları bul',
     'Başvurularımı özetle',
-    'Mülakatlarımı göster'
+    'Mülakatlarımı göster',
+    'Araştırma fırsatlarını göster'
   ];
 });
 
@@ -510,6 +511,20 @@ onBeforeUnmount(() => {
               <span>{{ job.title }}</span>
               <span class="mono small">{{ job.match?.score ?? '—' }}/100</span>
               <small>{{ job.company }} · {{ job.reason }}</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'research'" class="assistant__list">
+            <router-link
+              v-for="item in message.data.opportunities"
+              :key="item.id"
+              :to="{ name: 'research-detail', params: { id: item.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ item.title }}</span>
+              <span class="mono small">{{ item.country }}</span>
+              <small>{{ item.institution.name }} · {{ item.type }} · {{ item.deadline ? item.deadline.slice(0, 10) : 'Son tarih yok' }}</small>
             </router-link>
           </div>
 

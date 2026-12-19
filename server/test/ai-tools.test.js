@@ -31,6 +31,7 @@ test('candidate catalog exposes apply but not interview scheduling', () => {
   assert.ok(names.includes('list_my_interviews'));
   assert.ok(names.includes('list_my_conversations'));
   assert.ok(names.includes('get_job_detail'));
+  assert.ok(names.includes('search_research_opportunities'));
   assert.equal(names.includes('schedule_interview'), false);
 });
 

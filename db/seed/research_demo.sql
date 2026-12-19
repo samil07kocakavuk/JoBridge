@@ -1,0 +1,15 @@
+-- Demo academic opportunities. Replace with verified official listings in production.
+INSERT IGNORE INTO research_institutions (id, name, country, city, website, about, verified, created_at, updated_at) VALUES
+('00000000-0000-4000-8000-000000000101', 'Demo Research Institute', 'Almanya', 'Berlin', 'https://example.org', 'Demo amaçlı araştırma enstitüsü.', 1, NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000102', 'Demo Technical University', 'Hollanda', 'Delft', 'https://example.org', 'Demo amaçlı teknik üniversite.', 1, NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000103', 'Demo Health Lab', 'İngiltere', 'Londra', 'https://example.org', 'Demo amaçlı sağlık araştırma laboratuvarı.', 1, NOW(3), NOW(3));
+
+INSERT IGNORE INTO research_labs (id, institution_id, name, field, pi_name, website, about, created_at, updated_at) VALUES
+('00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000101', 'Responsible AI Lab', 'Yapay Zeka', 'Dr. Demo', 'https://example.org', 'Güvenilir yapay zeka araştırmaları.', NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000102', 'Robotics Lab', 'Robotik', 'Dr. Demo', 'https://example.org', 'Otonom sistemler ve robotik.', NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000203', '00000000-0000-4000-8000-000000000103', 'Health Data Lab', 'Biyoenformatik', 'Dr. Demo', 'https://example.org', 'Klinik veri ve biyoinformatik.', NOW(3), NOW(3));
+
+INSERT IGNORE INTO research_opportunities (id, institution_id, lab_id, title, type, field, country, city, remote, description, degree_level, language, funding, deadline, official_url, source, verified, status, created_at, updated_at) VALUES
+('00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000201', 'Research Assistant — Responsible AI', 'Research Assistant', 'Yapay Zeka', 'Almanya', 'Berlin', 0, 'Güvenilir yapay zeka değerlendirme projelerinde araştırma asistanı. Python ve deney tasarımı deneyimi beklenir.', 'Yüksek Lisans', 'İngilizce', 'Aylık araştırma bursu', '2027-01-31', 'https://example.org/research/ra-responsible-ai', 'demo', 1, 'open', NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000302', '00000000-0000-4000-8000-000000000102', '00000000-0000-4000-8000-000000000202', 'Lab Assistant — Robotics', 'Lab Assistant', 'Robotik', 'Hollanda', 'Delft', 0, 'Robotik laboratuvarında deney düzeneği kurulumu ve ROS tabanlı testler. Lisans son sınıf öğrencileri başvurabilir.', 'Lisans', 'İngilizce', 'Saatlik ödeme', '2027-02-15', 'https://example.org/research/lab-robotics', 'demo', 1, 'open', NOW(3), NOW(3)),
+('00000000-0000-4000-8000-000000000303', '00000000-0000-4000-8000-000000000103', '00000000-0000-4000-8000-000000000203', 'Summer Research — Health Data', 'Summer Research', 'Biyoenformatik', 'İngiltere', 'Londra', 1, 'Klinik veri setleri üzerinde açıklanabilir modelleme. Uzaktan yaz araştırması.', 'Lisans', 'İngilizce', 'Haftalık burs', '2027-03-01', 'https://example.org/research/summer-health-data', 'demo', 1, 'open', NOW(3), NOW(3));
