@@ -1,6 +1,7 @@
 import { AppError } from '../../lib/errors.js';
 import * as applicationsService from '../applications/applications.service.js';
 import * as jobsService from '../jobs/jobs.service.js';
+import * as cvService from '../cv/cv.service.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
 import { runTool, validateToolStep } from './tools.js';
@@ -41,6 +42,21 @@ async function enrichContext(user, context = {}) {
     } catch (error) {
       if (error.code === 'JOB_FORBIDDEN' || error.code === 'JOB_NOT_FOUND') throw error;
       enriched.applicants = [];
+    }
+  }
+
+  if (user.role === 'candidate') {
+    try {
+      const cvs = await cvService.listCvs(user.sub);
+      enriched.cvs = cvs.slice(0, 20).map((cv) => ({
+        id: cv.id,
+        title: cv.title,
+        isActive: Boolean(cv.isActive),
+        skills: (cv.skills ?? []).slice(0, 12)
+      }));
+      enriched.activeCv = enriched.cvs.find((cv) => cv.isActive) ?? null;
+    } catch {
+      enriched.cvs = [];
     }
   }
 
