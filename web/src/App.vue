@@ -208,18 +208,20 @@ function toggleNotifications() {
 function logout() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  stopRealtime();
   auth.logout();
   ElMessage.closeAll();
-  router.push({ name: 'login' });
+  router.replace({ name: 'login' });
 }
 
 function handleUnauthorized() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  stopRealtime();
   auth.logout();
   ElMessage.closeAll();
   if (route.name !== 'login') {
-    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    router.replace({ name: 'login', query: { redirect: route.fullPath } });
   }
 }
 
@@ -277,10 +279,13 @@ onMounted(async () => {
   if (!auth.token) return;
   try {
     await auth.refreshMe();
+    if (!auth.token) return;
     await refreshProfileAvatar();
   } catch {
+    if (!auth.token) return;
+    stopRealtime();
     auth.logout();
-    router.push({ name: 'login' });
+    router.replace({ name: 'login' });
   }
 });
 
@@ -313,7 +318,7 @@ onBeforeUnmount(() => {
 <template>
   <el-config-provider :locale="elementLocale">
     <div v-if="!auth.isAuthenticated" class="public">
-      <router-view />
+      <router-view v-if="!route.meta.requiresAuth" />
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
