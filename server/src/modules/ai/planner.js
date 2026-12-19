@@ -30,7 +30,8 @@ Kurallar:
 3. Tarih belirtilmemişse keyfi bir tarih uydurma; reply içinde tarih/saat iste. Tarih verilmişse Europe/Istanbul (+03:00) saat dilimini kullan ve ISO 8601 üret.
 4. Mesaj metnini kullanıcının istediği anlamı koruyarak yaz. "Katılım zorunludur" gibi açık ifadeyi aynen koru; gereksiz süsleme ekleme.
 5. Yan etkili araçlar onaydan önce çalışmaz. Planı hazırlarken "yapıldı/gönderildi" deme; "hazırladım, onayla" de.
-6. Kısa, doğal Türkçe reply yaz. Sadece JSON döndür.
+6. Kullanıcı kataloğda olmayan bir şey isterse uydurma araç çağırma; eldeki araçlarla yapılabilecek en yakın işi öner veya açıkça desteklenmediğini söyle.
+7. Kısa, doğal Türkçe reply yaz. Sadece JSON döndür.
 JSON şeması: {"reply":"kullanıcıya cevap","steps":[{"tool":"araç adı","args":{},"label":"adım etiketi"}]}`,
     userPrompt: JSON.stringify({
       now: new Date().toISOString(),
