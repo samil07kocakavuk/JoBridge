@@ -7,8 +7,10 @@ import {
   assertGoogleConfigured,
   buildConsentUrl,
   clearUserStoredToken,
+  deleteMeetCalendarEventForUser,
   exchangeCodeAndStoreUserToken,
   insertMeetCalendarEventForUser,
+  updateMeetCalendarEventForUser,
   isGoogleConfigured,
   readUserStoredToken
 } from '../../integrations/google/calendar.client.js';
@@ -158,6 +160,80 @@ export async function listEmployerInterviews(employerId) {
   } catch {
     return [];
   }
+}
+
+export async function rescheduleInterview({
+  interviewId,
+  employerId,
+  startAt,
+  endAt,
+  title,
+  description,
+  attendees
+}) {
+  const interview = await meetRepository.findById(interviewId);
+  if (!interview) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı', 404);
+  }
+  if (employerId && interview.employerId !== employerId) {
+    throw new AppError('INTERVIEW_FORBIDDEN', 'Bu mülakat üzerinde yetkiniz yok', 403);
+  }
+
+  let event = null;
+  let warning = null;
+  if (interview.eventId) {
+    try {
+      event = await updateMeetCalendarEventForUser(employerId || interview.employerId, interview.eventId, {
+        title: title || interview.title,
+        description: description ?? interview.description,
+        startAt,
+        endAt,
+        attendees: attendees ?? interview.attendees ?? []
+      });
+    } catch (error) {
+      if (!['GOOGLE_NOT_CONNECTED', 'GOOGLE_NOT_CONFIGURED'].includes(error.code)) throw error;
+      warning = 'Google Meet bağlı değil; mülakat yalnızca uygulama içinde güncellendi.';
+    }
+  }
+
+  const updated = await meetRepository.updateInterview(interviewId, {
+    title: title || interview.title,
+    description: description ?? interview.description,
+    startAt: event?.startAt || startAt,
+    endAt: event?.endAt || endAt,
+    meetLink: event?.meetLink || interview.meetLink,
+    htmlLink: event?.htmlLink || interview.htmlLink,
+    attendees: event?.attendees || attendees || interview.attendees || [],
+    status: 'scheduled',
+    joinStatus: 'pending'
+  });
+  return { interview: updated, warning };
+}
+
+export async function cancelInterview({ interviewId, employerId }) {
+  const interview = await meetRepository.findById(interviewId);
+  if (!interview) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı', 404);
+  }
+  if (employerId && interview.employerId !== employerId) {
+    throw new AppError('INTERVIEW_FORBIDDEN', 'Bu mülakat üzerinde yetkiniz yok', 403);
+  }
+
+  let warning = null;
+  if (interview.eventId) {
+    try {
+      await deleteMeetCalendarEventForUser(employerId || interview.employerId, interview.eventId);
+    } catch (error) {
+      if (!['GOOGLE_NOT_CONNECTED', 'GOOGLE_NOT_CONFIGURED'].includes(error.code)) throw error;
+      warning = 'Google Meet bağlı değil; mülakat yalnızca uygulama içinde iptal edildi.';
+    }
+  }
+
+  const updated = await meetRepository.updateInterview(interviewId, {
+    status: 'cancelled',
+    joinStatus: 'rejected'
+  });
+  return { interview: updated, warning };
 }
 
 export async function setInterviewJoinStatus({ interviewId, employerId, joinStatus }) {

@@ -27,7 +27,7 @@ const assistantRoleLabel = computed(() =>
   auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
 );
 const greeting = () => auth.isEmployer
-  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
+  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mülakatı yeniden planlayabilir veya iptal edebilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
   : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
@@ -111,7 +111,9 @@ function suggestionsForMessage(message) {
     return ['Bu ilana uygun adayları listele', 'Bir mülakat planla'];
   }
   if (type === 'interview') {
-    return ['Mesajlarımı göster', 'Mülakatı olan başvuruları göster'];
+    return context.value.applicationId
+      ? ['Mülakatı yeniden planla', 'Mülakatı iptal et', 'Mesajlarımı göster']
+      : ['Mesajlarımı göster', 'Mülakatı olan başvuruları göster'];
   }
   if (type === 'plan_result') {
     const failed = (data.results ?? []).some((item) => !item.ok);

@@ -66,12 +66,21 @@ const scheduleArgs = z.object({
   endAt: eventDate,
   title: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
-  attendees: z.array(z.string().trim().email()).max(20).optional().default([])
+  attendees: z.array(z.string().trim().email()).max(20).optional()
 }).strict();
 
 const messageArgs = z.object({
   applicationId: uuid,
   body: z.string().trim().min(1).max(4000)
+}).strict();
+
+const rescheduleInterviewArgs = z.object({
+  applicationId: uuid,
+  startAt: eventDate,
+  endAt: eventDate,
+  title: z.string().trim().max(200).optional(),
+  description: z.string().trim().max(2000).optional(),
+  attendees: z.array(z.string().trim().email()).max(20).optional()
 }).strict();
 
 const statusArgs = z.object({
@@ -421,6 +430,47 @@ const TOOLS = {
           warning: 'Google Meet bağlı değil; mülakat durumu kaydedildi ancak Meet bağlantısı oluşturulmadı.'
         };
       }
+    }
+  },
+
+  reschedule_interview: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Bir başvurunun Google Meet mülakatını yeni tarih/saatle yeniden planlar.',
+    parameters: { applicationId: 'uuid', startAt: 'ISO 8601', endAt: 'ISO 8601', title: 'string?', description: 'string?', attendees: 'email[]?' },
+    schema: rescheduleInterviewArgs,
+    run: async ({ user, args }) => {
+      const interview = await meetService.getInterviewByApplicationId(args.applicationId);
+      if (!interview) {
+        throw new AppError('INTERVIEW_NOT_FOUND', 'Bu başvuru için planlanmış mülakat yok', 404);
+      }
+      const startAt = toIso(args.startAt, 'startAt');
+      const endAt = toIso(args.endAt, 'endAt');
+      assertWindow(startAt, endAt);
+      return meetService.rescheduleInterview({
+        interviewId: interview.id,
+        employerId: user.sub,
+        startAt,
+        endAt,
+        title: args.title,
+        description: args.description,
+        attendees: args.attendees
+      });
+    }
+  },
+
+  cancel_interview: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Bir başvurunun Google Meet mülakatını iptal eder.',
+    parameters: { applicationId: 'uuid' },
+    schema: z.object({ applicationId: uuid }).strict(),
+    run: async ({ user, args }) => {
+      const interview = await meetService.getInterviewByApplicationId(args.applicationId);
+      if (!interview) {
+        throw new AppError('INTERVIEW_NOT_FOUND', 'Bu başvuru için planlanmış mülakat yok', 404);
+      }
+      return meetService.cancelInterview({ interviewId: interview.id, employerId: user.sub });
     }
   },
 

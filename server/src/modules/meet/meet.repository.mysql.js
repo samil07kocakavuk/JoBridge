@@ -169,6 +169,25 @@ export const meetRepository = {
     return rows[0] ? rowToInterview(rows[0]) : null;
   },
 
+  async findById(id) {
+    const [rows] = await pool.execute('SELECT * FROM interviews WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async updateInterview(id, patch) {
+    const current = await this.findById(id);
+    if (!current) return null;
+    return this.upsertInterview({
+      ...current,
+      ...patch,
+      id: current.id,
+      applicationId: current.applicationId,
+      employerId: current.employerId,
+      createdAt: current.createdAt,
+      updatedAt: new Date().toISOString()
+    });
+  },
+
   async findInterviewByApplicationId(applicationId) {
     const [rows] = await pool.execute(
       'SELECT * FROM interviews WHERE application_id = ? LIMIT 1',

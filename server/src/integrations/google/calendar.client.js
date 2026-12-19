@@ -228,6 +228,64 @@ export async function insertMeetCalendarEventForUser(
   };
 }
 
+export async function updateMeetCalendarEventForUser(
+  userId,
+  eventId,
+  { title, description, startAt, endAt, attendees = [] }
+) {
+  const { oauth2Client, stored } = await getAuthenticatedClientForUser(userId);
+  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const organizerLower = (stored.organizer || '').toLowerCase();
+  const cleanAttendees = [...new Set(attendees.map((email) => email.trim().toLowerCase()))]
+    .filter((email) => email && email !== organizerLower);
+
+  try {
+    const response = await calendar.events.patch({
+      calendarId: 'primary',
+      eventId,
+      conferenceDataVersion: 1,
+      sendUpdates: 'all',
+      requestBody: {
+        summary: title,
+        description: description || undefined,
+        start: { dateTime: startAt, timeZone: 'Europe/Istanbul' },
+        end: { dateTime: endAt, timeZone: 'Europe/Istanbul' },
+        attendees: cleanAttendees.map((email) => ({ email }))
+      }
+    });
+    const event = response.data;
+    const meetLink =
+      event.hangoutLink ||
+      event.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === 'video')?.uri ||
+      null;
+    return {
+      eventId: event.id,
+      meetLink,
+      htmlLink: event.htmlLink || null,
+      organizer: event.organizer?.email || stored.organizer || null,
+      attendees: cleanAttendees,
+      startAt: event.start?.dateTime || startAt,
+      endAt: event.end?.dateTime || endAt
+    };
+  } catch (error) {
+    throw mapGoogleError(error, 'Google Takvim etkinliği güncellenemedi');
+  }
+}
+
+export async function deleteMeetCalendarEventForUser(userId, eventId) {
+  const { oauth2Client } = await getAuthenticatedClientForUser(userId);
+  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  try {
+    await calendar.events.delete({ calendarId: 'primary', eventId, sendUpdates: 'all' });
+  } catch (error) {
+    const status = Number(error?.code || error?.response?.status || 0);
+    if (status !== 404 && status !== 410) {
+      throw mapGoogleError(error, 'Google Takvim etkinliği iptal edilemedi');
+    }
+  }
+  return { deleted: true };
+}
+
 function mapGoogleError(error, fallbackMessage) {
   const status = Number(error?.code || error?.response?.status || 0);
   const apiReason =
