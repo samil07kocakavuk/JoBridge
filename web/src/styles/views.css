@@ -2418,21 +2418,30 @@
 
 .protocol-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: 1fr;
+  gap: 12px;
 }
 
 .protocol-block {
-  padding: 16px;
+  min-width: 0;
+  padding: 14px;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--line);
+  overflow: hidden;
 }
 
-@media (max-width: 760px) {
-  .protocol-grid {
-    grid-template-columns: 1fr;
-  }
+.protocol-block .code {
+  width: 100%;
+  max-width: 100%;
+  margin: 10px 0 0;
+  padding: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 0.7rem;
+  line-height: 1.45;
 }
 
 .recommend-banner {
