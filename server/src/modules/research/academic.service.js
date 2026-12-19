@@ -61,12 +61,15 @@ function mapWork(work) {
   };
 }
 
-export async function searchAuthors(name) {
+export async function searchAuthors(name, orcid = '') {
   const query = String(name ?? '').trim();
-  if (query.length < 2) {
+  const orcidValue = String(orcid ?? '').trim();
+  if (query.length < 2 && !orcidValue) {
     throw new AppError('ACADEMIC_NAME_REQUIRED', 'Aramak için ad soyad gir', 400);
   }
-  const data = await openAlex(`/authors?search=${encodeURIComponent(query)}&per-page=10`);
+  const data = orcidValue
+    ? await openAlex(`/authors?filter=orcid:${encodeURIComponent(orcidValue)}&per-page=10`)
+    : await openAlex(`/authors?search=${encodeURIComponent(query)}&per-page=10`);
   return (data.results ?? []).map(mapAuthor);
 }
 
