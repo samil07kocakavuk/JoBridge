@@ -52,6 +52,19 @@ export const meetRepository = {
     return { ...item };
   },
 
+  async findById(id) {
+    const item = interviewStore.get(id);
+    return item ? { ...item } : null;
+  },
+
+  async updateInterview(id, patch) {
+    const item = interviewStore.get(id);
+    if (!item) return null;
+    const updated = { ...item, ...patch, id, updatedAt: new Date().toISOString() };
+    interviewStore.set(id, updated);
+    return { ...updated };
+  },
+
   async findInterviewByApplicationId(applicationId) {
     for (const item of interviewStore.values()) {
       if (item.applicationId === applicationId) return { ...item };
