@@ -429,33 +429,8 @@ onMounted(async () => {
         </section>
       </div>
 
-      <aside class="rail">
-        <div class="rail-card rail-card--dark">
-          <p class="rail-card__label">Google Meet servisi</p>
-          <h3>Takvim + Mülakat hattı.</h3>
-          <p class="muted small" style="margin-top: 8px">
-            Google Calendar API + <code>conferenceData</code> üzerinden oluşturulan toplantılar
-            MySQL <code>interviews</code> tablosuna kaydedilir; hem buradan bağımsız toplantı
-            açabilir hem de <strong>Başvuranlar</strong> ekranından adaya doğrudan Meet mülakatı
-            planlayabilirsiniz.
-          </p>
-          <dl class="meta-list" style="margin-top: 14px">
-            <div class="meta-list__row">
-              <dt>OAuth</dt>
-              <dd>{{ status.configured ? 'Hazır' : 'Eksik' }}</dd>
-            </div>
-            <div class="meta-list__row">
-              <dt>Hesap</dt>
-              <dd>{{ status.connected ? 'Bağlı' : 'Yok' }}</dd>
-            </div>
-            <div class="meta-list__row">
-              <dt>Kayıtlı Meet</dt>
-              <dd>{{ pastInterviews.length }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div v-if="pastInterviews.length" class="rail-card">
+      <aside v-if="pastInterviews.length" class="rail">
+        <div class="rail-card">
           <p class="rail-card__label">Son oluşturulan toplantılar</p>
           <div class="stack-sm" style="margin-top: 10px">
             <div
