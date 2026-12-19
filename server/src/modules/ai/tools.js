@@ -84,6 +84,14 @@ const applyArgs = z.object({
   cvId: uuid.optional()
 }).strict();
 
+const cvIdArgs = z.object({
+  cvId: uuid
+}).strict();
+
+const applicationIdArgs = z.object({
+  applicationId: uuid
+}).strict();
+
 const toIso = (value, field) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -446,6 +454,29 @@ const TOOLS = {
         args.applicationId,
         args.status
       )
+    })
+  },
+
+  delete_cv: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Adayın kendi CV’sini kalıcı olarak siler. Onay gerektirir.',
+    parameters: { cvId: 'uuid' },
+    schema: cvIdArgs,
+    run: async ({ user, args }) => {
+      await cvService.deleteCv(user.sub, args.cvId);
+      return { deletedCvId: args.cvId };
+    }
+  },
+
+  withdraw_application: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Adayın bir iş başvurusunu geri çeker. Onay gerektirir.',
+    parameters: { applicationId: 'uuid' },
+    schema: applicationIdArgs,
+    run: async ({ user, args }) => ({
+      application: await applicationsService.withdrawApplication(user.sub, args.applicationId)
     })
   },
 
