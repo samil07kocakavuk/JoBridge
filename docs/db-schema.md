@@ -126,7 +126,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 - `vw_city_skill_demand`: İstanbul × Node.js/MySQL/gRPC.
 - `sp_apply_to_job` + `sp_set_application_status` uygulama akışında çalıştı.
 - API restart sonrası veri kalıcı.
-- Auth: bcrypt cost 12; `password_hash` 60 karakter; kayıt/giriş `/api/auth/*` (`docs/auth.md`).
+- Auth: bcrypt cost 12; `password_hash` 60 karakter; kayıt/giriş `/api/auth/*`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 
 ## 11. Güncel durum
