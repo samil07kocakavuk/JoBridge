@@ -4,8 +4,13 @@ import grpc from '@grpc/grpc-js';
 import protoLoader from '@grpc/proto-loader';
 import { cvRepository } from '../modules/cv/cv.repository.js';
 import { computeCompleteness } from '../modules/cv/cv.scoring.js';
+import { gradeQuestion } from '../modules/tests/technical-test.service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+function questionPoints(questions, id) {
+  return Number((questions ?? []).find((item) => Number(item.id) === Number(id))?.points ?? 0);
+}
 const protoPath = path.join(here, 'cv.proto');
 
 export async function startGrpcServer(port = 50051) {
@@ -54,6 +59,48 @@ export async function startGrpcServer(port = 50051) {
         });
       } catch (error) {
         return callback({ code: grpc.status.INTERNAL, message: error.message });
+      }
+    }
+  });
+
+  server.addService(proto.TechnicalTestService.service, {
+    EvaluateTest: (call, callback) => {
+      try {
+        const answers = new Map(
+          (call.request.answers ?? []).map((item) => [Number(item.question_id), String(item.answer ?? '')])
+        );
+        const shortGrades = new Map(
+          (call.request.short_grades ?? []).map((item) => [
+            Number(item.question_id),
+            { points: Number(item.points ?? 0), correct: Boolean(item.correct) }
+          ])
+        );
+        const graded = (call.request.questions ?? []).map((question) => {
+          const id = Number(question.id);
+          const override = shortGrades.get(id);
+          const result = override ?? gradeQuestion(
+            {
+              kind: question.kind,
+              correct_option: question.correct_option,
+              answer_key: question.answer_key,
+              points: Number(question.points ?? 0)
+            },
+            answers.get(id)
+          );
+          return { question_id: id, correct: Boolean(result.correct), points: Number(result.points ?? 0) };
+        });
+        const maxScore = graded.reduce((sum, item) => sum + Number(questionPoints(call.request.questions, item.question_id)), 0);
+        const awarded = graded.reduce((sum, item) => sum + item.points, 0);
+        const score = maxScore ? Math.round((awarded / maxScore) * 100) : 0;
+        callback(null, {
+          awarded,
+          max_score: maxScore,
+          score,
+          passed: score >= 60,
+          graded
+        });
+      } catch (error) {
+        callback({ code: grpc.status.INTERNAL, message: error.message });
       }
     }
   });
