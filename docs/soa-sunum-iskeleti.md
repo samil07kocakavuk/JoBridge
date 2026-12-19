@@ -4,7 +4,7 @@ Ders: YZM 3219 Servis Odaklı Mimari
 Proje: Akıllı İstihdam Platformu  
 Not: Proje ağırlığı **%20**; slayttaki takvimde final proje sunumları **21.12.2026 / 28.12.2026** görünüyor. Tarihi hocadan teyit et.
 
-Amaç: 5 resmi isteri ve 6 katmanlı SOA tasarımını kanıtlarıyla göstermek. DB dersi detayları (MySQL şeması, SP/view/UDF) bu deck'e girmez; ayrı DB deck'inde kalır.
+Amaç: 5 resmi isteri ve 6 katmanlı SOA tasarımını kanıtlarıyla göstermek. Kanıt matrisi: `docs/SOA-ISTER-KANIT.md`. DB dersi detayları (MySQL şeması, SP/view/UDF) bu deck'e girmez; ayrı DB deck'inde kalır.
 
 ## Slayt akışı
 
