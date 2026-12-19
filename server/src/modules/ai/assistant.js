@@ -55,8 +55,18 @@ async function enrichContext(user, context = {}) {
         skills: (cv.skills ?? []).slice(0, 12)
       }));
       enriched.activeCv = enriched.cvs.find((cv) => cv.isActive) ?? null;
+      const applications = await applicationsService.listApplicationsByCandidate(user.sub);
+      enriched.applications = applications.slice(0, 20).map((item) => ({
+        applicationId: item.id,
+        jobId: item.jobId,
+        jobTitle: item.job?.title ?? null,
+        company: item.job?.company ?? null,
+        status: item.status,
+        appliedAt: item.appliedAt
+      }));
     } catch {
       enriched.cvs = [];
+      enriched.applications = [];
     }
   }
 
