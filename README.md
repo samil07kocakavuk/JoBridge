@@ -17,12 +17,13 @@ Yardımcı dosyalar: `docs/performance-before.txt`, `docs/performance-after.txt`
 
 ## Veritabanı isterleri
 
-- 10+ çekirdek varlık; migration `db/migrations/001`–`023`
+- 10+ çekirdek varlık; migration `db/migrations/001`–`024`
 - 3NF çekirdek + gerekçeli JSON alanları
 - PK/FK/UNIQUE/CHECK/NOT NULL constraint'leri
 - 5 view, 2 stored procedure, 2 kullanıcı tanımlı fonksiyon
 - Composite/descending index + `EXPLAIN ANALYZE` kanıtı
 - `role_candidate`, `role_employer`, `role_bi` ve maskeli view
+- Akademik araştırma modülü: `research_*` tabloları; Nature Careers RSS importu
 - Vue 3 ön yüz
 
 ## Kurulum
