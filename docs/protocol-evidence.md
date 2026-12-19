@@ -1,8 +1,8 @@
 # SOAP ve gRPC — Ham Kanıt
 
-Tarih: 2026-11-30  
-CV: `SOA Sunum Kaniti`  
-CV ID: `3e952a09-23f6-4b3f-baa5-3f8183136e51`
+Tarih: 2026-12-19  
+CV: `Demo Full Stack CV`  
+CV ID: `2e973fbf-0605-4878-9a8b-1963e68c810f`
 
 ## SOAP
 
@@ -22,7 +22,7 @@ Dosya: `docs/soap-getcvsummary-request.xml`
   xmlns:cv="http://employment.local/cv">
   <soapenv:Body>
     <cv:GetCvSummaryRequest>
-      <cv:cvId>3e952a09-23f6-4b3f-baa5-3f8183136e51</cv:cvId>
+      <cv:cvId>2e973fbf-0605-4878-9a8b-1963e68c810f</cv:cvId>
     </cv:GetCvSummaryRequest>
   </soapenv:Body>
 </soapenv:Envelope>
@@ -37,15 +37,18 @@ Dosya: `docs/soap-getcvsummary-response.xml`
   <soap:Body>
     <GetCvSummaryResponse xmlns="http://employment.local/cv">
       <found>true</found>
-      <id>3e952a09-23f6-4b3f-baa5-3f8183136e51</id>
-      <title>SOA Sunum Kaniti</title>
-      <headline>Node.js Developer</headline>
+      <id>2e973fbf-0605-4878-9a8b-1963e68c810f</id>
+      <title>Demo Full Stack CV</title>
+      <headline>Node.js / Vue.js Developer</headline>
       <skills>Node.js</skills>
+      <skills>Vue.js</skills>
       <skills>MySQL</skills>
       <skills>gRPC</skills>
+      <skills>Docker</skills>
+      <skills>REST</skills>
       <experienceCount>1</experienceCount>
-      <hasPdf>true</hasPdf>
-      <rawTextLength>8473</rawTextLength>
+      <hasPdf>false</hasPdf>
+      <rawTextLength>0</rawTextLength>
     </GetCvSummaryResponse>
   </soap:Body>
 </soap:Envelope>
@@ -58,13 +61,13 @@ Dosya: `docs/soap-validatecv-response.xml`
 ```xml
 <ValidateCvResponse xmlns="http://employment.local/cv">
   <found>true</found>
-  <cvId>3e952a09-23f6-4b3f-baa5-3f8183136e51</cvId>
-  <completenessScore>100</completenessScore>
+  <cvId>2e973fbf-0605-4878-9a8b-1963e68c810f</cvId>
+  <completenessScore>75</completenessScore>
   <hasTitle>true</hasTitle>
   <hasSummary>true</hasSummary>
   <hasSkills>true</hasSkills>
   <hasExperience>true</hasExperience>
-  <hasPdf>true</hasPdf>
+  <hasPdf>false</hasPdf>
 </ValidateCvResponse>
 ```
 
@@ -94,7 +97,7 @@ curl -s -X POST http://127.0.0.1:8081/cv \
 ```bash
 node --input-type=module -e "
 import { analyzeCvGrpc } from './server/src/grpc/cv-grpc-client.js';
-const result = await analyzeCvGrpc('3e952a09-23f6-4b3f-baa5-3f8183136e51');
+const result = await analyzeCvGrpc('2e973fbf-0605-4878-9a8b-1963e68c810f');
 console.log(JSON.stringify(result, null, 2));
 "
 ```
@@ -106,14 +109,14 @@ Dosya: `docs/grpc-analyze-cv.json`
 ```json
 {
   "found": true,
-  "cv_id": "3e952a09-23f6-4b3f-baa5-3f8183136e51",
-  "skills_count": 3,
+  "cv_id": "2e973fbf-0605-4878-9a8b-1963e68c810f",
+  "skills_count": 6,
   "experience_count": 1,
-  "education_count": 0,
-  "project_count": 0,
-  "has_pdf": true,
-  "raw_text_length": 8473,
-  "completeness_score": 100
+  "education_count": 1,
+  "project_count": 1,
+  "has_pdf": false,
+  "raw_text_length": 0,
+  "completeness_score": 75
 }
 ```
 
@@ -122,4 +125,4 @@ Dosya: `docs/grpc-analyze-cv.json`
 - `docs/cv-protocols.png` — tam ekran
 - `docs/cv-protocols-crop.png` — protokol kartı (sunumda kullanılıyor)
 
-Not: SOAP ve gRPC aynı CV için aynı tamamlanma puanını (100) döndürüyor; iki protokolün tutarlılığını gösterir.
+Not: SOAP ve gRPC aynı CV için aynı tamamlanma puanını (75) döndürüyor; iki protokolün tutarlılığını gösterir.

@@ -399,7 +399,8 @@ npm run dev
 
 ## SOA mimari iskeleti
 
-- `docs/soa-mimari.md` — 6 katman (slayt terminolojisiyle), servis envanteri, süreç akışı, ilkeler, kanıtlar, eksikler.
+- `docs/soa-mimari.md` — 6 katman (slayt terminolojisiyle), servis envanteri, süreç akışı, ilkeler, kanıtlar.
+- `docs/SOA-ISTER-KANIT.md` — 5 SOA isterinin kanıt matrisi ve otomatik doğrulama komutu.
 - `docs/soa-sunum-iskeleti.md` — 16 slaytlık sunum akışı, demo senaryosu, sunum öncesi checklist, riskler.
 - `docs/service-registry.json` — UDDI benzeri statik servis kaydı (REST/SOAP/gRPC/Jooble).
 - `docs/SOA-Sunum.pptx` — 16 slaytlık deck (ekran görüntüleriyle).

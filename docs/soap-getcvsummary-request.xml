@@ -4,7 +4,7 @@
   xmlns:cv="http://employment.local/cv">
   <soapenv:Body>
     <cv:GetCvSummaryRequest>
-      <cv:cvId>3e952a09-23f6-4b3f-baa5-3f8183136e51</cv:cvId>
+      <cv:cvId>2e973fbf-0605-4878-9a8b-1963e68c810f</cv:cvId>
     </cv:GetCvSummaryRequest>
   </soapenv:Body>
 </soapenv:Envelope>
