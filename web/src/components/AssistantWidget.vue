@@ -28,7 +28,7 @@ const assistantRoleLabel = computed(() =>
 );
 const greeting = () => auth.isEmployer
   ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
-  : 'Merhaba, ben JoBot. CV’lerinizi listeleyebilir, size uygun ilanları bulabilir, başvurularınızı ve mülakatlarınızı gösterebilir, mesajınızı düzenleyebilirim.';
+  : 'Merhaba, ben JoBot. CV oluşturabilir, CV’lerinizi listeleyebilir, size uygun ilanları bulabilir, ilanlara başvurabilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -71,6 +71,7 @@ const initialPrompts = computed(() => {
   }
   return [
     'CV’lerimi göster',
+    'Yeni CV oluştur',
     'Bana uygun ilanları bul',
     'Başvurularımı özetle',
     'Mülakatlarımı göster'
@@ -671,6 +672,22 @@ onBeforeUnmount(() => {
                   @click="open = false"
                 >
                   İlanı aç →
+                </router-link>
+                <router-link
+                  v-if="item.result?.cv?.id"
+                  :to="{ name: 'cv-detail', params: { id: item.result.cv.id } }"
+                  class="text-link"
+                  @click="open = false"
+                >
+                  CV’yi aç →
+                </router-link>
+                <router-link
+                  v-if="item.result?.application?.jobId"
+                  :to="{ name: 'job-detail', params: { id: item.result.application.jobId } }"
+                  class="text-link"
+                  @click="open = false"
+                >
+                  Başvuruyu aç →
                 </router-link>
               </small>
               <small v-else class="assistant__error">{{ item.error?.message }}</small>

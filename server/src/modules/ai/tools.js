@@ -43,6 +43,13 @@ const cvAssistArgs = z.object({
   prompt: z.string().trim().min(3).max(3000)
 }).strict();
 
+const createCvArgs = z.object({
+  title: z.string().trim().min(2).max(200),
+  headline: z.string().trim().max(200).optional(),
+  summary: z.string().trim().max(4000).optional(),
+  skills: z.array(z.string().trim().min(1).max(100)).max(30).optional().default([])
+}).strict();
+
 const tailorArgs = z.object({
   jobId: uuid,
   cvId: uuid.optional()
@@ -315,6 +322,23 @@ const TOOLS = {
         }))
       };
     }
+  },
+
+  create_cv: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Aday için başlık, özet ve yetkinliklerle yeni bir CV oluşturur. Onay gerektirir.',
+    parameters: { title: 'string', headline: 'string?', summary: 'string?', skills: 'string[]?' },
+    schema: createCvArgs,
+    run: async ({ user, args }) => ({
+      cv: await cvService.createCv(user.sub, {
+        title: args.title,
+        headline: args.headline,
+        summary: args.summary,
+        skills: args.skills,
+        isActive: true
+      })
+    })
   },
 
   assist_cv: {
