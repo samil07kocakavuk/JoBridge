@@ -1,11 +1,11 @@
 {
   "found": true,
-  "cv_id": "3e952a09-23f6-4b3f-baa5-3f8183136e51",
-  "skills_count": 3,
+  "cv_id": "2e973fbf-0605-4878-9a8b-1963e68c810f",
+  "skills_count": 6,
   "experience_count": 1,
-  "education_count": 0,
-  "project_count": 0,
-  "has_pdf": true,
-  "raw_text_length": 8473,
-  "completeness_score": 100
+  "education_count": 1,
+  "project_count": 1,
+  "has_pdf": false,
+  "raw_text_length": 0,
+  "completeness_score": 75
 }
