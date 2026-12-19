@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
 import * as applicationsService from '../applications/applications.service.js';
 import * as messagesService from '../messages/messages.service.js';
+import * as cvService from '../cv/cv.service.js';
+import * as jobsService from '../jobs/jobs.service.js';
+import * as meetService from '../meet/meet.service.js';
 import * as aiService from './ai.service.js';
 
 const uuid = z.string().uuid();
@@ -14,6 +17,16 @@ const rankArgs = z.object({
 }).strict();
 
 const jobApplicantsArgs = z.object({
+  jobId: uuid
+}).strict();
+
+const emptyArgs = z.object({}).strict();
+
+const optionalCvArgs = z.object({
+  cvId: uuid.optional()
+}).strict();
+
+const jobDetailArgs = z.object({
   jobId: uuid
 }).strict();
 
@@ -108,6 +121,151 @@ const TOOLS = {
     parameters: { jobId: 'uuid', prompt: 'string?', limit: 'number 1-10?' },
     schema: rankArgs,
     run: async ({ user, args }) => aiService.rankApplicantsForJob(user.sub, args.jobId, args.prompt, args.limit)
+  },
+
+  list_my_cvs: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın CV’lerini kimlik, başlık, aktiflik ve yetkinlik bilgisiyle listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const cvs = await cvService.listCvs(user.sub);
+      return {
+        cvs: cvs.slice(0, 20).map((cv) => ({
+          id: cv.id,
+          title: cv.title,
+          headline: cv.headline ?? '',
+          isActive: Boolean(cv.isActive),
+          skills: (cv.skills ?? []).slice(0, 12),
+          updatedAt: cv.updatedAt
+        }))
+      };
+    }
+  },
+
+  get_my_cv: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın bir CV’sinin detayını; aktif CV verilmezse aktif CV’yi getirir.',
+    parameters: { cvId: 'uuid?' },
+    schema: optionalCvArgs,
+    run: async ({ user, args }) => {
+      let cvId = args.cvId;
+      if (!cvId) {
+        const cvs = await cvService.listCvs(user.sub);
+        cvId = (cvs.find((cv) => cv.isActive) ?? cvs[0])?.id;
+      }
+      if (!cvId) throw new AppError('CV_REQUIRED', 'Önce bir CV oluştur', 400);
+      const cv = await cvService.getCv(user.sub, cvId);
+      return {
+        cv: {
+          id: cv.id,
+          title: cv.title,
+          headline: cv.headline ?? '',
+          summary: cv.summary ?? '',
+          skills: (cv.skills ?? []).slice(0, 30),
+          experienceCount: cv.experiences?.length ?? 0,
+          educationCount: cv.education?.length ?? 0,
+          projectCount: cv.projects?.length ?? 0,
+          isActive: Boolean(cv.isActive)
+        }
+      };
+    }
+  },
+
+  list_my_interviews: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Kullanıcının mülakatlarını tarih, ilan, aday ve Meet bağlantısıyla listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      if (user.role === 'employer') {
+        const interviews = await meetService.listEmployerInterviews(user.sub);
+        return {
+          interviews: interviews.slice(0, 20).map((item) => ({
+            id: item.id,
+            applicationId: item.applicationId,
+            title: item.title,
+            startAt: item.startAt,
+            endAt: item.endAt,
+            meetLink: item.meetLink,
+            joinStatus: item.joinStatus,
+            status: item.status
+          }))
+        };
+      }
+
+      const applications = await applicationsService.listApplicationsByCandidate(user.sub);
+      return {
+        interviews: applications
+          .filter((item) => item.interview)
+          .slice(0, 20)
+          .map((item) => ({
+            id: item.interview.id,
+            applicationId: item.id,
+            jobId: item.jobId,
+            jobTitle: item.job?.title ?? null,
+            company: item.job?.company ?? null,
+            startAt: item.interview.startAt,
+            endAt: item.interview.endAt,
+            meetLink: item.interview.meetLink,
+            joinStatus: item.interview.joinStatus,
+            status: item.interview.status
+          }))
+      };
+    }
+  },
+
+  get_job_detail: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Bir ilanın başlık, şirket, şehir, maaş, açıklama ve yetkinlik detaylarını getirir.',
+    parameters: { jobId: 'uuid' },
+    schema: jobDetailArgs,
+    run: async ({ user, args }) => {
+      const job = await jobsService.getJob(args.jobId);
+      if (user.role === 'employer' && job.source === 'internal' && job.employerId !== user.sub) {
+        throw new AppError('JOB_FORBIDDEN', 'Bu ilan size ait değil', 403);
+      }
+      return {
+        job: {
+          id: job.id,
+          title: job.title,
+          company: job.company,
+          city: job.city,
+          salary: job.salary,
+          employmentType: job.employmentType,
+          status: job.status,
+          url: job.url,
+          skills: (job.skills ?? []).slice(0, 30),
+          description: String(job.description ?? '').slice(0, 2000)
+        }
+      };
+    }
+  },
+
+  list_my_conversations: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Kullanıcının mesaj konuşmalarını son mesaj, unread ve ilan bilgisiyle listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const conversations = await messagesService.listConversations(user.sub);
+      return {
+        conversations: conversations.slice(0, 20).map((item) => ({
+          id: item.id,
+          applicationId: item.applicationId,
+          jobTitle: item.jobTitle,
+          person: user.role === 'employer' ? item.candidateName : item.employerName,
+          lastMessage: item.lastMessage,
+          lastMessageAt: item.lastMessageAt,
+          unread: item.unread
+        }))
+      };
+    }
   },
 
   draft_job: {
