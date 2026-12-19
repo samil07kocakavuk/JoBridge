@@ -374,21 +374,25 @@ onMounted(async () => {
             <span class="rank-row__num">{{ String(index + 1).padStart(2, '0') }}</span>
 
             <div>
-              <img
-                v-if="applicant.candidatePhotoUrl"
-                :src="applicant.candidatePhotoUrl"
-                alt="Aday fotoğrafı"
-                class="person-avatar person-avatar--sm"
-              />
-              <router-link
-                :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: applicant.id } }"
-                class="rank-row__name rank-row__name--link"
-              >
-                {{ displayName(applicant) }}
-              </router-link>
-              <div class="rank-row__meta">
-                {{ applicant.candidateEmail || 'E-posta yok' }} · {{ applicant.cv?.title || 'CV' }}
-                <span v-if="applicant.cv?.headline"> · {{ applicant.cv.headline }}</span>
+              <div class="rank-row__identity">
+                <img
+                  v-if="applicant.candidatePhotoUrl"
+                  :src="applicant.candidatePhotoUrl"
+                  alt="Aday fotoğrafı"
+                  class="person-avatar person-avatar--sm"
+                />
+                <div style="min-width: 0">
+                  <router-link
+                    :to="{ name: 'applicant-detail', params: { jobId: job.id, applicationId: applicant.id } }"
+                    class="rank-row__name rank-row__name--link"
+                  >
+                    {{ displayName(applicant) }}
+                  </router-link>
+                  <div class="rank-row__meta">
+                    {{ applicant.candidateEmail || 'E-posta yok' }} · {{ applicant.cv?.title || 'CV' }}
+                    <span v-if="applicant.cv?.headline"> · {{ applicant.cv.headline }}</span>
+                  </div>
+                </div>
               </div>
 
               <div class="stack-xs" style="margin-top: 12px">

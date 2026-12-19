@@ -986,6 +986,16 @@ main {
   overflow: hidden;
 }
 
+.page > .panel + .panel {
+  margin-top: 20px;
+}
+
+.page-head + .stats,
+.page-head + .filter-row,
+.page-head + .admin-tabs {
+  margin-top: 0;
+}
+
 .panel__head {
   padding: 16px 20px;
   border-bottom: 1px solid var(--line);
@@ -1084,6 +1094,12 @@ main {
 }
 
 /* Stacks & Clusters */
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
