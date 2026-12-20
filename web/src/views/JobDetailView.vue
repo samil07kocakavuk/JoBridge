@@ -17,6 +17,7 @@ import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
+import PublicHeader from '../components/PublicHeader.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -159,7 +160,9 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div :class="{ 'public-shell': !auth.isAuthenticated }">
+    <PublicHeader v-if="!auth.isAuthenticated" :redirect="route.fullPath" />
+    <div class="page" :class="{ 'public-shell__main': !auth.isAuthenticated }">
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 60%"></div>
       <div class="skeleton skeleton--row"></div>
@@ -220,6 +223,21 @@ onMounted(load);
         </div>
 
         <aside class="rail">
+          <div v-if="!auth.isAuthenticated" class="rail-card rail-card--dark">
+            <p class="rail-card__label">Başvuru & Uyum Skoru</p>
+            <p class="small" style="margin-top: 8px; opacity: 0.85">
+              CV uyum skorunu görmek, özgeçmişini ilana uyarlamak ve tek tıkla başvurmak için giriş yap.
+            </p>
+            <div class="rail-actions" style="margin-top: 16px">
+              <router-link
+                :to="{ name: 'login', query: { redirect: route.fullPath } }"
+                class="btn btn--sm btn--accent btn--block"
+              >
+                Giriş yap ve başvur
+              </router-link>
+            </div>
+          </div>
+
           <div v-if="auth.isCandidate" class="rail-card rail-card--dark">
             <p class="rail-card__label">Uyum skoru</p>
 
@@ -374,6 +392,7 @@ onMounted(load);
         </template>
       </el-dialog>
     </template>
+    </div>
   </div>
 </template>
 

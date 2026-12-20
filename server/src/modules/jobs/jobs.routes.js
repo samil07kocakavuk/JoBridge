@@ -18,7 +18,6 @@ const router = Router();
 
 router.get(
   '/',
-  requireAuth,
   asyncHandler(async (req, res) => {
     const query = jobListQuerySchema.parse(req.query);
     const jobs = await jobsService.listJobs(query);
@@ -126,7 +125,6 @@ router.get(
 
 router.get(
   '/:id',
-  requireAuth,
   asyncHandler(async (req, res) => {
     const job = await jobsService.getJob(req.params.id);
     res.json({ data: job });

@@ -24,6 +24,22 @@
   border-bottom: 1px solid var(--line);
 }
 
+.public-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+.public-shell__main {
+  width: 100%;
+  max-width: var(--shell);
+  margin: 0 auto;
+  padding: 28px clamp(20px, 3vw, 40px) 64px;
+}
+
 .landing__nav {
   width: 100%;
   padding: 14px clamp(20px, 3vw, 40px);

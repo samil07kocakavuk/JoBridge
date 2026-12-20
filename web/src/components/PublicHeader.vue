@@ -1,0 +1,30 @@
+<script setup>
+import { computed } from 'vue';
+import BrandLogo from './BrandLogo.vue';
+import ThemeToggle from './ThemeToggle.vue';
+
+const props = defineProps({
+  redirect: { type: String, default: '' },
+  showRegister: { type: Boolean, default: true }
+});
+
+const loginLocation = computed(() =>
+  props.redirect ? { name: 'login', query: { redirect: props.redirect } } : { name: 'login' }
+);
+</script>
+
+<template>
+  <header class="landing__header">
+    <div class="landing__nav">
+      <div class="landing__nav-spacer" aria-hidden="true"></div>
+
+      <BrandLogo subtitle="" bare />
+
+      <div class="landing__nav-actions">
+        <ThemeToggle />
+        <router-link :to="loginLocation" class="btn btn--ghost">Giriş yap</router-link>
+        <router-link v-if="showRegister" :to="loginLocation" class="btn btn--primary">Hemen başla</router-link>
+      </div>
+    </div>
+  </header>
+</template>
