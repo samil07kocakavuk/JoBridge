@@ -16,6 +16,7 @@ import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
+import PublicHeader from '../components/PublicHeader.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -190,6 +191,7 @@ async function loadApplications() {
 }
 
 async function syncSearchJobs() {
+  if (!auth.isAuthenticated) return;
   const keywords = filters.q.trim();
   const city = filters.city.trim();
   if (!keywords && !city) return;
@@ -371,7 +373,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div :class="{ 'public-shell': !auth.isAuthenticated }">
+    <PublicHeader v-if="!auth.isAuthenticated" :redirect="route.fullPath" />
+    <div class="page" :class="{ 'public-shell__main': !auth.isAuthenticated }">
     <form class="search-capsule" role="search" @submit.prevent="runSearch">
       <label class="search-capsule__field">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -582,6 +586,13 @@ onBeforeUnmount(() => {
                 {{ applyingId === selectedJob.id ? 'Gönderiliyor…' : 'Hemen Başvur' }}
               </button>
               <router-link
+                v-else-if="!auth.isAuthenticated && selectedJob.status === 'open'"
+                :to="{ name: 'login', query: { redirect: route.fullPath } }"
+                class="btn btn--primary"
+              >
+                Başvurmak için giriş yap
+              </router-link>
+              <router-link
                 :to="{ name: 'job-detail', params: { id: selectedJob.id } }"
                 class="btn"
               >
@@ -629,6 +640,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </aside>
+    </div>
     </div>
   </div>
 </template>
