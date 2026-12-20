@@ -14,6 +14,8 @@ test('employer catalog exposes interview and message tools but not candidate app
   assert.ok(names.includes('schedule_interview'));
   assert.ok(names.includes('send_application_message'));
   assert.ok(names.includes('create_job'));
+  assert.ok(names.includes('reschedule_interview'));
+  assert.ok(names.includes('cancel_interview'));
   assert.equal(names.includes('apply_to_job'), false);
 });
 
@@ -21,6 +23,15 @@ test('candidate catalog exposes apply but not interview scheduling', () => {
   const names = getToolCatalog('candidate').map((tool) => tool.name);
   assert.ok(names.includes('apply_to_job'));
   assert.ok(names.includes('list_my_applications'));
+  assert.ok(names.includes('list_my_cvs'));
+  assert.ok(names.includes('get_my_cv'));
+  assert.ok(names.includes('create_cv'));
+  assert.ok(names.includes('delete_cv'));
+  assert.ok(names.includes('withdraw_application'));
+  assert.ok(names.includes('list_my_interviews'));
+  assert.ok(names.includes('list_my_conversations'));
+  assert.ok(names.includes('get_job_detail'));
+  assert.ok(names.includes('search_research_opportunities'));
   assert.equal(names.includes('schedule_interview'), false);
 });
 

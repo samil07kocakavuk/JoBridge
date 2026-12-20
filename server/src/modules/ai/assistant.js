@@ -1,6 +1,7 @@
 import { AppError } from '../../lib/errors.js';
 import * as applicationsService from '../applications/applications.service.js';
 import * as jobsService from '../jobs/jobs.service.js';
+import * as cvService from '../cv/cv.service.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
 import { runTool, validateToolStep } from './tools.js';
@@ -44,6 +45,31 @@ async function enrichContext(user, context = {}) {
     }
   }
 
+  if (user.role === 'candidate') {
+    try {
+      const cvs = await cvService.listCvs(user.sub);
+      enriched.cvs = cvs.slice(0, 20).map((cv) => ({
+        id: cv.id,
+        title: cv.title,
+        isActive: Boolean(cv.isActive),
+        skills: (cv.skills ?? []).slice(0, 12)
+      }));
+      enriched.activeCv = enriched.cvs.find((cv) => cv.isActive) ?? null;
+      const applications = await applicationsService.listApplicationsByCandidate(user.sub);
+      enriched.applications = applications.slice(0, 20).map((item) => ({
+        applicationId: item.id,
+        jobId: item.jobId,
+        jobTitle: item.job?.title ?? null,
+        company: item.job?.company ?? null,
+        status: item.status,
+        appliedAt: item.appliedAt
+      }));
+    } catch {
+      enriched.cvs = [];
+      enriched.applications = [];
+    }
+  }
+
   if (enriched.conversationId) {
     try {
       const messages = await messagesService.listMessages(user.sub, enriched.conversationId);
@@ -67,6 +93,12 @@ function toAssistantData(tool, result, args) {
   }
   if (tool === 'recommend_jobs') return { type: 'jobs', ...result };
   if (tool === 'list_my_applications') return { type: 'applications', ...result };
+  if (tool === 'list_my_cvs') return { type: 'cvs', ...result };
+  if (tool === 'get_my_cv') return { type: 'cv_detail', ...result };
+  if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
+  if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
+  if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
+  if (tool === 'search_research_opportunities') return { type: 'research', ...result };
   if (tool === 'assist_cv' || tool === 'tailor_cv') return { type: 'cv', ...result };
   if (tool === 'draft_job') return { type: 'job_draft', ...result };
   if (tool === 'rewrite_message') return { type: 'message', ...result };

@@ -7,6 +7,7 @@ import { applicationsRepository } from '../applications/applications.repository.
 import { cvRepository } from '../cv/cv.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
+import { evaluateTechnicalTestGrpc } from '../../grpc/cv-grpc-client.js';
 
 const MAX_ATTEMPTS = 2;
 const TEST_DURATION_MS = 20 * 60 * 1000;
@@ -349,7 +350,7 @@ export async function startTest(candidateId, applicationId) {
   });
 }
 
-function gradeQuestion(question, answer) {
+export function gradeQuestion(question, answer) {
   const points = Number(question.points);
   if (question.kind === 'single') {
     const correct = String(answer ?? '').trim().toUpperCase() === String(question.correct_option ?? '').toUpperCase();
@@ -451,8 +452,38 @@ export async function submitTest(candidateId, applicationId, answers = []) {
     };
   });
 
-  const score = maxScore ? Math.round((awarded / maxScore) * 100) : 0;
-  const passed = score >= PASS_SCORE;
+  let score = maxScore ? Math.round((awarded / maxScore) * 100) : 0;
+  let passed = score >= PASS_SCORE;
+
+  // The same grading contract is available over gRPC; fall back to the local
+  // calculation if the gRPC service is unavailable.
+  try {
+    const grpcEvaluation = await evaluateTechnicalTestGrpc({
+      questions: questions.map((question) => ({
+        id: Number(question.id),
+        kind: question.kind,
+        correct_option: question.correct_option ?? '',
+        answer_key: question.answer_key ?? '',
+        points: Number(question.points)
+      })),
+      answers: [...answerMap.entries()].map(([questionId, answer]) => ({
+        question_id: questionId,
+        answer
+      })),
+      short_grades: [...llmShortGrades.entries()].map(([questionId, result]) => ({
+        question_id: questionId,
+        points: Number(result.points ?? 0),
+        correct: Boolean(result.correct)
+      }))
+    });
+    awarded = Number(grpcEvaluation.awarded ?? awarded);
+    maxScore = Number(grpcEvaluation.max_score ?? maxScore);
+    score = Number(grpcEvaluation.score ?? score);
+    passed = Boolean(grpcEvaluation.passed);
+  } catch {
+    // Keep the local score; the REST flow must not fail because gRPC is down.
+  }
+
   const submittedAt = new Date();
   const connection = await pool.getConnection();
 

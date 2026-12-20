@@ -38,6 +38,7 @@ function rowToInterview(row) {
     organizer: row.organizer_email,
     attendees: parseJson(row.attendees, []),
     status: row.status,
+    joinStatus: row.join_status || 'approved',
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -110,8 +111,8 @@ export const meetRepository = {
       `INSERT INTO interviews (
         id, application_id, employer_id, title, description,
         start_at, end_at, meet_link, calendar_event_id, html_link,
-        organizer_email, attendees, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        organizer_email, attendees, status, join_status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         employer_id = VALUES(employer_id),
         title = VALUES(title),
@@ -124,6 +125,7 @@ export const meetRepository = {
         organizer_email = VALUES(organizer_email),
         attendees = VALUES(attendees),
         status = VALUES(status),
+        join_status = VALUES(join_status),
         updated_at = VALUES(updated_at)`,
       [
         interview.id,
@@ -139,6 +141,7 @@ export const meetRepository = {
         interview.organizer ?? null,
         JSON.stringify(interview.attendees ?? []),
         interview.status ?? 'scheduled',
+        interview.joinStatus ?? 'pending',
         createdSql,
         updatedSql
       ]
@@ -152,6 +155,37 @@ export const meetRepository = {
       interview.id
     ]);
     return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async updateJoinStatus(id, employerId, joinStatus) {
+    const [result] = await pool.execute(
+      `UPDATE interviews
+       SET join_status = ?, updated_at = ?
+       WHERE id = ? AND (? IS NULL OR employer_id = ?)`,
+      [joinStatus, toSqlDate(new Date()), id, employerId, employerId]
+    );
+    if (!result.affectedRows) return null;
+    const [rows] = await pool.execute('SELECT * FROM interviews WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async findById(id) {
+    const [rows] = await pool.execute('SELECT * FROM interviews WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? rowToInterview(rows[0]) : null;
+  },
+
+  async updateInterview(id, patch) {
+    const current = await this.findById(id);
+    if (!current) return null;
+    return this.upsertInterview({
+      ...current,
+      ...patch,
+      id: current.id,
+      applicationId: current.applicationId,
+      employerId: current.employerId,
+      createdAt: current.createdAt,
+      updatedAt: new Date().toISOString()
+    });
   },
 
   async findInterviewByApplicationId(applicationId) {

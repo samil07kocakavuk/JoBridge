@@ -7,6 +7,10 @@ const isoDateTimeSchema = z
     message: 'Geçerli bir ISO tarih/saat girin'
   });
 
+export const joinStatusSchema = z.object({
+  joinStatus: z.enum(['approved', 'rejected'])
+});
+
 export const createMeetSchema = z
   .object({
     title: z

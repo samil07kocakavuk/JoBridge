@@ -17,7 +17,7 @@ async function findByEmailWithPassword(email) {
   return null;
 }
 
-async function createWithPassword({ id, email, role, name, passwordHash }) {
+async function createWithPassword({ id, email, role, name, passwordHash, authProvider = 'password' }) {
   const timestamp = new Date().toISOString();
   const user = {
     id,
@@ -25,10 +25,19 @@ async function createWithPassword({ id, email, role, name, passwordHash }) {
     role,
     name,
     passwordHash,
+    authProvider,
     createdAt: timestamp,
     updatedAt: timestamp
   };
   store.set(id, user);
+  return toPublicUser(user);
+}
+
+async function linkGoogleAccount(id) {
+  const user = store.get(id);
+  if (!user) return null;
+  user.authProvider = 'google';
+  user.updatedAt = new Date().toISOString();
   return toPublicUser(user);
 }
 
@@ -47,5 +56,6 @@ export const usersRepository = {
 
   createWithPassword,
   findById,
-  findByEmailWithPassword
+  findByEmailWithPassword,
+  linkGoogleAccount
 };

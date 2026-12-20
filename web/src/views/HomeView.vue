@@ -690,6 +690,7 @@ onBeforeUnmount(() => {
                   </span>
                   <span v-if="application.interview?.meetLink" style="display: block; margin-top: 8px">
                     <a
+                      v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
                       :href="application.interview.meetLink"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -697,6 +698,10 @@ onBeforeUnmount(() => {
                     >
                       Meet mülakatına katıl
                     </a>
+                    <span v-else-if="application.interview.joinStatus === 'pending'" class="small muted">
+                      Meet katılımı işveren onayı bekliyor
+                    </span>
+                    <span v-else class="small muted">Meet katılımı onaylanmadı</span>
                   </span>
                 </span>
                 <span class="ledger__aside">
@@ -799,7 +804,6 @@ onBeforeUnmount(() => {
         <div class="hero__actions">
           <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
           <router-link to="/employer/applications" class="btn">Başvuruları incele</router-link>
-          <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
         </div>
       </div>
       <div class="hero__foot">

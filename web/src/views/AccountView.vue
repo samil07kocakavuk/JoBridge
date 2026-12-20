@@ -8,6 +8,7 @@ import { useTheme } from '../composables/useTheme';
 import { useLocale } from '../composables/useLocale';
 import PageHeader from '../components/PageHeader.vue';
 import EmailVerificationCard from '../components/EmailVerificationCard.vue';
+import CompanyProfileCard from '../components/CompanyProfileCard.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -17,20 +18,23 @@ const { locale, setLocale, t } = useLocale();
 const roleLabel = computed(() =>
   auth.isAdmin ? t('role.admin') : auth.isEmployer ? t('role.employer') : t('role.candidate')
 );
+const isGoogleAccount = computed(() => auth.user?.authProvider === 'google');
 
 async function removeAccount() {
   try {
+    const googleAccount = isGoogleAccount.value;
     const { value } = await ElMessageBox.prompt(
-      t('account.deletePrompt'),
+      googleAccount ? t('account.deleteGooglePrompt') : t('account.deletePrompt'),
       t('account.delete'),
       {
-        inputType: 'password',
+        inputType: googleAccount ? 'text' : 'password',
+        inputPlaceholder: googleAccount ? auth.user?.email : '',
         confirmButtonText: t('account.deleteConfirm'),
         cancelButtonText: t('account.cancel'),
         type: 'warning'
       }
     );
-    await deleteAccount(value);
+    await deleteAccount(googleAccount ? { confirmEmail: value } : { password: value });
     auth.logout();
     ElMessage.success(t('account.deleted'));
     router.push({ name: 'login' });
@@ -99,6 +103,28 @@ async function removeAccount() {
           </div>
         </div>
       </section>
+
+      <section class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title">{{ t('account.language') }}</h2>
+        </div>
+        <div class="panel__body" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px">
+          <div>
+            <strong>{{ t('account.language') }}</strong>
+            <p class="form-note">{{ t('account.languageNote') }}</p>
+          </div>
+          <div class="mode" role="radiogroup" aria-label="Language">
+            <button type="button" :class="{ 'is-active': locale === 'tr' }" @click="setLocale('tr')">
+              Türkçe
+            </button>
+            <button type="button" :class="{ 'is-active': locale === 'en' }" @click="setLocale('en')">
+              English
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <CompanyProfileCard v-if="auth.isEmployer" />
 
       <EmailVerificationCard />
 

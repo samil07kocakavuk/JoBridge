@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { createJob, getJob, updateJob } from '../api';
+import { CITY_OPTIONS } from '../data/cities';
 import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
@@ -12,6 +13,7 @@ const id = computed(() => route.params.id);
 const isEdit = computed(() => Boolean(id.value));
 const loading = ref(false);
 const saving = ref(false);
+const skillDraft = ref('');
 
 const form = reactive({
   title: '',
@@ -24,7 +26,23 @@ const form = reactive({
   status: 'open'
 });
 
-const skillOptions = ['Node.js', 'Vue.js', 'MySQL', 'Docker', 'gRPC', 'SOAP', 'REST', 'Python', 'Java'];
+function addSkill() {
+  const value = skillDraft.value.trim().replace(/,$/, '').trim();
+  if (!value) return;
+  if (value.length > 100) {
+    ElMessage.warning('Yetkinlik en fazla 100 karakter olabilir');
+    return;
+  }
+  const exists = form.skills.some(
+    (skill) => skill.toLocaleLowerCase('tr-TR') === value.toLocaleLowerCase('tr-TR')
+  );
+  if (!exists) form.skills.push(value);
+  skillDraft.value = '';
+}
+
+function removeSkill(index) {
+  form.skills.splice(index, 1);
+}
 
 async function load() {
   if (!isEdit.value) return;
@@ -57,14 +75,15 @@ async function load() {
 async function submit() {
   saving.value = true;
   try {
+    if (skillDraft.value.trim()) addSkill();
     const payload = {
-      title: form.title,
-      company: form.company,
+      title: form.title.trim(),
+      company: form.company.trim(),
       city: form.city || undefined,
-      salary: form.salary || undefined,
+      salary: form.salary === '' ? undefined : String(form.salary),
       employmentType: form.employmentType || undefined,
       description: form.description || undefined,
-      skills: form.skills,
+      skills: [...new Set(form.skills.map((skill) => skill.trim()).filter(Boolean))],
       status: form.status
     };
 
@@ -121,11 +140,22 @@ onMounted(load);
           <div class="field-grid">
             <label class="field">
               <span class="field__label">Şehir</span>
-              <input v-model="form.city" class="input" placeholder="İstanbul" />
+              <select v-model="form.city" class="select">
+                <option value="">Şehir seç</option>
+                <option v-for="city in CITY_OPTIONS" :key="city" :value="city">{{ city }}</option>
+              </select>
             </label>
             <label class="field">
-              <span class="field__label">Maaş</span>
-              <input v-model="form.salary" class="input" placeholder="90.000 - 130.000 TRY" />
+              <span class="field__label">Aylık maaş (TRY)</span>
+              <input
+                v-model="form.salary"
+                class="input"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                step="1000"
+                placeholder="90000"
+              />
             </label>
           </div>
 
@@ -163,17 +193,23 @@ onMounted(load);
 
           <div class="field">
             <span class="field__label">Yetkinlikler</span>
-            <el-select
-              v-model="form.skills"
-              multiple
-              filterable
-              allow-create
-              default-first-option
-              placeholder="Skill seç veya yaz"
-            >
-              <el-option v-for="skill in skillOptions" :key="skill" :label="skill" :value="skill" />
-            </el-select>
-            <p class="form-note">İlan gereksinimleri bu listeden üretilir; eşleşme skorunu besler.</p>
+            <div v-if="form.skills.length" class="skill-picker__chips">
+              <span v-for="(skill, index) in form.skills" :key="`${skill}-${index}`" class="skill-picker__chip">
+                {{ skill }}
+                <button type="button" aria-label="Yetkinliği kaldır" @click="removeSkill(index)">×</button>
+              </span>
+            </div>
+            <div class="skill-picker__input">
+              <input
+                v-model="skillDraft"
+                class="input"
+                maxlength="100"
+                placeholder="Yetkinlik yaz (örn. React, C#, AWS)"
+                @keydown.enter.prevent="addSkill"
+              />
+              <button type="button" class="btn btn--sm" @click="addSkill">Ekle</button>
+            </div>
+            <p class="form-note">İlan gereksinimleri bu yetkinliklerden üretilir; eşleşme skorunu besler.</p>
           </div>
         </div>
       </section>
