@@ -359,12 +359,6 @@ onBeforeUnmount(() => {
               E-posta ile katıl
             </router-link>
           </div>
-          <p class="landing__hero-human">
-            JoBridge’de yeni misin?
-            <router-link :to="{ name: 'login', query: { mode: 'register' } }">Hemen katıl</router-link>
-            · Zaten hesabın var mı?
-            <router-link to="/login">Giriş yap</router-link>
-          </p>
         </div>
       </div>
     </section>

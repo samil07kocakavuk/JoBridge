@@ -292,23 +292,6 @@
   color: rgba(255, 255, 255, 0.78);
 }
 
-.landing__hero-human {
-  margin-top: 20px;
-  font-size: 0.9rem;
-  color: rgba(248, 250, 252, 0.78);
-}
-
-.landing__hero-human a {
-  color: #ffffff;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.landing__hero-human a:hover {
-  color: #bae6fd;
-}
-
 /* Job Categories & Show All Band */
 .landing__categories {
   padding: 56px 28px;
