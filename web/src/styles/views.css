@@ -10,7 +10,7 @@
   flex-direction: column;
   background: var(--bg);
   color: var(--ink);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .landing__header {
