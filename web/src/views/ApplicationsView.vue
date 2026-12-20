@@ -166,11 +166,16 @@ onMounted(load);
             >
               <p class="mono small" style="color: var(--olive)">
                 İŞVEREN MÜLAKAT DAVETİ · {{ formatDateTime(application.interview.startAt) }}
+                <template v-if="application.interview.joinStatus === 'pending'"> · KATILIM ONAYI BEKLİYOR</template>
+                <template v-else-if="application.interview.joinStatus === 'rejected'"> · KATILIM REDDEDİLDİ</template>
               </p>
               <p v-if="application.interview.organizer" class="mono small muted" style="margin-top: 4px">
                 İşveren (Meet sahibi): {{ application.interview.organizer }}
               </p>
-              <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px">
+              <div
+                v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
+                style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px"
+              >
                 <a
                   :href="application.interview.meetLink"
                   target="_blank"
@@ -189,6 +194,12 @@ onMounted(load);
                   Takvim detayı
                 </a>
               </div>
+              <p v-else-if="application.interview.joinStatus === 'pending'" class="small muted" style="margin-top: 8px">
+                İşveren katılımını onayladığında Meet bağlantısı burada açılacak.
+              </p>
+              <p v-else class="small muted" style="margin-top: 8px">
+                İşveren bu mülakat için katılımını onaylamadı. Durum değişirse tekrar kontrol et.
+              </p>
             </div>
           </div>
 

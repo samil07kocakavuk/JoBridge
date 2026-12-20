@@ -50,7 +50,8 @@ function publicUser(user) {
     email: user.email,
     role: user.role,
     name: user.name,
-    emailVerified: Boolean(user.emailVerified)
+    emailVerified: Boolean(user.emailVerified),
+    authProvider: user.authProvider || 'password'
   };
 }
 
@@ -148,14 +149,33 @@ router.get('/me', requireAuth, async (req, res, next) => {
 
 router.delete('/account', requireAuth, async (req, res, next) => {
   try {
-    const password = String(req.body?.password ?? '');
-    if (!password) {
-      throw new AppError('PASSWORD_REQUIRED', 'Hesabı silmek için şifreni gir', 400);
-    }
     const user = await usersRepository.findByEmailWithPassword(req.user.email);
-    if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
-      throw new AppError('INVALID_PASSWORD', 'Şifre hatalı', 401);
+    if (!user) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
     }
+
+    if (user.authProvider === 'google') {
+      const confirmEmail = String(req.body?.confirmEmail ?? '').trim().toLowerCase();
+      if (!confirmEmail) {
+        throw new AppError(
+          'EMAIL_CONFIRM_REQUIRED',
+          'Google ile giriş yaptın; hesabı silmek için e-posta adresini yaz',
+          400
+        );
+      }
+      if (confirmEmail !== String(user.email).toLowerCase()) {
+        throw new AppError('EMAIL_CONFIRM_MISMATCH', 'E-posta adresi hesabınla eşleşmiyor', 422);
+      }
+    } else {
+      const password = String(req.body?.password ?? '');
+      if (!password) {
+        throw new AppError('PASSWORD_REQUIRED', 'Hesabı silmek için şifreni gir', 400);
+      }
+      if (!user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
+        throw new AppError('INVALID_PASSWORD', 'Şifre hatalı', 401);
+      }
+    }
+
     await usersRepository.deleteAccount(req.user.sub);
     res.status(204).end();
   } catch (error) {

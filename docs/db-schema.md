@@ -26,10 +26,10 @@ erDiagram
 
 | Tablo | Amaç | Anahtar / ilişki |
 |---|---|---|
-| `users` | Aday/işveren/admin kimliği | PK `id`; UNIQUE `email`; CHECK role; `password_hash` (bcrypt, NULL eski kayıtlar) |
-| `candidate_profiles` | Aday profili (1:1 users) | PK/FK `user_id`; FK `city_id`; LinkedIn/GitHub/portfolyo URL'leri |
+| `users` | Aday/işveren/admin kimliği | PK `id`; UNIQUE `email`; CHECK role; `password_hash` (bcrypt, NULL Google-only); `auth_provider` (`password`/`google`); `email_verified_at` |
+| `candidate_profiles` | Aday profili (1:1 users) | PK/FK `user_id`; FK `city_id`; LinkedIn/GitHub/portfolyo URL'leri; `photo_path`; `is_job_seeking` |
 | `cities` | Şehir boyutu | PK `id`; UNIQUE `name` |
-| `companies` | Şirket boyutu | PK `id`; UNIQUE `name`; FK `city_id` |
+| `companies` | Şirket boyutu | PK `id`; UNIQUE `name`; FK `city_id`; `about`, `industry` |
 | `skills` | Yetkinlik boyutu | PK `id`; UNIQUE `name` |
 | `candidate_skills` | Aday ↔ skill (M:N) | PK (`candidate_id`,`skill_id`); FK'ler |
 | `cvs` | CV kaydı; deneyim/eğitim/proje JSON | PK `id`; FK `candidate_id`; `template` |
@@ -37,7 +37,7 @@ erDiagram
 | `job_requirements` | İlan ↔ skill (M:N) | PK (`job_id`,`skill_id`); FK'ler |
 | `applications` | Başvuru + skor snapshot | PK `id`; FK `candidate_id`,`job_id`,`cv_id`; UNIQUE (`candidate_id`,`job_id`); `employer_note`, `employer_rating`, `technical_score` |
 
-Ek: `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `ai_plans` (onay bekleyen AI planları ve idempotent sonuçları), `audit_log` (admin moderasyon kaydı); `users.is_active` hesap kapatma; `candidate_profiles.photo_path` profil fotoğrafı.
+Ek destek tabloları (13 — toplam **23 tablo**): `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `interviews` (mülakat kayıtları ve Meet linki/katılım onayı), `user_google_tokens` (AES-256-GCM şifreli Google OAuth token'ları), `email_verification_codes` (e-posta doğrulama kodları), `ai_plans` (onay bekleyen AI planları ve idempotent sonuçları), `audit_log` (admin moderasyon kaydı). Ek kolon: `users.is_active` hesap kapatma.
 
 ## 3. Normalizasyon
 
@@ -49,13 +49,13 @@ Ek: `schema_migrations` (migration takibi), `application_status_history` (durum 
 
 ## 4. Constraint'ler
 
-| Tür | Örnek |
-|---|---|
-| PK | `users.id`, `cvs.id`, `applications.id` |
-| FK | `cvs.candidate_id → users.id`, `applications.job_id → job_postings.id`, `applications.cv_id → cvs.id` |
-| UNIQUE | `users.email`, `job_postings(source, external_id)`, `applications(candidate_id, job_id)`, `skills.name` |
-| CHECK | role/status/source, `match_score BETWEEN 0 AND 100`, `weight > 0`, `mandatory IN (0,1)` |
-| NOT NULL | `cvs.title`, `applications.match_score`, `job_postings.title` |
+| Tür | Adet | Örnek |
+|---|---:|---|
+| PK | 23 | `users.id`, `cvs.id`, `applications.id` |
+| FK | 30 | `cvs.candidate_id → users.id`, `applications.job_id → job_postings.id`, `applications.cv_id → cvs.id` |
+| UNIQUE | 10 | `users.email`, `job_postings(source, external_id)`, `applications(candidate_id, job_id)`, `skills.name` |
+| CHECK | 20 | role/status/source, `match_score BETWEEN 0 AND 100`, `weight > 0`, `mandatory IN (0,1)` |
+| NOT NULL | 139 | `cvs.title`, `applications.match_score`, `job_postings.title` |
 
 ## 5. View'lar (5)
 
@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `019_ai_plans.sql`
+- Migration: `db/migrations/001_init.sql` … `025_academic_history.sql`
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.
@@ -126,7 +126,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 - `vw_city_skill_demand`: İstanbul × Node.js/MySQL/gRPC.
 - `sp_apply_to_job` + `sp_set_application_status` uygulama akışında çalıştı.
 - API restart sonrası veri kalıcı.
-- Auth: bcrypt cost 12; `password_hash` 60 karakter; kayıt/giriş `/api/auth/*` (`docs/auth.md`).
+- Auth: bcrypt cost 12; `password_hash` 60 karakter; kayıt/giriş `/api/auth/*`.
 - Performans: `docs/performance-evidence.md` (Q1/Q2 sort kaldırıldı, Q3 index, Q4 view).
 
 ## 11. Güncel durum

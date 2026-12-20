@@ -101,6 +101,7 @@ const navItems = computed(() => {
 
   if (auth.isCandidate) {
     items.push(
+      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-applications', 'research-profile'] },
       { to: '/cvs', icon: 'file', label: t('nav.cvs'), names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
       { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
@@ -109,6 +110,7 @@ const navItems = computed(() => {
 
   if (auth.isEmployer) {
     items.push(
+      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-new'] },
       { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
       { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
@@ -208,18 +210,20 @@ function toggleNotifications() {
 function logout() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  stopRealtime();
   auth.logout();
   ElMessage.closeAll();
-  router.push({ name: 'login' });
+  router.replace({ name: 'login' });
 }
 
 function handleUnauthorized() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  stopRealtime();
   auth.logout();
   ElMessage.closeAll();
   if (route.name !== 'login') {
-    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    router.replace({ name: 'login', query: { redirect: route.fullPath } });
   }
 }
 
@@ -277,10 +281,13 @@ onMounted(async () => {
   if (!auth.token) return;
   try {
     await auth.refreshMe();
+    if (!auth.token) return;
     await refreshProfileAvatar();
   } catch {
+    if (!auth.token) return;
+    stopRealtime();
     auth.logout();
-    router.push({ name: 'login' });
+    router.replace({ name: 'login' });
   }
 });
 
@@ -313,7 +320,7 @@ onBeforeUnmount(() => {
 <template>
   <el-config-provider :locale="elementLocale">
     <div v-if="!auth.isAuthenticated" class="public">
-      <router-view />
+      <router-view v-if="!route.meta.requiresAuth" />
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">

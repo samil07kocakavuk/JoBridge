@@ -13,7 +13,8 @@
     "test-mail": "node scripts/test-mail.js",
     "test": "node --test test/*.test.js",
     "lint": "eslint src scripts",
-    "check": "npm run lint && npm test"
+    "check": "npm run lint && npm test",
+    "import:research": "node scripts/import-research-rss.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",

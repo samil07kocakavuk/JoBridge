@@ -5,6 +5,7 @@ import { applicationStatusSchema } from '../src/modules/applications/application
 import { messageCreateSchema } from '../src/modules/messages/messages.schemas.js';
 import { adminUserUpdateSchema } from '../src/modules/admin/admin.schemas.js';
 import { assistantSchema, executePlanSchema, updatePlanSchema } from '../src/modules/ai/ai.schemas.js';
+import { joinStatusSchema } from '../src/modules/meet/meet.schemas.js';
 
 test('CV schema accepts a minimal valid CV', () => {
   const result = cvCreateSchema.safeParse({ title: 'Backend CV', skills: ['Node.js'] });
@@ -56,4 +57,10 @@ test('assistant accepts bounded history and execution accepts a plan ID', () => 
     }).success,
     true
   );
+});
+
+test('Meet join approval accepts only approved or rejected', () => {
+  assert.equal(joinStatusSchema.safeParse({ joinStatus: 'approved' }).success, true);
+  assert.equal(joinStatusSchema.safeParse({ joinStatus: 'rejected' }).success, true);
+  assert.equal(joinStatusSchema.safeParse({ joinStatus: 'pending' }).success, false);
 });

@@ -16,6 +16,7 @@ function toPublicUser(row) {
     name: row.name,
     isActive: row.is_active !== 0,
     emailVerified: Boolean(row.email_verified_at),
+    authProvider: row.auth_provider || 'password',
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -39,16 +40,16 @@ async function findByEmailWithPassword(email) {
   };
 }
 
-async function createWithPassword({ id, email, role, name, passwordHash }) {
+async function createWithPassword({ id, email, role, name, passwordHash, authProvider = 'password' }) {
   const timestamp = toSqlDate(new Date().toISOString());
   const connection = await pool.getConnection();
 
   try {
     await connection.beginTransaction();
     await connection.execute(
-      `INSERT INTO users (id, email, role, name, password_hash, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, email, role, name, passwordHash, timestamp, timestamp]
+      `INSERT INTO users (id, email, role, name, password_hash, auth_provider, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, email, role, name, passwordHash, authProvider, timestamp, timestamp]
     );
 
     if (role === 'candidate') {
@@ -71,6 +72,15 @@ async function createWithPassword({ id, email, role, name, passwordHash }) {
   return findById(id);
 }
 
+
+async function linkGoogleAccount(id) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  await pool.execute(
+    "UPDATE users SET auth_provider = 'google', updated_at = ? WHERE id = ?",
+    [timestamp, id]
+  );
+  return findById(id);
+}
 
 async function deleteAccount(id) {
   const connection = await pool.getConnection();
@@ -106,5 +116,6 @@ export const usersRepository = {
   deleteAccount,
   findById,
   findByEmailWithPassword,
+  linkGoogleAccount,
   markEmailVerified
 };

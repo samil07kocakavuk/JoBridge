@@ -118,7 +118,7 @@ LIMIT 10;
 
 ## 4. Uygulama tarafı doğrulama
 
-`GET /api/jobs` filtreleri artık SQL'de:
+`GET /api/jobs` filtreleri artık SQL'de (aşağıdaki sayılar `007_demo_jobs.sql` ile varsayılan `is_demo = 0` filtresi eklenmeden önceki benchmark ölçümüne aittir; güncel varsayılan feed'de `is_demo = 1` ilanlar gizlenir):
 
 | İstek | Sonuç |
 |---|---:|

@@ -1,0 +1,107 @@
+<script setup>
+import { reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { createResearchOpportunity } from '../api';
+import PageHeader from '../components/PageHeader.vue';
+
+const router = useRouter();
+const saving = ref(false);
+const form = reactive({
+  institutionName: '',
+  institutionCountry: '',
+  institutionCity: '',
+  institutionWebsite: '',
+  institutionAbout: '',
+  labName: '',
+  labField: '',
+  labPiName: '',
+  labWebsite: '',
+  labAbout: '',
+  title: '',
+  type: 'Research Assistant',
+  field: '',
+  remote: false,
+  description: '',
+  degreeLevel: 'Lisans',
+  language: 'İngilizce',
+  funding: '',
+  deadline: '',
+  officialUrl: ''
+});
+
+async function submit() {
+  saving.value = true;
+  try {
+    const item = await createResearchOpportunity({
+      ...form,
+      deadline: form.deadline || undefined,
+      officialUrl: form.officialUrl || undefined
+    });
+    ElMessage.success('Akademik fırsat oluşturuldu; doğrulama bekliyor');
+    router.push({ name: 'research-detail', params: { id: item.id } });
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="page page--form">
+    <PageHeader title="Akademik fırsat ilanı" lead="Kurum ve laboratuvar bilgilerini gir; ilan doğrulama kuyruğuna düşer.">
+      <template #actions><router-link to="/research" class="btn btn--ghost">Fırsatlara dön</router-link></template>
+    </PageHeader>
+
+    <form class="stack" @submit.prevent="submit">
+      <section class="panel">
+        <div class="panel__head"><h2 class="panel__title">Kurum ve laboratuvar</h2></div>
+        <div class="panel__body stack">
+          <div class="field-grid">
+            <label class="field"><span class="field__label">Kurum adı *</span><input v-model="form.institutionName" class="input" required /></label>
+            <label class="field"><span class="field__label">Ülke *</span><input v-model="form.institutionCountry" class="input" required /></label>
+            <label class="field"><span class="field__label">Şehir</span><input v-model="form.institutionCity" class="input" /></label>
+            <label class="field"><span class="field__label">Kurum web sitesi</span><input v-model="form.institutionWebsite" class="input" placeholder="https://..." /></label>
+          </div>
+          <label class="field"><span class="field__label">Kurum hakkında</span><textarea v-model="form.institutionAbout" class="textarea" rows="3"></textarea></label>
+          <div class="field-grid">
+            <label class="field"><span class="field__label">Laboratuvar adı</span><input v-model="form.labName" class="input" /></label>
+            <label class="field"><span class="field__label">Laboratuvar alanı</span><input v-model="form.labField" class="input" /></label>
+            <label class="field"><span class="field__label">PI / yönetici</span><input v-model="form.labPiName" class="input" /></label>
+            <label class="field"><span class="field__label">Laboratuvar web sitesi</span><input v-model="form.labWebsite" class="input" /></label>
+          </div>
+          <label class="field"><span class="field__label">Laboratuvar hakkında</span><textarea v-model="form.labAbout" class="textarea" rows="3"></textarea></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2 class="panel__title">Fırsat</h2></div>
+        <div class="panel__body stack">
+          <div class="field-grid">
+            <label class="field"><span class="field__label">Başlık *</span><input v-model="form.title" class="input" required /></label>
+            <label class="field"><span class="field__label">Tür *</span>
+              <select v-model="form.type" class="select">
+                <option>Research Assistant</option><option>Lab Assistant</option><option>Summer Research</option><option>PhD Position</option><option>Visiting Researcher</option>
+              </select>
+            </label>
+            <label class="field"><span class="field__label">Alan *</span><input v-model="form.field" class="input" required /></label>
+            <label class="field"><span class="field__label">Son başvuru</span><input v-model="form.deadline" class="input" type="date" /></label>
+            <label class="field"><span class="field__label">Derece</span>
+              <select v-model="form.degreeLevel" class="select"><option>Lisans</option><option>Yüksek Lisans</option><option>Doktora</option></select>
+            </label>
+            <label class="field"><span class="field__label">Dil</span><input v-model="form.language" class="input" /></label>
+            <label class="field"><span class="field__label">Fon / burs</span><input v-model="form.funding" class="input" /></label>
+            <label class="field"><span class="field__label">Resmi ilan URL</span><input v-model="form.officialUrl" class="input" placeholder="https://..." /></label>
+          </div>
+          <label class="field"><span class="field__label">Açıklama *</span><textarea v-model="form.description" class="textarea" rows="6" required></textarea></label>
+          <label class="cluster"><input v-model="form.remote" type="checkbox" /> Uzaktan yapılabilir</label>
+        </div>
+      </section>
+
+      <div class="form-actions" style="justify-content: flex-end">
+        <button type="submit" class="btn btn--accent" :disabled="saving">{{ saving ? 'Oluşturuluyor…' : 'Fırsatı oluştur' }}</button>
+      </div>
+    </form>
+  </div>
+</template>

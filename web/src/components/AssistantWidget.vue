@@ -10,6 +10,8 @@ const route = useRoute();
 const router = useRouter();
 
 const open = ref(false);
+const closing = ref(false);
+let closeTimer = null;
 const input = ref('');
 const sending = ref(false);
 const confirming = ref('');
@@ -25,8 +27,8 @@ const assistantRoleLabel = computed(() =>
   auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
 );
 const greeting = () => auth.isEmployer
-  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları AI ile sıralayabilir, Meet mülakatı planlayabilir veya size ilan metni yazabilirim.'
-  : 'Merhaba, ben JoBot. CV’nize uygun işleri bulabilir, CV’nizi düzenleyebilir veya mesajınızı daha profesyonel yazabilirim.';
+  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mülakatı yeniden planlayabilir veya iptal edebilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
+  : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları ve akademik araştırma fırsatlarını bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -63,13 +65,17 @@ const initialPrompts = computed(() => {
     return [
       context.value.jobId ? 'Bu ilandaki en uygun 5 adayı göster' : 'İstanbul’da Node.js backend ilanı aç',
       context.value.jobId ? 'Yarın 14:00 için Meet mülakatı planla' : 'Yeni bir ilan aç',
-      'Bana ilan metni yaz'
+      'Bana ilan metni yaz',
+      'Mesajlarımı göster'
     ];
   }
   return [
-    'Bana uygun Node.js işlerini bul',
-    'CV’mi daha teknik ve kısa yap',
-    'Şu mesajı düzelt: selam mülakata gelir misin?'
+    'CV’lerimi göster',
+    'Yeni CV oluştur',
+    'Bana uygun ilanları bul',
+    'Başvurularımı özetle',
+    'Mülakatlarımı göster',
+    'Araştırma fırsatlarını göster'
   ];
 });
 
@@ -82,13 +88,13 @@ function suggestionsForMessage(message) {
 
   if (type === 'jobs') {
     const count = data.jobs?.length ?? 0;
-    if (count <= 1) return ['Bana birkaç ilan daha öner', 'Bu ilan için CV’mi uyarla'];
-    return ['İlk 3 ilanı karşılaştır', 'Daha fazla ilan öner', 'Başvuru sırasını planla'];
+    if (count <= 1) return ['Bana birkaç ilan daha öner', 'CV’lerimi göster'];
+    return ['Daha fazla ilan öner', 'CV’lerimi göster', 'Başvurularımı özetle'];
   }
   if (type === 'applicants') {
     const count = data.candidates?.length ?? 0;
     if (!count) return ['Başka bir ilan seç', 'Aday havuzunu yeniden sırala'];
-    return ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaylara mesaj taslağı yaz'];
+    return ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaylara mesaj metni yaz'];
   }
   if (type === 'applications') {
     return ['Mülakatı olan başvurularımı göster', 'Başvuru durumlarımı özetle'];
@@ -100,13 +106,15 @@ function suggestionsForMessage(message) {
     return ['Daha resmi bir tonla yaz', 'Daha kısa hale getir', 'Daha samimi yaz'];
   }
   if (type === 'job_draft') {
-    return ['İlan metnini daha çekici yap', 'Maaş aralığını güncelle', 'Yetkinlikleri netleştir'];
+    return ['İlan metnini yeniden yaz', 'Yetkinlikleri netleştir'];
   }
   if (type === 'created_job') {
     return ['Bu ilana uygun adayları listele', 'Bir mülakat planla'];
   }
   if (type === 'interview') {
-    return ['Adaya hatırlatma mesajı yaz', 'Mülakat akışını özetle'];
+    return context.value.applicationId
+      ? ['Mülakatı yeniden planla', 'Mülakatı iptal et', 'Mesajlarımı göster']
+      : ['Mesajlarımı göster', 'Mülakatı olan başvuruları göster'];
   }
   if (type === 'plan_result') {
     const failed = (data.results ?? []).some((item) => !item.ok);
@@ -124,9 +132,9 @@ function suggestionsForMessage(message) {
       ? ['İlan metnini yaz', 'Yeni ilan aç']
       : ['Bana uygun ilanları göster', 'Bu ilan için CV’mi uyarla'];
   }
-  if (text.includes('cv')) return ['CV özetimi kısalt', 'CV’ime uygun ilanları bul'];
+  if (text.includes('cv')) return ['CV’lerimi göster', 'CV’imi daha güçlü yap'];
   if (text.includes('mesaj')) return ['Mesajı daha resmi yap', 'Mesajı daha kısa yap'];
-  if (text.includes('başvuru')) return ['Başvuru durumlarımı özetle', 'Mülakatı olan başvuruları göster'];
+  if (text.includes('başvuru')) return ['Başvurularımı özetle', 'Mülakatlarımı göster'];
   if (auth.isEmployer) return ['Bu konuda bana seçenek sun', 'Örnek bir ilan taslağı hazırla'];
   return ['Bana uygun ilanları göster', 'CV’imi daha güçlü yap'];
 }
@@ -297,6 +305,11 @@ function stopBrandFly() {
 }
 
 async function openAssistant() {
+  if (closeTimer) {
+    window.clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+  closing.value = false;
   stopBrandFly();
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fabEl = fabRef.value;
@@ -395,15 +408,24 @@ async function openAssistant() {
 }
 
 function closeAssistant() {
+  if (closing.value) return;
   stopBrandFly();
-  open.value = false;
+  closing.value = true;
+  closeTimer = window.setTimeout(() => {
+    open.value = false;
+    closing.value = false;
+    closeTimer = null;
+  }, 240);
 }
 
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
 
-onBeforeUnmount(stopBrandFly);
+onBeforeUnmount(() => {
+  if (closeTimer) window.clearTimeout(closeTimer);
+  stopBrandFly();
+});
 </script>
 
 <template>
@@ -432,7 +454,7 @@ onBeforeUnmount(stopBrandFly);
       </span>
     </button>
 
-    <section v-else ref="panelRef" class="assistant__panel" aria-label="JoBot">
+    <section v-else ref="panelRef" class="assistant__panel" :class="{ 'is-closing': closing }" aria-label="JoBot">
       <header class="assistant__head">
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
@@ -492,6 +514,20 @@ onBeforeUnmount(stopBrandFly);
             </router-link>
           </div>
 
+          <div v-if="message.data?.type === 'research'" class="assistant__list">
+            <router-link
+              v-for="item in message.data.opportunities"
+              :key="item.id"
+              :to="{ name: 'research-detail', params: { id: item.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ item.title }}</span>
+              <span class="mono small">{{ item.country }}</span>
+              <small>{{ item.institution.name }} · {{ item.type }} · {{ item.deadline ? item.deadline.slice(0, 10) : 'Son tarih yok' }}</small>
+            </router-link>
+          </div>
+
           <div v-if="message.data?.type === 'applications'" class="assistant__list">
             <router-link
               v-for="application in message.data.applications"
@@ -503,6 +539,64 @@ onBeforeUnmount(stopBrandFly);
               <span>{{ application.jobTitle || 'İlan' }}</span>
               <span class="mono small">{{ application.status }}</span>
               <small>{{ application.company }}<template v-if="application.interview?.startAt"> · {{ application.interview.startAt.slice(0, 10) }}</template></small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'cvs'" class="assistant__list">
+            <router-link
+              v-for="cv in message.data.cvs"
+              :key="cv.id"
+              :to="{ name: 'cv-detail', params: { id: cv.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ cv.title }}</span>
+              <span class="mono small">{{ cv.isActive ? 'AKTİF' : 'PASİF' }}</span>
+              <small>{{ cv.headline || 'Başlık yok' }}<template v-if="cv.skills?.length"> · {{ cv.skills.slice(0, 4).join(' · ') }}</template></small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'cv_detail'" class="assistant__list">
+            <router-link :to="{ name: 'cv-detail', params: { id: message.data.cv.id } }" class="assistant__row" @click="open = false">
+              <span>{{ message.data.cv.title }}</span>
+              <span class="mono small">{{ message.data.cv.isActive ? 'AKTİF' : 'PASİF' }}</span>
+              <small>{{ message.data.cv.headline || 'Başlık yok' }} · {{ message.data.cv.experienceCount }} deneyim · {{ message.data.cv.skills?.length ?? 0 }} yetkinlik</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'interviews'" class="assistant__list">
+            <router-link
+              v-for="interview in message.data.interviews"
+              :key="interview.id"
+              :to="interview.jobId ? { name: 'job-detail', params: { id: interview.jobId } } : { name: 'messages' }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ interview.jobTitle || interview.title || 'Mülakat' }}</span>
+              <span class="mono small">{{ interview.startAt ? interview.startAt.slice(0, 10) : '—' }}</span>
+              <small>{{ interview.company || '—' }} · {{ interview.joinStatus === 'approved' ? 'Katılım onaylı' : interview.joinStatus === 'rejected' ? 'Katılım reddedildi' : 'Katılım onayı bekliyor' }}</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'job_detail'" class="assistant__list">
+            <router-link :to="{ name: 'job-detail', params: { id: message.data.job.id } }" class="assistant__row" @click="open = false">
+              <span>{{ message.data.job.title }}</span>
+              <span class="mono small">{{ message.data.job.city || 'Uzaktan' }}</span>
+              <small>{{ message.data.job.company }} · {{ message.data.job.salary || 'Maaş belirtilmedi' }} · {{ message.data.job.skills?.slice(0, 4).join(' · ') }}</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'conversations'" class="assistant__list">
+            <router-link
+              v-for="conversation in message.data.conversations"
+              :key="conversation.id"
+              :to="{ name: 'messages', query: { conversationId: conversation.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ conversation.person || 'Kişi' }}</span>
+              <span class="mono small">{{ conversation.unread ? `${conversation.unread} yeni` : '' }}</span>
+              <small>{{ conversation.jobTitle || 'İlan' }} · {{ conversation.lastMessage || 'Mesaj yok' }}</small>
             </router-link>
           </div>
 
@@ -596,6 +690,22 @@ onBeforeUnmount(stopBrandFly);
                 >
                   İlanı aç →
                 </router-link>
+                <router-link
+                  v-if="item.result?.cv?.id"
+                  :to="{ name: 'cv-detail', params: { id: item.result.cv.id } }"
+                  class="text-link"
+                  @click="open = false"
+                >
+                  CV’yi aç →
+                </router-link>
+                <router-link
+                  v-if="item.result?.application?.jobId"
+                  :to="{ name: 'job-detail', params: { id: item.result.application.jobId } }"
+                  class="text-link"
+                  @click="open = false"
+                >
+                  Başvuruyu aç →
+                </router-link>
               </small>
               <small v-else class="assistant__error">{{ item.error?.message }}</small>
               <small v-if="item.result?.warning" class="assistant__error">{{ item.result.warning }}</small>
@@ -651,6 +761,10 @@ onBeforeUnmount(stopBrandFly);
               </button>
             </div>
           </div>
+        </div>
+        <div v-if="sending" class="assistant__message is-assistant assistant__thinking" role="status" aria-live="polite">
+          <span class="assistant__thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Düşünüyor…</span>
         </div>
       </div>
 

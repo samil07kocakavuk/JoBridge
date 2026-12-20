@@ -12,13 +12,28 @@ const applications = ref([]);
 const loading = ref(true);
 const status = ref('');
 const search = ref('');
+const jobFilter = ref('');
+
+const jobOptions = computed(() => {
+  const map = new Map();
+  for (const item of applications.value) {
+    if (item.jobId && !map.has(item.jobId)) {
+      map.set(item.jobId, {
+        id: item.jobId,
+        label: [item.jobTitle, item.jobCompany].filter(Boolean).join(' · ')
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+});
 
 const filtered = computed(() => {
   const needle = search.value.trim().toLocaleLowerCase('tr-TR');
   return applications.value.filter((item) => {
     const statusOk = !status.value || item.status === status.value;
+    const jobOk = !jobFilter.value || item.jobId === jobFilter.value;
     const text = `${item.candidateName ?? ''} ${item.candidateEmail ?? ''} ${item.jobTitle ?? ''} ${item.jobCompany ?? ''}`.toLocaleLowerCase('tr-TR');
-    return statusOk && (!needle || text.includes(needle));
+    return statusOk && jobOk && (!needle || text.includes(needle));
   });
 });
 
@@ -92,6 +107,13 @@ onMounted(load);
           <input v-model="search" class="input" placeholder="Aday, e-posta veya ilan" />
         </label>
         <label class="field">
+          <span class="field__label">İlan</span>
+          <select v-model="jobFilter" class="select">
+            <option value="">Tüm ilanlar</option>
+            <option v-for="item in jobOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </label>
+        <label class="field">
           <span class="field__label">Durum</span>
           <select v-model="status" class="select">
             <option value="">Tümü</option>
@@ -110,7 +132,7 @@ onMounted(load);
         title="Başvuru bulunamadı."
         text="Filtreyi temizle veya yeni bir ilan aç."
       >
-        <button type="button" class="btn btn--ghost" @click="search = ''; status = ''">Filtreyi temizle</button>
+        <button type="button" class="btn btn--ghost" @click="search = ''; status = ''; jobFilter = ''">Filtreyi temizle</button>
       </EmptyState>
 
       <div v-else class="data-table-wrap">
@@ -137,7 +159,12 @@ onMounted(load);
                     class="person-avatar person-avatar--xs"
                   />
                   <div>
-                    <strong>{{ application.candidateName || 'Aday' }}</strong>
+                    <router-link
+                      :to="{ name: 'applicant-detail', params: { jobId: application.jobId, applicationId: application.id } }"
+                      class="application-person__name"
+                    >
+                      {{ application.candidateName || 'Aday' }}
+                    </router-link>
                     <span class="table-sub">{{ application.candidateEmail }}</span>
                   </div>
                 </div>

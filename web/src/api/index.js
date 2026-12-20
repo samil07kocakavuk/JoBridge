@@ -20,8 +20,8 @@ export function me() {
   return apiFetch('/auth/me');
 }
 
-export function deleteAccount(password) {
-  return apiFetch('/auth/account', { method: 'DELETE', body: { password } });
+export function deleteAccount(payload) {
+  return apiFetch('/auth/account', { method: 'DELETE', body: payload });
 }
 
 export function verifyEmail(code) {
@@ -44,6 +44,18 @@ export function uploadProfilePhoto(file) {
   const form = new FormData();
   form.append('photo', file);
   return apiFetch('/profile/photo', { method: 'POST', body: form });
+}
+
+export function getCompany(id) {
+  return apiFetch(`/companies/${id}`);
+}
+
+export function getMyCompany() {
+  return apiFetch('/companies/mine');
+}
+
+export function updateMyCompany(data) {
+  return apiFetch('/companies/mine', { method: 'PATCH', body: data });
 }
 
 export function listCvs() {
@@ -384,4 +396,85 @@ export function listMeetInterviews() {
 
 export function createMeet(data) {
   return apiFetch('/meet/create', { method: 'POST', body: data });
+}
+
+export function updateInterviewJoinStatus(interviewId, joinStatus) {
+  return apiFetch(`/meet/interviews/${interviewId}/join-status`, {
+    method: 'PATCH',
+    body: { joinStatus }
+  });
+}
+
+export function listResearchOpportunities(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
+  });
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiFetch(`/research/opportunities${suffix}`);
+}
+
+export function getResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}`);
+}
+
+export function getResearchMeta() {
+  return apiFetch('/research/meta');
+}
+
+export function saveResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}/save`, { method: 'POST' });
+}
+
+export function unsaveResearchOpportunity(id) {
+  return apiFetch(`/research/opportunities/${id}/save`, { method: 'DELETE' });
+}
+
+export function listSavedResearch() {
+  return apiFetch('/research/saved');
+}
+
+export function applyResearchOpportunity(id, note = '') {
+  return apiFetch(`/research/opportunities/${id}/apply`, { method: 'POST', body: { note } });
+}
+
+export function listResearchApplications() {
+  return apiFetch('/research/applications');
+}
+
+export function getResearchProfile() {
+  return apiFetch('/research/profile');
+}
+
+export function updateResearchProfile(data) {
+  return apiFetch('/research/profile', { method: 'PATCH', body: data });
+}
+
+export function listEmployerResearch() {
+  return apiFetch('/research/employer/opportunities');
+}
+
+export function createResearchOpportunity(data) {
+  return apiFetch('/research/employer/opportunities', { method: 'POST', body: data });
+}
+
+export function searchAcademicAuthors(name, orcid = '') {
+  const query = new URLSearchParams({ name, orcid });
+  return apiFetch(`/research/academic/search?${query.toString()}`);
+}
+
+export function previewAcademicWorks(authorId) {
+  const query = new URLSearchParams({ authorId });
+  return apiFetch(`/research/academic/works?${query.toString()}`);
+}
+
+export function listAcademicWorks() {
+  return apiFetch('/research/academic/works');
+}
+
+export function importAcademicWorks(authorId, workIds) {
+  return apiFetch('/research/academic/import', {
+    method: 'POST',
+    body: { authorId, workIds }
+  });
 }
