@@ -26,9 +26,7 @@
 
 .landing__nav {
   width: 100%;
-  max-width: var(--shell);
-  margin: 0 auto;
-  padding: 14px 28px;
+  padding: 14px clamp(20px, 3vw, 40px);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
