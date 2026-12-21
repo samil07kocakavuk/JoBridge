@@ -1,46 +1,995 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { deleteAccount, getProfile, updateProfile, uploadProfilePhoto } from '../api';
-import PageHeader from '../components/PageHeader.vue';
+import { ElMessage } from 'element-plus';
+import { AsYouType, getExampleNumber, validatePhoneNumberLength } from 'libphonenumber-js';
+import phoneExamples from 'libphonenumber-js/examples.mobile.json';
+import {
+  createProfileCertificate,
+  createProfileEducation,
+  createProfileExperience,
+  createProfileLanguage,
+  createProfileProject,
+  deleteProfileCertificate,
+  deleteProfileEducation,
+  deleteProfileExperience,
+  deleteProfileLanguage,
+  deleteProfilePhoto,
+  deleteProfileProject,
+  downloadProfileCvPdf,
+  getProfile,
+  getResearchProfile,
+  importProfilePhotoFromDrive,
+  listCvs,
+  listLocationCities,
+  listLocationCountries,
+  listLocationDistricts,
+  listLocationRegions,
+  resendVerificationEmail,
+  searchLocationCities,
+  updateProfile,
+  updateProfileCertificate,
+  updateProfileEducation,
+  updateProfileExperience,
+  updateProfileLanguage,
+  updateProfileProject,
+  updateProfileSkills,
+  uploadProfilePhoto,
+  verifyEmail
+} from '../api';
 import { useAuthStore } from '../stores/auth';
-import EmailVerificationCard from '../components/EmailVerificationCard.vue';
+import { useDateFormat } from '../composables/useDateFormat';
+import { DEGREE_OPTIONS, FIELD_OF_STUDY_OPTIONS, SCHOOL_OPTIONS } from '../data/education';
 
 const router = useRouter();
 const auth = useAuthStore();
+const { formatDate } = useDateFormat();
 const loading = ref(true);
-const saving = ref(false);
+const savingCard = ref('');
+const editingCard = ref('');
 const profile = ref(null);
+const cvs = ref([]);
+const researchProfile = ref(null);
 const photoInput = ref(null);
 const photoUploading = ref(false);
+const photoDragOver = ref(false);
+const driveBoxOpen = ref(false);
+const driveUrl = ref('');
+const driveImporting = ref(false);
 
-const form = reactive({
-  headline: '',
-  summary: '',
-  city: '',
-  linkedinUrl: '',
-  githubUrl: '',
-  portfolioUrl: ''
+const cropStageRef = ref(null);
+const cropImgRef = ref(null);
+const cropPreviewUrl = ref('');
+const cropLocalObjectUrl = ref('');
+const pendingOriginalFile = ref(null);
+const cropHasLocalChanges = ref(false);
+const cropBounds = reactive({ width: 0, height: 0 });
+const crop = reactive({ x: 24, y: 24, size: 160 });
+let cropDragState = null;
+
+const identityCardRef = ref(null);
+const addressCardRef = ref(null);
+const contactCardRef = ref(null);
+const summaryCardRef = ref(null);
+const experienceCardRef = ref(null);
+const educationCardRef = ref(null);
+const linksCardRef = ref(null);
+const photoSectionRef = ref(null);
+
+const headlineInput = ref(null);
+const cityInput = ref(null);
+const addressTextarea = ref(null);
+const summaryInput = ref(null);
+const linkedinInput = ref(null);
+
+const verifyModalOpen = ref(false);
+const verifyCode = ref('');
+const verifyingEmail = ref(false);
+const resendingCode = ref(false);
+const verifyCooldown = ref(0);
+let verifyTimer = null;
+
+const phoneTypeLabels = {
+  mobile: 'Mobil',
+  home: 'Ev',
+  work: 'İş'
+};
+
+const websiteTypeLabels = {
+  blog: 'Blog',
+  company: 'Şirket',
+  other: 'Diğer',
+  personal: 'Kişisel',
+  portfolio: 'Portfolyo'
+};
+
+const employmentTypeLabels = {
+  full_time: 'Tam zamanlı',
+  part_time: 'Yarı zamanlı',
+  self_employed: 'Serbest çalışan',
+  freelance: 'Freelance',
+  contract: 'Sözleşmeli',
+  internship: 'Staj',
+  apprenticeship: 'Çıraklık',
+  seasonal: 'Mevsimlik'
+};
+
+const locationTypeLabels = {
+  on_site: 'Yerinde',
+  hybrid: 'Hibrit',
+  remote: 'Uzaktan'
+};
+
+const editingExperienceId = ref('');
+const savingExperience = ref(false);
+const expForm = reactive({
+  title: '',
+  employmentType: 'full_time',
+  company: '',
+  location: '',
+  locationType: 'on_site',
+  startMonth: '',
+  startMonthNum: '',
+  startYear: '',
+  endMonth: '',
+  endMonthNum: '',
+  endYear: '',
+  isCurrent: false,
+  description: ''
 });
 
-const completeness = computed(() => profile.value?.completeness ?? 0);
+const form = reactive({
+  firstName: '',
+  lastName: '',
+  additionalName: '',
+  headline: '',
+  country: '',
+  region: '',
+  city: '',
+  district: '',
+  postalCode: '',
+  industry: '',
+  summary: '',
+  profileSlug: '',
+  phoneCountry: 'TR',
+  phone: '',
+  phoneType: 'mobile',
+  address: '',
+  birthday: '',
+  birthDay: '',
+  birthMonth: '',
+  birthYear: '',
+  portfolioUrl: '',
+  websiteType: 'portfolio',
+  linkedinUrl: '',
+  githubUrl: '',
+  privacy: {
+    email: 'employers',
+    phone: 'employers',
+    address: 'only_me',
+    birthday: 'only_me'
+  }
+});
+
+const isEmailVerified = computed(() => auth.user?.emailVerified !== false);
+
+const hasAddressInfo = computed(() =>
+  Boolean(
+    profile.value?.country ||
+      profile.value?.region ||
+      profile.value?.city ||
+      profile.value?.district ||
+      profile.value?.postalCode ||
+      profile.value?.address
+  )
+);
+
+const hasLinksInfo = computed(() =>
+  Boolean(profile.value?.githubUrl || profile.value?.linkedinUrl)
+);
+
+const hasExperiences = computed(() => (profile.value?.experiences?.length ?? 0) > 0);
+const hasEducations = computed(() => (profile.value?.educations?.length ?? 0) > 0);
+
+const displayFullName = computed(() => {
+  const parts = [
+    profile.value?.firstName?.trim(),
+    profile.value?.additionalName?.trim(),
+    profile.value?.lastName?.trim()
+  ].filter(Boolean);
+  return parts.length ? parts.join(' ') : profile.value?.name || '—';
+});
+
+const countryOptions = ref([]);
+const phoneCodes = ref([]);
+const regionOptions = ref([]);
+const cityOptions = ref([]);
+const districtOptions = ref([]);
+const locationSchema = ref({
+  hasRegion: true,
+  regionLabel: 'Bölge',
+  cityLabel: 'Şehir',
+  hasDistrict: false,
+  districtLabel: '',
+  postalLabel: 'Posta Kodu',
+  postalPlaceholder: 'Posta kodu',
+  addressFormat: 'default'
+});
+
+function formatAddressByCountry(source, format = 'default') {
+  const country = source?.country?.trim() || '';
+  const region = source?.region?.trim() || '';
+  const city = source?.city?.trim() || '';
+  const district = source?.district?.trim() || '';
+  const postal = source?.postalCode?.trim() || '';
+  const street = source?.address?.trim() || '';
+
+  if (format === 'tr') {
+    const cityPart = [district, city].filter(Boolean).join(' / ');
+    const line2 = [postal, cityPart].filter(Boolean).join(' ');
+    return [street, line2, country].filter(Boolean).join(', ');
+  }
+  if (format === 'us') {
+    const stateZip = [region, postal].filter(Boolean).join(' ');
+    return [street, city, stateZip, country].filter(Boolean).join(', ');
+  }
+  if (format === 'uk') {
+    return [street, city, postal, region, country].filter(Boolean).join(', ');
+  }
+  if (format === 'eu') {
+    const postalCity = [postal, city].filter(Boolean).join(' ');
+    return [street, postalCity, region, country].filter(Boolean).join(', ');
+  }
+  if (format === 'jp') {
+    const jpPostal = postal ? `〒${postal}` : '';
+    const line = [jpPostal, region, city, street].filter(Boolean).join(' ');
+    return [line, country].filter(Boolean).join(', ');
+  }
+  return [street, city, region, postal, country].filter(Boolean).join(', ');
+}
+
+const formattedViewAddress = computed(() =>
+  formatAddressByCountry(profile.value || {}, locationSchema.value.addressFormat)
+);
+
+const formattedEditAddress = computed(() =>
+  formatAddressByCountry(form, locationSchema.value.addressFormat)
+);
+
+const toSelectOptions = (list) => list.map((item) => ({ value: item, label: item }));
+const countrySelectOptions = computed(() => toSelectOptions(countryOptions.value));
+const regionSelectOptions = computed(() => toSelectOptions(regionOptions.value));
+const citySelectOptions = computed(() => toSelectOptions(cityOptions.value));
+const districtSelectOptions = computed(() => toSelectOptions(districtOptions.value));
+const monthOptions = [
+  { value: '01', label: 'Ocak' },
+  { value: '02', label: 'Şubat' },
+  { value: '03', label: 'Mart' },
+  { value: '04', label: 'Nisan' },
+  { value: '05', label: 'Mayıs' },
+  { value: '06', label: 'Haziran' },
+  { value: '07', label: 'Temmuz' },
+  { value: '08', label: 'Ağustos' },
+  { value: '09', label: 'Eylül' },
+  { value: '10', label: 'Ekim' },
+  { value: '11', label: 'Kasım' },
+  { value: '12', label: 'Aralık' }
+];
+
+const currentYear = new Date().getFullYear();
+const birthYearOptions = Array.from({ length: 101 }, (_, i) => {
+  const yr = String(currentYear - i);
+  return { value: yr, label: yr };
+});
+
+const experienceYearOptions = Array.from({ length: 65 }, (_, i) => {
+  const yr = String(currentYear - i);
+  return { value: yr, label: yr };
+});
+
+const educationYearOptions = Array.from({ length: 67 }, (_, i) => {
+  const yr = String(currentYear + 6 - i);
+  return { value: yr, label: yr };
+});
+
+const expCityOptions = ref([]);
+const expCityLoading = ref(false);
+
+async function searchExperienceCities(query = '') {
+  expCityLoading.value = true;
+  try {
+    const res = await searchLocationCities(query);
+    const list = res?.cities || [];
+    const current = expForm.location?.trim();
+    const merged = current && !list.includes(current) ? [current, ...list] : list;
+    expCityOptions.value = merged.map((city) => ({ value: city, label: city }));
+  } catch {
+    expCityOptions.value = [];
+  } finally {
+    expCityLoading.value = false;
+  }
+}
+
+const birthDayOptions = computed(() => {
+  const month = Number(form.birthMonth);
+  const year = Number(form.birthYear) || 2000;
+  const maxDays = month ? new Date(year, month, 0).getDate() : 31;
+  return Array.from({ length: maxDays }, (_, i) => {
+    const val = String(i + 1).padStart(2, '0');
+    return { value: val, label: String(i + 1) };
+  });
+});
+
+function syncBirthdayDayLimit() {
+  if (!form.birthDay || !form.birthMonth) return;
+  const year = Number(form.birthYear) || 2000;
+  const maxDays = new Date(year, Number(form.birthMonth), 0).getDate();
+  if (Number(form.birthDay) > maxDays) {
+    form.birthDay = '';
+  }
+}
+const phoneCodeQuery = ref('');
+
+function filterPhoneCodes(query) {
+  phoneCodeQuery.value = String(query || '').trim().toLocaleLowerCase('tr');
+}
+
+function dialForIso(isoCode) {
+  return phoneCodes.value.find((p) => p.isoCode === isoCode)?.dial || '+90';
+}
+
+function maxDigitsForIso(isoCode) {
+  const iso = isoCode || 'TR';
+  try {
+    const ex = getExampleNumber(iso, phoneExamples);
+    if (ex) {
+      const national = ex.formatNational();
+      const normalized = iso === 'TR' ? national.replace(/^0/, '') : national;
+      const len = normalized.replace(/\D/g, '').length;
+      if (len > 0) return len;
+    }
+  } catch {
+    // fallback to E.164 max
+  }
+  return 15;
+}
+
+function formatNationalPhone(raw, isoCode) {
+  const iso = isoCode || 'TR';
+  const maxLen = maxDigitsForIso(iso);
+  let digits = String(raw || '').replace(/\D/g, '').slice(0, maxLen);
+  if (!digits) return '';
+  while (digits.length > 1 && validatePhoneNumberLength(digits, iso) === 'TOO_LONG') {
+    digits = digits.slice(0, -1);
+  }
+  try {
+    return new AsYouType(iso).input(digits);
+  } catch {
+    return digits;
+  }
+}
+
+const phonePlaceholder = computed(() => {
+  const iso = form.phoneCountry || 'TR';
+  try {
+    const ex = getExampleNumber(iso, phoneExamples);
+    if (ex) {
+      const national = ex.formatNational();
+      return iso === 'TR' ? national.replace(/^0/, '') : national;
+    }
+  } catch {
+    // ignore unsupported territory
+  }
+  return '500 000 00 00';
+});
+
+function onPhoneInput(event) {
+  const formatted = formatNationalPhone(event?.target?.value ?? form.phone, form.phoneCountry);
+  form.phone = formatted;
+  if (event?.target && event.target.value !== formatted) {
+    event.target.value = formatted;
+  }
+}
+
+function onPhoneCountryChange(nextIso) {
+  if (form.phone) {
+    form.phone = formatNationalPhone(form.phone, nextIso);
+  }
+}
+
+function sanitizePersonName(raw) {
+  return String(raw || '').replace(/[^\p{L}\s.'-]/gu, '');
+}
+
+function onPersonNameInput(field, event) {
+  const cleaned = sanitizePersonName(event?.target?.value ?? form[field]);
+  form[field] = cleaned;
+  if (event?.target && event.target.value !== cleaned) {
+    event.target.value = cleaned;
+  }
+}
+
+function onPostalCodeInput(event) {
+  const raw = String(event?.target?.value ?? form.postalCode);
+  const cleaned =
+    form.country === 'Türkiye'
+      ? raw.replace(/\D/g, '').slice(0, 5)
+      : raw.replace(/[^A-Za-z0-9\s-]/g, '').toUpperCase().slice(0, 20);
+  form.postalCode = cleaned;
+  if (event?.target && event.target.value !== cleaned) {
+    event.target.value = cleaned;
+  }
+}
+
+function onSlugInput(event) {
+  const raw = String(event?.target?.value ?? form.profileSlug);
+  const cleaned = raw.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase().slice(0, 80);
+  form.profileSlug = cleaned;
+  if (event?.target && event.target.value !== cleaned) {
+    event.target.value = cleaned;
+  }
+}
+
+function onVerifyCodeInput(event) {
+  const raw = String(event?.target?.value ?? verifyCode.value);
+  const cleaned = raw.replace(/\D/g, '').slice(0, 6);
+  verifyCode.value = cleaned;
+  if (event?.target && event.target.value !== cleaned) {
+    event.target.value = cleaned;
+  }
+}
+
+const phoneCodeSelectOptions = computed(() => {
+  const base = phoneCodes.value.length
+    ? phoneCodes.value
+    : [{ isoCode: 'TR', name: 'Türkiye', dial: '+90' }];
+  const mapped = base.map((p) => ({
+    value: p.isoCode,
+    label: p.dial,
+    dial: p.dial,
+    isoLower: p.isoCode.toLowerCase(),
+    searchText: `${p.dial} ${p.name} ${p.isoCode}`.toLocaleLowerCase('tr')
+  }));
+  if (!phoneCodeQuery.value) return mapped;
+  return mapped.filter((item) => item.searchText.includes(phoneCodeQuery.value));
+});
+
+function parsePhoneValue(rawPhone) {
+  const value = String(rawPhone || '').trim();
+  if (!value) return { phoneCountry: 'TR', phone: '' };
+  if (value.startsWith('+') && phoneCodes.value.length) {
+    const sortedByDialLen = [...phoneCodes.value].sort((a, b) => b.dial.length - a.dial.length);
+    const match = sortedByDialLen.find(
+      (item) => value === item.dial || value.startsWith(`${item.dial} `) || value.startsWith(`${item.dial}-`)
+    );
+    if (match) {
+      return {
+        phoneCountry: match.isoCode,
+        phone: value.slice(match.dial.length).trim()
+      };
+    }
+  }
+  return { phoneCountry: 'TR', phone: value };
+}
+
+async function loadCountries() {
+  if (countryOptions.value.length && phoneCodes.value.length) return;
+  try {
+    const res = await listLocationCountries();
+    countryOptions.value = res?.countries || [];
+    phoneCodes.value = res?.phoneCodes || [];
+  } catch {
+    countryOptions.value = [];
+    phoneCodes.value = [];
+  }
+}
+
+async function syncAddressOptions({ country, region, city }) {
+  await loadCountries();
+  const regRes = country
+    ? await listLocationRegions(country).catch(() => ({ regions: [], schema: null }))
+    : { regions: [], schema: { hasRegion: true, regionLabel: 'Bölge', cityLabel: 'Şehir', hasDistrict: false, districtLabel: '' } };
+  if (regRes?.schema) {
+    locationSchema.value = regRes.schema;
+  }
+  regionOptions.value = regRes?.regions || [];
+
+  const canFetchCities = country && (!locationSchema.value.hasRegion || region);
+  const canFetchDistricts = country && locationSchema.value.hasDistrict && city;
+
+  const [cityRes, distRes] = await Promise.all([
+    canFetchCities
+      ? listLocationCities(country, region || '').catch(() => ({ cities: [] }))
+      : Promise.resolve({ cities: [] }),
+    canFetchDistricts
+      ? listLocationDistricts(country, city).catch(() => ({ districts: [] }))
+      : Promise.resolve({ districts: [] })
+  ]);
+  cityOptions.value = cityRes?.cities || [];
+  districtOptions.value = distRes?.districts || [];
+}
+
+async function onCountryChange(val) {
+  form.region = '';
+  form.city = '';
+  form.district = '';
+  form.postalCode = '';
+  regionOptions.value = [];
+  cityOptions.value = [];
+  districtOptions.value = [];
+  if (!val) {
+    locationSchema.value = {
+      hasRegion: true,
+      regionLabel: 'Bölge',
+      cityLabel: 'Şehir',
+      hasDistrict: false,
+      districtLabel: '',
+      postalLabel: 'Posta Kodu',
+      postalPlaceholder: 'Posta kodu',
+      addressFormat: 'default'
+    };
+    return;
+  }
+  try {
+    const res = await listLocationRegions(val);
+    regionOptions.value = res?.regions || [];
+    if (res?.schema) {
+      locationSchema.value = res.schema;
+    }
+    if (!locationSchema.value.hasRegion) {
+      const cityRes = await listLocationCities(val, '').catch(() => ({ cities: [] }));
+      cityOptions.value = cityRes?.cities || [];
+    }
+  } catch {
+    regionOptions.value = [];
+  }
+}
+
+async function onRegionChange(val) {
+  form.city = '';
+  form.district = '';
+  cityOptions.value = [];
+  districtOptions.value = [];
+  if (!val || !form.country) return;
+  try {
+    const res = await listLocationCities(form.country, val);
+    cityOptions.value = res?.cities || [];
+  } catch {
+    cityOptions.value = [];
+  }
+}
+
+async function onCityChange(val) {
+  form.district = '';
+  districtOptions.value = [];
+  if (!val || !form.country || !locationSchema.value.hasDistrict) return;
+  try {
+    const res = await listLocationDistricts(form.country, val);
+    districtOptions.value = res?.districts || [];
+  } catch {
+    districtOptions.value = [];
+  }
+}
+
+const editingEducationId = ref('');
+const savingEducation = ref(false);
+const eduForm = reactive({
+  school: '',
+  degree: '',
+  fieldOfStudy: '',
+  startMonth: '',
+  startMonthNum: '',
+  startYear: '',
+  endMonth: '',
+  endMonthNum: '',
+  endYear: '',
+  isCurrent: false,
+  grade: '',
+  description: ''
+});
 
 function fillForm(data) {
+  form.firstName = data.firstName ?? '';
+  form.lastName = data.lastName ?? '';
+  form.additionalName = data.additionalName ?? '';
   form.headline = data.headline ?? '';
-  form.summary = data.summary ?? '';
+  form.country = data.country ?? '';
+  form.region = data.region ?? '';
   form.city = data.city ?? '';
+  form.district = data.district ?? '';
+  form.postalCode = data.postalCode ?? '';
+  form.industry = data.industry ?? '';
+  form.summary = data.summary ?? '';
+  form.profileSlug = data.profileSlug ?? '';
+  const parsedPhone = parsePhoneValue(data.phone);
+  form.phoneCountry = parsedPhone.phoneCountry;
+  form.phone = formatNationalPhone(parsedPhone.phone, parsedPhone.phoneCountry);
+  form.phoneType = data.phoneType || 'mobile';
+  form.address = data.address ?? '';
+  form.birthday = data.birthday ?? '';
+  if (data.birthday && /^\d{4}-\d{2}-\d{2}$/.test(data.birthday)) {
+    const [y, m, d] = data.birthday.split('-');
+    form.birthYear = y;
+    form.birthMonth = m;
+    form.birthDay = d;
+  } else {
+    form.birthYear = '';
+    form.birthMonth = '';
+    form.birthDay = '';
+  }
+  form.portfolioUrl = data.portfolioUrl ?? '';
+  form.websiteType = data.websiteType || 'portfolio';
   form.linkedinUrl = data.linkedinUrl ?? '';
   form.githubUrl = data.githubUrl ?? '';
-  form.portfolioUrl = data.portfolioUrl ?? '';
+  form.privacy = {
+    email: data.privacy?.email || 'employers',
+    phone: data.privacy?.phone || 'employers',
+    address: data.privacy?.address || 'only_me',
+    birthday: data.privacy?.birthday || 'only_me'
+  };
+  if (data.country && editingCard.value !== 'address') {
+    listLocationRegions(data.country)
+      .then((res) => {
+        if (res?.schema) locationSchema.value = res.schema;
+      })
+      .catch(() => {});
+  }
+}
+
+function formatBirthday(value) {
+  if (!value) return '—';
+  return formatDate(value);
+}
+
+function resetPhotoEditorState() {
+  if (cropLocalObjectUrl.value) {
+    URL.revokeObjectURL(cropLocalObjectUrl.value);
+    cropLocalObjectUrl.value = '';
+  }
+  pendingOriginalFile.value = null;
+  cropPreviewUrl.value = profile.value?.photoOriginalUrl || profile.value?.photoUrl || '';
+  cropHasLocalChanges.value = false;
+  nextTick(() => {
+    if (cropImgRef.value?.complete && cropImgRef.value?.naturalWidth > 0) {
+      onCropImageLoad();
+    }
+  });
+  driveBoxOpen.value = false;
+  driveUrl.value = '';
+}
+
+const cardRefMap = {
+  identity: identityCardRef,
+  photo: identityCardRef,
+  address: addressCardRef,
+  contact: contactCardRef,
+  summary: summaryCardRef,
+  experience: experienceCardRef,
+  education: educationCardRef,
+  links: linksCardRef
+};
+
+async function runCardFlip(cardKeys, mutate) {
+  const keys = Array.isArray(cardKeys) ? cardKeys : [cardKeys];
+  const cardEls = [...new Set(keys.map((key) => cardRefMap[key]?.value).filter(Boolean))];
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!cardEls.length || reduceMotion) {
+    mutate();
+    return;
+  }
+
+  const snapshots = cardEls.map((cardEl) => {
+    const firstRects = new Map();
+    cardEl.querySelectorAll('[data-flip-id]').forEach((el) => {
+      firstRects.set(el.getAttribute('data-flip-id'), el.getBoundingClientRect());
+    });
+    return {
+      cardEl,
+      firstRects,
+      firstHeight: cardEl.getBoundingClientRect().height
+    };
+  });
+
+  mutate();
+  await nextTick();
+
+  for (const { cardEl, firstRects, firstHeight } of snapshots) {
+    const lastHeight = cardEl.getBoundingClientRect().height;
+    if (Math.abs(lastHeight - firstHeight) > 2) {
+      cardEl.animate(
+        [{ height: `${firstHeight}px` }, { height: `${lastHeight}px` }],
+        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+
+    cardEl.querySelectorAll('[data-flip-id]').forEach((el) => {
+      const id = el.getAttribute('data-flip-id');
+      const first = firstRects.get(id);
+      if (!first) {
+        el.animate(
+          [
+            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 1, transform: 'translateY(0)' }
+          ],
+          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+        return;
+      }
+      const last = el.getBoundingClientRect();
+      if (!last.width || !last.height) return;
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      const sx = first.width / last.width;
+      const sy = first.height / last.height;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.02 && Math.abs(sy - 1) < 0.02) {
+        return;
+      }
+      el.animate(
+        [
+          { transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+          { transformOrigin: 'top left', transform: 'translate(0px, 0px) scale(1, 1)' }
+        ],
+        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    });
+  }
+}
+
+function autoResizeAddress() {
+  const el = addressTextarea.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  const nextHeight = Math.min(Math.max(el.scrollHeight, 58), 144);
+  el.style.height = `${nextHeight}px`;
+}
+
+function startEditing(card) {
+  if (profile.value) fillForm(profile.value);
+  if (card === 'photo') resetPhotoEditorState();
+  const prev = editingCard.value;
+  const next = prev === card ? '' : card;
+  runCardFlip([prev, card], () => {
+    editingCard.value = next;
+  });
+  if (next === 'experience') {
+    searchExperienceCities('');
+  }
+  if (next === 'address') {
+    syncAddressOptions({ country: form.country, region: form.region, city: form.city });
+    nextTick(autoResizeAddress);
+  } else if (next === 'contact') {
+    loadCountries().then(() => {
+      if (profile.value?.phone) {
+        const parsedPhone = parsePhoneValue(profile.value.phone);
+        form.phoneCountry = parsedPhone.phoneCountry;
+        form.phone = parsedPhone.phone;
+      }
+    });
+  }
+}
+
+function cancelEditing() {
+  const prev = editingCard.value;
+  if (profile.value) fillForm(profile.value);
+  resetPhotoEditorState();
+  runCardFlip(prev, () => {
+    editingCard.value = '';
+  });
+}
+
+async function openCardAndFocus(card, cardRef, inputRef) {
+  if (card === 'photo') resetPhotoEditorState();
+  const prev = editingCard.value;
+  await runCardFlip([prev, card], () => {
+    editingCard.value = card;
+  });
+  if (card === 'address') {
+    syncAddressOptions({ country: form.country, region: form.region, city: form.city });
+    autoResizeAddress();
+  }
+  const target = inputRef?.value || cardRef?.value;
+  if (!target) return;
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (inputRef?.value?.focus) {
+    window.setTimeout(() => inputRef.value.focus({ preventScroll: true }), 260);
+  }
+}
+
+const todoItems = computed(() => {
+  const hasEducation = Boolean(
+    (profile.value?.educations?.length ?? 0) > 0 ||
+      researchProfile.value?.university ||
+      researchProfile.value?.degree ||
+      researchProfile.value?.fieldOfStudy ||
+      cvs.value.some((cv) => Array.isArray(cv.education) && cv.education.length > 0)
+  );
+  const hasLinks = Boolean(
+    profile.value?.linkedinUrl || profile.value?.githubUrl || profile.value?.portfolioUrl
+  );
+
+  const items = [
+    {
+      key: 'photo',
+      label: 'Profil fotoğrafı ekle',
+      done: Boolean(profile.value?.photoUrl),
+      action: () => openCardAndFocus('photo', identityCardRef, null)
+    },
+    {
+      key: 'headline',
+      label: 'Başlık ekle',
+      done: Boolean(profile.value?.headline),
+      action: () => openCardAndFocus('identity', identityCardRef, headlineInput)
+    },
+    {
+      key: 'city',
+      label: 'Ülke ve şehir bilgisi ekle',
+      done: Boolean(profile.value?.city && profile.value?.country),
+      action: () => openCardAndFocus('address', addressCardRef, cityInput)
+    },
+    {
+      key: 'email',
+      label: 'E-posta adresi ekle',
+      done: Boolean(profile.value?.email || auth.user?.email),
+      action: () => openCardAndFocus('contact', contactCardRef, null),
+      subItems: [
+        {
+          key: 'email-verify',
+          label: 'E-posta adresini doğrula',
+          done: Boolean(auth.user?.emailVerified),
+          action: () => {
+            contactCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (!isEmailVerified.value) verifyModalOpen.value = true;
+          }
+        }
+      ]
+    },
+    {
+      key: 'contact',
+      label: 'Telefon ve profil URL ekle',
+      done: Boolean(profile.value?.phone && profile.value?.profileSlug),
+      action: () => openCardAndFocus('contact', contactCardRef, null)
+    },
+    {
+      key: 'summary',
+      label: 'Kısa profesyonel özet yaz',
+      done: Boolean(profile.value?.summary),
+      action: () => openCardAndFocus('summary', summaryCardRef, summaryInput)
+    },
+    {
+      key: 'experience',
+      label: 'Deneyim ekle',
+      done: (profile.value?.experiences?.length ?? 0) > 0,
+      action: () => startAddExperience()
+    },
+    {
+      key: 'education',
+      label: 'Eğitim bilgisi ekle',
+      done: hasEducation,
+      action: () => startAddEducation()
+    },
+    {
+      key: 'skills',
+      label: 'Yetkinlik ekle',
+      done: (profile.value?.skills?.length ?? 0) > 0,
+      action: () => {
+        startEditingSkills();
+        skillsCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    {
+      key: 'projects',
+      label: 'Proje ekle',
+      done: (profile.value?.projects?.length ?? 0) > 0,
+      action: () => {
+        startAddProject();
+        projectsCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    {
+      key: 'certificates',
+      label: 'Sertifika ekle',
+      done: (profile.value?.certificates?.length ?? 0) > 0,
+      action: () => {
+        startAddCertificate();
+        certificatesCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    {
+      key: 'languages',
+      label: 'Dil bilgisi ekle',
+      done: (profile.value?.languages?.length ?? 0) > 0,
+      action: () => {
+        startAddLanguage();
+        languagesCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    {
+      key: 'links',
+      label: 'LinkedIn, GitHub veya portfolyo ekle',
+      done: hasLinks,
+      action: () => openCardAndFocus('links', linksCardRef, linkedinInput)
+    }
+  ];
+
+  const isFullyDone = (item) =>
+    item.done && (!item.subItems?.length || item.subItems.every((sub) => sub.done));
+
+  return [...items.filter((item) => !isFullyDone(item)), ...items.filter((item) => isFullyDone(item))];
+});
+
+const totalTodoCount = computed(() =>
+  todoItems.value.reduce((acc, item) => acc + 1 + (item.subItems?.length ?? 0), 0)
+);
+const completedCount = computed(() =>
+  todoItems.value.reduce(
+    (acc, item) =>
+      acc + (item.done ? 1 : 0) + (item.subItems ? item.subItems.filter((sub) => sub.done).length : 0),
+    0
+  )
+);
+const completionPercent = computed(() =>
+  totalTodoCount.value ? Math.round((completedCount.value / totalTodoCount.value) * 100) : 0
+);
+const isProfileComplete = computed(
+  () => totalTodoCount.value > 0 && completedCount.value === totalTodoCount.value
+);
+
+function startVerifyCooldown(seconds = 60) {
+  verifyCooldown.value = seconds;
+  if (verifyTimer) window.clearInterval(verifyTimer);
+  verifyTimer = window.setInterval(() => {
+    verifyCooldown.value = Math.max(0, verifyCooldown.value - 1);
+    if (!verifyCooldown.value) window.clearInterval(verifyTimer);
+  }, 1000);
+}
+
+async function sendVerificationCode() {
+  if (verifyCooldown.value > 0 || resendingCode.value) return;
+  resendingCode.value = true;
+  try {
+    await resendVerificationEmail();
+    startVerifyCooldown();
+    ElMessage.success('Doğrulama kodu gönderildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    resendingCode.value = false;
+  }
+}
+
+async function submitEmailVerification() {
+  if (!/^\d{6}$/.test(verifyCode.value)) {
+    ElMessage.warning('6 haneli doğrulama kodunu gir');
+    return;
+  }
+  verifyingEmail.value = true;
+  try {
+    await verifyEmail(verifyCode.value);
+    await auth.refreshMe();
+    ElMessage.success('E-posta doğrulandı');
+    verifyCode.value = '';
+    verifyModalOpen.value = false;
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    verifyingEmail.value = false;
+  }
 }
 
 async function load() {
   if (!auth.isAuthenticated) return;
   loading.value = true;
   try {
-    profile.value = await getProfile();
+    const [profileRes, cvsRes, researchRes] = await Promise.allSettled([
+      getProfile(),
+      listCvs(),
+      getResearchProfile()
+    ]);
+    if (profileRes.status !== 'fulfilled') throw profileRes.reason;
+    profile.value = profileRes.value;
     fillForm(profile.value);
+    cvs.value = cvsRes.status === 'fulfilled' ? cvsRes.value : [];
+    researchProfile.value = researchRes.status === 'fulfilled' ? researchRes.value : null;
   } catch (error) {
     ElMessage.error(error.message);
     router.push({ name: 'home' });
@@ -49,214 +998,3815 @@ async function load() {
   }
 }
 
-async function uploadPhoto(event) {
-  const file = event.target.files?.[0];
+function clampCrop(nextX, nextY, nextSize) {
+  const maxW = cropBounds.width || 280;
+  const maxH = cropBounds.height || 280;
+  const minSize = 64;
+  const maxSize = Math.max(minSize, Math.min(maxW, maxH));
+  const size = Math.min(Math.max(nextSize, minSize), maxSize);
+  const x = Math.min(Math.max(0, nextX), Math.max(0, maxW - size));
+  const y = Math.min(Math.max(0, nextY), Math.max(0, maxH - size));
+  crop.size = size;
+  crop.x = x;
+  crop.y = y;
+}
+
+function onCropImageLoad() {
+  const img = cropImgRef.value;
+  if (!img) return;
+  const width = img.offsetWidth || img.clientWidth;
+  const height = img.offsetHeight || img.clientHeight;
+  if (!width || !height) return;
+  cropBounds.width = width;
+  cropBounds.height = height;
+  const defaultSize = Math.max(64, Math.round(Math.min(width, height) * 0.72));
+  clampCrop(
+    Math.round((width - defaultSize) / 2),
+    Math.round((height - defaultSize) / 2),
+    defaultSize
+  );
+}
+
+function onCropPointerMove(event) {
+  if (!cropDragState) return;
+  const dx = event.clientX - cropDragState.startX;
+  const dy = event.clientY - cropDragState.startY;
+  if (cropDragState.mode === 'move') {
+    clampCrop(cropDragState.origX + dx, cropDragState.origY + dy, cropDragState.origSize);
+  } else if (cropDragState.mode === 'resize') {
+    const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+    clampCrop(cropDragState.origX, cropDragState.origY, cropDragState.origSize + delta);
+  }
+}
+
+function stopCropPointer() {
+  cropDragState = null;
+  window.removeEventListener('pointermove', onCropPointerMove);
+  window.removeEventListener('pointerup', stopCropPointer);
+}
+
+function startCropDrag(event) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  cropDragState = {
+    mode: 'move',
+    startX: event.clientX,
+    startY: event.clientY,
+    origX: crop.x,
+    origY: crop.y,
+    origSize: crop.size
+  };
+  window.addEventListener('pointermove', onCropPointerMove);
+  window.addEventListener('pointerup', stopCropPointer);
+}
+
+function startCropResize(event) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  cropDragState = {
+    mode: 'resize',
+    startX: event.clientX,
+    startY: event.clientY,
+    origX: crop.x,
+    origY: crop.y,
+    origSize: crop.size
+  };
+  window.addEventListener('pointermove', onCropPointerMove);
+  window.addEventListener('pointerup', stopCropPointer);
+}
+
+function onCropWheel(event) {
+  if (!cropPreviewUrl.value) return;
+  event.preventDefault();
+  const delta = event.deltaY < 0 ? 12 : -12;
+  const nextSize = crop.size + delta;
+  const diff = nextSize - crop.size;
+  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
+}
+
+function onCropSliderInput(event) {
+  const nextSize = Number(event.target.value);
+  const diff = nextSize - crop.size;
+  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
+}
+
+function loadSelectedFile(file) {
   if (!file) return;
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     ElMessage.error('JPG, PNG veya WEBP yükle');
-    event.target.value = '';
     return;
   }
+  if (file.size > 3 * 1024 * 1024) {
+    ElMessage.error('Fotoğraf en fazla 3 MB olabilir');
+    return;
+  }
+  if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
+  const objectUrl = URL.createObjectURL(file);
+  pendingOriginalFile.value = file;
+  cropLocalObjectUrl.value = objectUrl;
+  cropPreviewUrl.value = objectUrl;
+  cropHasLocalChanges.value = true;
+}
+
+function uploadPhoto(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  if (editingCard.value === 'photo') {
+    loadSelectedFile(file);
+    return;
+  }
+  // Direct upload when triggered from Identity edit form
+  photoUploading.value = true;
+  uploadProfilePhoto(file)
+    .then((updated) => {
+      profile.value = updated;
+      window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+      ElMessage.success('Profil fotoğrafı güncellendi');
+    })
+    .catch((error) => ElMessage.error(error.message))
+    .finally(() => {
+      photoUploading.value = false;
+    });
+}
+
+function onPhotoDrop(event) {
+  photoDragOver.value = false;
+  const file = event.dataTransfer?.files?.[0];
+  if (file) loadSelectedFile(file);
+}
+
+async function importFromDrive() {
+  if (!driveUrl.value.trim()) {
+    ElMessage.warning('Google Drive bağlantısı gir');
+    return;
+  }
+  driveImporting.value = true;
+  try {
+    profile.value = await importProfilePhotoFromDrive(driveUrl.value.trim());
+    resetPhotoEditorState();
+    cropHasLocalChanges.value = true;
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+    ElMessage.success('Drive görseli yüklendi; daireyi konumlandırıp kaydedebilirsin');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    driveImporting.value = false;
+  }
+}
+
+async function removePhoto() {
   photoUploading.value = true;
   try {
-    profile.value = await uploadProfilePhoto(file);
+    profile.value = await deleteProfilePhoto();
+    resetPhotoEditorState();
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
-    ElMessage.success('Profil fotoğrafı güncellendi');
+    ElMessage.success('Profil fotoğrafı kaldırıldı');
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     photoUploading.value = false;
-    event.target.value = '';
   }
 }
 
-async function removeAccount() {
-  try {
-    const { value } = await ElMessageBox.prompt(
-      'Hesabını ve tüm CV/başvuru kayıtlarını kalıcı olarak silmek için şifreni gir.',
-      'Profili sil',
-      {
-        inputType: 'password',
-        confirmButtonText: 'Kalıcı olarak sil',
-        cancelButtonText: 'Vazgeç',
-        type: 'warning'
-      }
-    );
-    await deleteAccount(value);
-    auth.logout();
-    ElMessage.success('Hesap silindi');
-    router.push({ name: 'login' });
-  } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message);
+async function saveCroppedPhoto() {
+  const img = cropImgRef.value;
+  if (!img || !cropPreviewUrl.value) {
+    cancelEditing();
+    return;
   }
-}
-
-async function save() {
-  saving.value = true;
+  photoUploading.value = true;
   try {
-    profile.value = await updateProfile({
-      headline: form.headline,
-      summary: form.summary,
-      city: form.city,
-      linkedinUrl: form.linkedinUrl,
-      githubUrl: form.githubUrl,
-      portfolioUrl: form.portfolioUrl
-    });
-    fillForm(profile.value);
-    ElMessage.success('Profil güncellendi');
+    const scaleX = img.naturalWidth / (cropBounds.width || img.clientWidth || 1);
+    const scaleY = img.naturalHeight / (cropBounds.height || img.clientHeight || 1);
+    const sx = Math.max(0, Math.round(crop.x * scaleX));
+    const sy = Math.max(0, Math.round(crop.y * scaleY));
+    const sWidth = Math.max(1, Math.round(crop.size * scaleX));
+    const sHeight = Math.max(1, Math.round(crop.size * scaleY));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, 512, 512);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob) throw new Error('Görsel kırpılamadı');
+    const croppedFile = new File([blob], 'profile-avatar.jpg', { type: 'image/jpeg' });
+    const originalToSend = pendingOriginalFile.value || (!profile.value?.photoOriginalUrl ? croppedFile : null);
+
+    profile.value = await uploadProfilePhoto(croppedFile, originalToSend);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+    resetPhotoEditorState();
+    editingCard.value = '';
+    ElMessage.success('Profil fotoğrafı kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
-    saving.value = false;
+    photoUploading.value = false;
+  }
+}
+
+async function saveCard(card) {
+  savingCard.value = card;
+  try {
+    let payload = {};
+    if (card === 'identity') {
+      payload = {
+        firstName: form.firstName,
+        lastName: form.lastName,
+        additionalName: form.additionalName,
+        headline: form.headline,
+        industry: form.industry
+      };
+    } else if (card === 'address') {
+      payload = {
+        country: form.country,
+        region: form.region,
+        city: form.city,
+        district: form.district,
+        postalCode: form.postalCode,
+        address: form.address,
+        privacy: { address: form.privacy.address }
+      };
+    } else if (card === 'contact') {
+      const hasAnyBirth = Boolean(form.birthDay || form.birthMonth || form.birthYear);
+      const hasAllBirth = Boolean(form.birthDay && form.birthMonth && form.birthYear);
+      if (hasAnyBirth && !hasAllBirth) {
+        ElMessage.warning('Doğum tarihi için gün, ay ve yıl seçin');
+        savingCard.value = '';
+        return;
+      }
+      const nextBirthday = hasAllBirth ? `${form.birthYear}-${form.birthMonth}-${form.birthDay}` : '';
+      const selectedDial = phoneCodes.value.find((p) => p.isoCode === form.phoneCountry)?.dial || '+90';
+      const localPhone = form.phone.trim();
+      const fullPhone = localPhone ? (localPhone.startsWith('+') ? localPhone : `${selectedDial} ${localPhone}`) : '';
+      payload = {
+        profileSlug: form.profileSlug,
+        phone: fullPhone,
+        phoneType: form.phoneType,
+        birthday: nextBirthday,
+        portfolioUrl: form.portfolioUrl,
+        websiteType: form.websiteType,
+        privacy: {
+          email: form.privacy.email,
+          phone: form.privacy.phone,
+          birthday: form.privacy.birthday
+        }
+      };
+    } else if (card === 'summary') {
+      payload = { summary: form.summary };
+    } else if (card === 'links') {
+      payload = {
+        githubUrl: form.githubUrl,
+        linkedinUrl: form.linkedinUrl
+      };
+    }
+
+    profile.value = await updateProfile(payload);
+    fillForm(profile.value);
+    await runCardFlip(card, () => {
+      editingCard.value = '';
+    });
+    if (card === 'identity') {
+      await auth.refreshMe().catch(() => {});
+      window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+    }
+    ElMessage.success('Değişiklikler kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function saveExperience(addAnother = false) {
+  if (!expForm.startMonthNum || !expForm.startYear) {
+    ElMessage.warning('Başlangıç ay ve yılını seçin');
+    return;
+  }
+  if (!expForm.isCurrent && (!expForm.endMonthNum || !expForm.endYear)) {
+    ElMessage.warning('Bitiş ay ve yılını seçin');
+    return;
+  }
+  savingExperience.value = true;
+  try {
+    const startMonth = `${expForm.startYear}-${expForm.startMonthNum}`;
+    const endMonth = expForm.isCurrent ? '' : `${expForm.endYear}-${expForm.endMonthNum}`;
+    const payload = {
+      title: expForm.title,
+      employmentType: expForm.employmentType,
+      company: expForm.company,
+      location: expForm.location,
+      locationType: expForm.locationType,
+      startMonth,
+      endMonth,
+      isCurrent: expForm.isCurrent,
+      description: expForm.description
+    };
+    profile.value = editingExperienceId.value
+      ? await updateProfileExperience(editingExperienceId.value, payload)
+      : await createProfileExperience(payload);
+    editingExperienceId.value = '';
+    if (addAnother) {
+      resetExperienceForm();
+      ElMessage.success('Deneyim eklendi; yeni deneyim girebilirsin');
+    } else {
+      await runCardFlip('experience', () => {
+        editingCard.value = '';
+      });
+      ElMessage.success('Deneyim kaydedildi');
+    }
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingExperience.value = false;
+  }
+}
+
+async function removeExperience(expId) {
+  savingExperience.value = true;
+  try {
+    profile.value = await deleteProfileExperience(expId);
+    editingCard.value = '';
+    editingExperienceId.value = '';
+    ElMessage.success('Deneyim silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingExperience.value = false;
+  }
+}
+
+function resetExperienceForm() {
+  expForm.title = '';
+  expForm.employmentType = 'full_time';
+  expForm.company = '';
+  expForm.location = '';
+  expForm.locationType = 'on_site';
+  expForm.startMonth = '';
+  expForm.startMonthNum = '';
+  expForm.startYear = '';
+  expForm.endMonth = '';
+  expForm.endMonthNum = '';
+  expForm.endYear = '';
+  expForm.isCurrent = false;
+  expForm.description = '';
+}
+
+async function startAddExperience() {
+  resetExperienceForm();
+  editingExperienceId.value = '';
+  searchExperienceCities('');
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'experience'], () => {
+    editingCard.value = 'experience';
+  });
+  experienceCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function startEditExperience(exp) {
+  editingExperienceId.value = exp.id;
+  expForm.title = exp.title ?? '';
+  expForm.employmentType = exp.employmentType || 'full_time';
+  expForm.company = exp.company ?? '';
+  expForm.location = exp.location ?? '';
+  expForm.locationType = exp.locationType || 'on_site';
+  expForm.startMonth = exp.startMonth ?? '';
+  if (exp.startMonth && /^\d{4}-\d{2}$/.test(exp.startMonth)) {
+    const [sy, sm] = exp.startMonth.split('-');
+    expForm.startYear = sy;
+    expForm.startMonthNum = sm;
+  } else {
+    expForm.startYear = '';
+    expForm.startMonthNum = '';
+  }
+  expForm.endMonth = exp.endMonth ?? '';
+  if (exp.endMonth && /^\d{4}-\d{2}$/.test(exp.endMonth)) {
+    const [ey, em] = exp.endMonth.split('-');
+    expForm.endYear = ey;
+    expForm.endMonthNum = em;
+  } else {
+    expForm.endYear = '';
+    expForm.endMonthNum = '';
+  }
+  expForm.isCurrent = Boolean(exp.isCurrent);
+  expForm.description = exp.description ?? '';
+  searchExperienceCities('');
+  const prev = editingCard.value;
+  runCardFlip([prev, 'experience'], () => {
+    editingCard.value = 'experience';
+  });
+}
+
+function formatMonthName(ym) {
+  if (!ym) return '';
+  const [y, m] = String(ym).split('-');
+  if (!y || !m) return ym;
+  const monthLabel = monthOptions.find((opt) => opt.value === m)?.label;
+  return monthLabel ? `${monthLabel} ${y}` : `${m}.${y}`;
+}
+
+function formatExperienceRange(exp) {
+  const start = formatMonthName(exp?.startMonth);
+  if (!start) return '';
+  if (exp?.isCurrent || !exp?.endMonth) return `${start} -`;
+  return `${start} - ${formatMonthName(exp.endMonth)}`;
+}
+
+function formatExperienceLocation(exp) {
+  const type = exp?.locationType || 'on_site';
+  const loc = String(exp?.location || '').trim();
+  if (type === 'remote') return locationTypeLabels.remote;
+  if (type === 'hybrid') return [loc, locationTypeLabels.hybrid].filter(Boolean).join(' · ');
+  return loc;
+}
+
+function onEduGradeInput(event) {
+  const cleaned = event.target.value.replace(/[^0-9.,/\s]/g, '').slice(0, 15);
+  eduForm.grade = cleaned;
+  if (event.target.value !== cleaned) {
+    event.target.value = cleaned;
+  }
+}
+
+function resetEducationForm() {
+  eduForm.school = '';
+  eduForm.degree = '';
+  eduForm.fieldOfStudy = '';
+  eduForm.startMonth = '';
+  eduForm.startMonthNum = '';
+  eduForm.startYear = '';
+  eduForm.endMonth = '';
+  eduForm.endMonthNum = '';
+  eduForm.endYear = '';
+  eduForm.isCurrent = false;
+  eduForm.grade = '';
+  eduForm.description = '';
+}
+
+async function startAddEducation() {
+  resetEducationForm();
+  editingEducationId.value = '';
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'education'], () => {
+    editingCard.value = 'education';
+  });
+  educationCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function startEditEducation(edu) {
+  editingEducationId.value = edu.id;
+  eduForm.school = edu.school ?? '';
+  eduForm.degree = edu.degree ?? '';
+  eduForm.fieldOfStudy = edu.fieldOfStudy ?? '';
+  eduForm.startMonth = edu.startMonth ?? '';
+  const [sYear = '', sMonth = ''] = (edu.startMonth ?? '').split('-');
+  eduForm.startYear = sYear;
+  eduForm.startMonthNum = sMonth;
+  eduForm.endMonth = edu.endMonth ?? '';
+  const [eYear = '', eMonth = ''] = (edu.endMonth ?? '').split('-');
+  eduForm.endYear = eYear;
+  eduForm.endMonthNum = eMonth;
+  eduForm.isCurrent = Boolean(edu.isCurrent);
+  eduForm.grade = edu.grade ?? '';
+  eduForm.description = edu.description ?? '';
+  const prev = editingCard.value;
+  runCardFlip([prev, 'education'], () => {
+    editingCard.value = 'education';
+  });
+}
+
+async function saveEducation() {
+  if (!eduForm.school?.trim()) {
+    ElMessage.warning('Lütfen okul veya üniversite seçin');
+    return;
+  }
+  if (!eduForm.startMonthNum || !eduForm.startYear) {
+    ElMessage.warning('Lütfen başlangıç ay ve yılını seçin');
+    return;
+  }
+  if (!eduForm.isCurrent && (!eduForm.endMonthNum || !eduForm.endYear)) {
+    ElMessage.warning('Lütfen bitiş ay ve yılını seçin');
+    return;
+  }
+  savingEducation.value = true;
+  try {
+    const startMonth = `${eduForm.startYear}-${eduForm.startMonthNum}`;
+    const endMonth = eduForm.isCurrent ? '' : `${eduForm.endYear}-${eduForm.endMonthNum}`;
+    const payload = {
+      school: eduForm.school.trim(),
+      degree: eduForm.degree,
+      fieldOfStudy: eduForm.fieldOfStudy?.trim() || '',
+      startMonth,
+      endMonth,
+      isCurrent: eduForm.isCurrent,
+      grade: eduForm.grade.trim(),
+      description: eduForm.description
+    };
+    profile.value = editingEducationId.value
+      ? await updateProfileEducation(editingEducationId.value, payload)
+      : await createProfileEducation(payload);
+    editingCard.value = '';
+    editingEducationId.value = '';
+    ElMessage.success('Eğitim bilgisi kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingEducation.value = false;
+  }
+}
+
+async function removeEducation(eduId) {
+  savingEducation.value = true;
+  try {
+    profile.value = await deleteProfileEducation(eduId);
+    editingCard.value = '';
+    editingEducationId.value = '';
+    ElMessage.success('Eğitim bilgisi silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingEducation.value = false;
+  }
+}
+
+const downloadingProfileCv = ref(false);
+const cvPreviewOpen = ref(false);
+const cvPreviewLoading = ref(false);
+const cvPdfBlobUrl = ref('');
+const cvCustomName = ref('');
+const cvCustomHeadline = ref('');
+
+function revokeCvPreviewUrl() {
+  if (cvPdfBlobUrl.value) {
+    URL.revokeObjectURL(cvPdfBlobUrl.value);
+    cvPdfBlobUrl.value = '';
+  }
+}
+
+async function loadCvPreviewPdf() {
+  cvPreviewLoading.value = true;
+  try {
+    const blob = await downloadProfileCvPdf({
+      title: cvCustomName.value.trim(),
+      headline: cvCustomHeadline.value.trim()
+    });
+    revokeCvPreviewUrl();
+    cvPdfBlobUrl.value = URL.createObjectURL(blob);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    cvPreviewLoading.value = false;
+  }
+}
+
+async function openCvPreview() {
+  if (!cvCustomName.value) {
+    cvCustomName.value = `${displayFullName.value || 'Ozgecmis'} - CV`;
+  }
+  if (!cvCustomHeadline.value && profile.value?.headline) {
+    cvCustomHeadline.value = profile.value.headline;
+  }
+  cvPreviewOpen.value = true;
+  await loadCvPreviewPdf();
+}
+
+function closeCvPreview() {
+  cvPreviewOpen.value = false;
+}
+
+async function downloadProfileCv() {
+  if (downloadingProfileCv.value) return;
+  downloadingProfileCv.value = true;
+  try {
+    const blob = await downloadProfileCvPdf({
+      title: cvCustomName.value.trim(),
+      headline: cvCustomHeadline.value.trim()
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const rawName = (cvCustomName.value.trim() || `${profile.value?.profileSlug || 'jobridge'}-cv`).replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ _-]/g, '-');
+    link.download = rawName.toLowerCase().endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    downloadingProfileCv.value = false;
+  }
+}
+
+// --- Yetkinlikler (Skills) ---
+const skillsCardRef = ref(null);
+const skillsDraft = ref([]);
+const skillInput = ref('');
+const savingSkills = ref(false);
+
+function startEditingSkills() {
+  skillsDraft.value = [...(profile.value?.skills ?? [])];
+  skillInput.value = '';
+  editingCard.value = 'skills';
+}
+
+function addSkillDraft() {
+  const val = skillInput.value.trim();
+  if (!val) return;
+  if (!skillsDraft.value.some((s) => s.toLowerCase() === val.toLowerCase())) {
+    skillsDraft.value.push(val);
+  }
+  skillInput.value = '';
+}
+
+function removeSkillDraft(index) {
+  skillsDraft.value.splice(index, 1);
+}
+
+async function saveSkills() {
+  if (savingSkills.value) return;
+  if (skillInput.value.trim()) addSkillDraft();
+  savingSkills.value = true;
+  try {
+    profile.value = await updateProfileSkills(skillsDraft.value);
+    editingCard.value = '';
+    ElMessage.success('Yetkinlikler kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingSkills.value = false;
+  }
+}
+
+// --- Projeler (Projects) ---
+const projectsCardRef = ref(null);
+const editingProjectId = ref('');
+const savingProject = ref(false);
+const projectForm = reactive({
+  name: '',
+  url: '',
+  technologiesText: '',
+  startMonth: '',
+  endMonth: '',
+  isCurrent: false,
+  description: ''
+});
+
+function startAddProject() {
+  editingProjectId.value = '';
+  projectForm.name = '';
+  projectForm.url = '';
+  projectForm.technologiesText = '';
+  projectForm.startMonth = '';
+  projectForm.endMonth = '';
+  projectForm.isCurrent = false;
+  projectForm.description = '';
+  editingCard.value = 'projects';
+}
+
+function startEditProject(proj) {
+  editingProjectId.value = proj.id;
+  projectForm.name = proj.name || '';
+  projectForm.url = proj.url || '';
+  projectForm.technologiesText = (proj.technologies ?? []).join(', ');
+  projectForm.startMonth = proj.startMonth || '';
+  projectForm.endMonth = proj.endMonth || '';
+  projectForm.isCurrent = Boolean(proj.isCurrent);
+  projectForm.description = proj.description || '';
+  editingCard.value = 'projects';
+}
+
+async function saveProject() {
+  if (savingProject.value) return;
+  if (!projectForm.name.trim()) {
+    ElMessage.warning('Proje adı gereklidir');
+    return;
+  }
+  savingProject.value = true;
+  try {
+    const payload = {
+      name: projectForm.name.trim(),
+      url: projectForm.url.trim(),
+      technologies: projectForm.technologiesText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      startMonth: projectForm.startMonth,
+      endMonth: projectForm.isCurrent ? null : projectForm.endMonth,
+      isCurrent: projectForm.isCurrent,
+      description: projectForm.description.trim()
+    };
+    profile.value = editingProjectId.value
+      ? await updateProfileProject(editingProjectId.value, payload)
+      : await createProfileProject(payload);
+    editingCard.value = '';
+    editingProjectId.value = '';
+    ElMessage.success('Proje kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingProject.value = false;
+  }
+}
+
+async function removeProject(projectId) {
+  if (savingProject.value) return;
+  savingProject.value = true;
+  try {
+    profile.value = await deleteProfileProject(projectId);
+    editingCard.value = '';
+    editingProjectId.value = '';
+    ElMessage.success('Proje silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingProject.value = false;
+  }
+}
+
+// --- Sertifikalar (Certificates) ---
+const certificatesCardRef = ref(null);
+const editingCertificateId = ref('');
+const savingCertificate = ref(false);
+const certForm = reactive({
+  name: '',
+  issuer: '',
+  issueMonth: '',
+  expirationMonth: '',
+  credentialId: '',
+  credentialUrl: ''
+});
+
+function startAddCertificate() {
+  editingCertificateId.value = '';
+  certForm.name = '';
+  certForm.issuer = '';
+  certForm.issueMonth = '';
+  certForm.expirationMonth = '';
+  certForm.credentialId = '';
+  certForm.credentialUrl = '';
+  editingCard.value = 'certificates';
+}
+
+function startEditCertificate(cert) {
+  editingCertificateId.value = cert.id;
+  certForm.name = cert.name || '';
+  certForm.issuer = cert.issuer || '';
+  certForm.issueMonth = cert.issueMonth || '';
+  certForm.expirationMonth = cert.expirationMonth || '';
+  certForm.credentialId = cert.credentialId || '';
+  certForm.credentialUrl = cert.credentialUrl || '';
+  editingCard.value = 'certificates';
+}
+
+async function saveCertificate() {
+  if (savingCertificate.value) return;
+  if (!certForm.name.trim() || !certForm.issuer.trim()) {
+    ElMessage.warning('Sertifika adı ve veren kurum gereklidir');
+    return;
+  }
+  savingCertificate.value = true;
+  try {
+    const payload = {
+      name: certForm.name.trim(),
+      issuer: certForm.issuer.trim(),
+      issueMonth: certForm.issueMonth,
+      expirationMonth: certForm.expirationMonth,
+      credentialId: certForm.credentialId.trim(),
+      credentialUrl: certForm.credentialUrl.trim()
+    };
+    profile.value = editingCertificateId.value
+      ? await updateProfileCertificate(editingCertificateId.value, payload)
+      : await createProfileCertificate(payload);
+    editingCard.value = '';
+    editingCertificateId.value = '';
+    ElMessage.success('Sertifika kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCertificate.value = false;
+  }
+}
+
+async function removeCertificate(certId) {
+  if (savingCertificate.value) return;
+  savingCertificate.value = true;
+  try {
+    profile.value = await deleteProfileCertificate(certId);
+    editingCard.value = '';
+    editingCertificateId.value = '';
+    ElMessage.success('Sertifika silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCertificate.value = false;
+  }
+}
+
+// --- Diller (Languages) ---
+const LANGUAGE_PROFICIENCY_LABELS = {
+  native: 'Ana dil',
+  fluent: 'Akıcı',
+  advanced: 'İleri',
+  intermediate: 'Orta',
+  beginner: 'Başlangıç'
+};
+const languagesCardRef = ref(null);
+const editingLanguageId = ref('');
+const savingLanguage = ref(false);
+const langForm = reactive({
+  language: '',
+  proficiency: 'intermediate'
+});
+
+function startAddLanguage() {
+  editingLanguageId.value = '';
+  langForm.language = '';
+  langForm.proficiency = 'intermediate';
+  editingCard.value = 'languages';
+}
+
+function startEditLanguage(lang) {
+  editingLanguageId.value = lang.id;
+  langForm.language = lang.language || '';
+  langForm.proficiency = lang.proficiency || 'intermediate';
+  editingCard.value = 'languages';
+}
+
+async function saveLanguage() {
+  if (savingLanguage.value) return;
+  if (!langForm.language.trim()) {
+    ElMessage.warning('Dil adı gereklidir');
+    return;
+  }
+  savingLanguage.value = true;
+  try {
+    const payload = {
+      language: langForm.language.trim(),
+      proficiency: langForm.proficiency
+    };
+    profile.value = editingLanguageId.value
+      ? await updateProfileLanguage(editingLanguageId.value, payload)
+      : await createProfileLanguage(payload);
+    editingCard.value = '';
+    editingLanguageId.value = '';
+    ElMessage.success('Dil bilgisi kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingLanguage.value = false;
+  }
+}
+
+async function removeLanguage(langId) {
+  if (savingLanguage.value) return;
+  savingLanguage.value = true;
+  try {
+    profile.value = await deleteProfileLanguage(langId);
+    editingCard.value = '';
+    editingLanguageId.value = '';
+    ElMessage.success('Dil bilgisi silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingLanguage.value = false;
   }
 }
 
 onMounted(load);
+
+onBeforeUnmount(() => {
+  if (verifyTimer) window.clearInterval(verifyTimer);
+  if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
+  revokeCvPreviewUrl();
+  stopCropPointer();
+});
 </script>
 
 <template>
   <div class="page page--form">
-    <PageHeader
-      title="Profil"
-      lead="CV'lerinin üstünde duran ortak kimlik. Başlık, özet, şehir ve bağlantılar burada."
-    >
-      <template #actions>
-        <router-link to="/research/profile" class="btn btn--ghost">Akademik geçmiş</router-link>
-        <router-link to="/cvs" class="btn btn--ghost">CV'lerim</router-link>
-        <button type="submit" form="profile-form" class="btn btn--accent" :disabled="saving">
-          {{ saving ? 'Kaydediliyor…' : 'Profili kaydet' }}
-        </button>
-      </template>
-    </PageHeader>
-
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <div v-else class="split">
-      <form id="profile-form" class="stack" @submit.prevent="save">
-        <section class="panel">
-          <div class="panel__head">
-            <h2 class="panel__title">Kimlik</h2>
-            <span class="mono small muted">01 / görünür bilgi</span>
+    <div v-else class="split split--profile" :class="{ 'is-complete': isProfileComplete && !cvPreviewOpen, 'has-cv-preview': cvPreviewOpen }">
+      <div class="stack profile-cards-stack">
+        <!-- Kimlik (kart dışı üst profil bloğu) -->
+        <section
+          ref="identityCardRef"
+          class="identity-hero"
+          :class="{ 'identity-hero--editing': editingCard === 'photo' }"
+        >
+          <button
+            v-if="editingCard === 'identity' || editingCard === 'photo'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto" />
+
+            <div v-if="editingCard === 'photo'" class="photo-editor">
+                <div
+                  ref="cropStageRef"
+                  class="photo-editor__stage"
+                  :class="{ 'is-drag-over': photoDragOver }"
+                  @dragover.prevent="photoDragOver = true"
+                  @dragleave.prevent="photoDragOver = false"
+                  @drop.prevent="onPhotoDrop"
+                >
+                  <div v-if="cropPreviewUrl" data-flip-id="id-avatar" class="photo-editor__canvas-wrap" @wheel="onCropWheel">
+                    <img
+                      ref="cropImgRef"
+                      :src="cropPreviewUrl"
+                      alt="Profil fotoğrafı kırpma alanı"
+                      class="photo-editor__img"
+                      draggable="false"
+                      @load="onCropImageLoad"
+                    />
+                    <div
+                      class="crop-circle"
+                      :style="{
+                        left: `${crop.x}px`,
+                        top: `${crop.y}px`,
+                        width: `${crop.size}px`,
+                        height: `${crop.size}px`
+                      }"
+                      @pointerdown="startCropDrag"
+                    >
+                      <span
+                        class="crop-circle__resize"
+                        title="Boyutu ayarla"
+                        @pointerdown="startCropResize"
+                      ></span>
+                    </div>
+                  </div>
+
+                  <button
+                    v-else
+                    type="button"
+                    class="photo-editor__empty"
+                    @click="photoInput?.click()"
+                  >
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span>Fotoğrafı buraya sürükle veya seç</span>
+                    <small>JPG, PNG, WEBP · maks 3 MB</small>
+                  </button>
+                </div>
+
+                <div class="photo-editor__controls">
+                  <div class="stack-sm">
+                    <button type="button" class="btn btn--sm" :disabled="photoUploading" @click="photoInput?.click()">
+                      Yeni resim yükle
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      @click="driveBoxOpen = !driveBoxOpen"
+                    >
+                      Google Drive’dan yükle
+                    </button>
+
+                    <div v-if="driveBoxOpen" class="drive-import-box">
+                      <input
+                        v-model="driveUrl"
+                        class="input"
+                        type="url"
+                        placeholder="https://drive.google.com/file/d/..."
+                        @keyup.enter="importFromDrive"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--accent"
+                        :disabled="driveImporting"
+                        @click="importFromDrive"
+                      >
+                        {{ driveImporting ? 'Alınıyor…' : 'Getir' }}
+                      </button>
+                    </div>
+
+                    <label v-if="cropPreviewUrl" class="field" style="margin-top: 4px">
+                      <span class="field__label">Daire boyutu</span>
+                      <input
+                        type="range"
+                        class="crop-slider"
+                        :min="64"
+                        :max="Math.max(64, Math.floor(Math.min(cropBounds.width || 240, cropBounds.height || 240)))"
+                        :value="Math.round(crop.size)"
+                        @input="onCropSliderInput"
+                      />
+                    </label>
+
+                    <button
+                      v-if="profile?.photoUrl || cropPreviewUrl"
+                      type="button"
+                      class="btn btn--sm btn--danger"
+                      :disabled="photoUploading"
+                      @click="removePhoto"
+                    >
+                      Resmi kaldır
+                    </button>
+                  </div>
+
+                  <div class="card-edit-actions">
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Geri dön</button>
+                    <button
+                      v-if="cropPreviewUrl"
+                      type="button"
+                      class="btn btn--sm btn--accent"
+                      :disabled="photoUploading"
+                      @click="saveCroppedPhoto"
+                    >
+                      {{ photoUploading ? 'Kaydediliyor…' : 'Kaydet' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <component
+                :is="editingCard === 'identity' ? 'form' : 'div'"
+                v-else
+                class="stack"
+                @submit.prevent="editingCard === 'identity' && saveCard('identity')"
+              >
+                <div class="identity-hero__row">
+                  <div ref="photoSectionRef" class="profile-photo-row">
+                    <button
+                      type="button"
+                      data-flip-id="id-avatar"
+                      class="profile-avatar-btn"
+                      title="Profil fotoğrafını düzenle"
+                      aria-label="Profil fotoğrafını düzenle"
+                      @click="startEditing('photo')"
+                    >
+                      <img v-if="profile?.photoUrl" :src="profile.photoUrl" alt="Profil fotoğrafı" class="profile-avatar profile-avatar--hero" />
+                      <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">{{ (profile?.name || 'A').slice(0, 1) }}</div>
+                      <span class="profile-avatar-btn__overlay" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                      </span>
+                    </button>
+                    <div class="identity-hero__meta">
+                      <template v-if="editingCard === 'identity'">
+                        <div class="identity-hero__name-inputs">
+                          <input
+                            :value="form.firstName"
+                            class="identity-inline-input identity-inline-input--name"
+                            maxlength="80"
+                            placeholder="İsim"
+                            aria-label="İsim"
+                            required
+                            @input="onPersonNameInput('firstName', $event)"
+                          />
+                          <input
+                            :value="form.lastName"
+                            class="identity-inline-input identity-inline-input--name"
+                            maxlength="80"
+                            placeholder="Soyisim"
+                            aria-label="Soyisim"
+                            @input="onPersonNameInput('lastName', $event)"
+                          />
+                        </div>
+                        <input
+                          ref="headlineInput"
+                          v-model="form.headline"
+                          class="identity-inline-input identity-inline-input--headline"
+                          maxlength="200"
+                          placeholder="Başlık"
+                          aria-label="Başlık"
+                        />
+                      </template>
+                      <template v-else>
+                        <h1 class="identity-hero__name">{{ displayFullName }}</h1>
+                        <p v-if="profile?.headline" class="identity-hero__headline">{{ profile.headline }}</p>
+                      </template>
+                    </div>
+                    <div v-if="editingCard !== 'identity'" class="identity-hero__cv-actions">
+                      <button type="button" class="btn btn--sm btn--ghost" @click="openCvPreview">
+                        CV Görüntüle
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--primary"
+                        :disabled="downloadingProfileCv"
+                        @click="downloadProfileCv"
+                      >
+                        {{ downloadingProfileCv ? 'Hazırlanıyor…' : 'CV İndir' }}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    v-if="editingCard !== 'identity'"
+                    type="button"
+                    class="panel__edit-btn identity-hero__edit"
+                    aria-label="Kimlik bilgilerini düzenle"
+                    title="Kimlik bilgilerini düzenle"
+                    @click="startEditing('identity')"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </div>
+
+                <template v-if="editingCard === 'identity'">
+                  <div class="field-grid">
+                    <label data-flip-id="id-add" class="field">
+                      <span class="field__label">Ek Ad</span>
+                      <input
+                        :value="form.additionalName"
+                        class="input"
+                        maxlength="120"
+                        placeholder="İkinci ad / takma ad"
+                        @input="onPersonNameInput('additionalName', $event)"
+                      />
+                    </label>
+                    <label data-flip-id="id-ind" class="field">
+                      <span class="field__label">Sektör</span>
+                      <input v-model="form.industry" class="input" maxlength="120" placeholder="Yazılım Geliştirme" />
+                    </label>
+                  </div>
+                  <div class="card-edit-actions">
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'identity'">
+                      {{ savingCard === 'identity' ? 'Kaydediliyor…' : 'Kaydet' }}
+                    </button>
+                  </div>
+                </template>
+              </component>
           </div>
-          <div class="panel__body stack">
-            <div class="profile-photo-row">
-              <img v-if="profile?.photoUrl" :src="profile.photoUrl" alt="Profil fotoğrafı" class="profile-avatar" />
-              <div v-else class="profile-avatar profile-avatar--empty">{{ (profile?.name || 'A').slice(0, 1) }}</div>
-              <div>
-                <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto" />
-                <button type="button" class="btn btn--sm" :disabled="photoUploading" @click="photoInput?.click()">
-                  {{ photoUploading ? 'Yükleniyor…' : 'Profil fotoğrafı yükle' }}
-                </button>
-                <p class="form-note">JPG/PNG/WEBP · maksimum 3 MB. İşverenler başvurularda ve mesajlarda görür.</p>
+        </section>
+
+        <!-- Özet (kart dışı özet bloğu) -->
+        <section ref="summaryCardRef" class="identity-hero summary-hero">
+          <button
+            v-if="editingCard === 'summary'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else-if="profile?.summary"
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Özeti düzenle"
+            title="Özeti düzenle"
+            @click="startEditing('summary')"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Özet ekle"
+            title="Özet ekle"
+            @click="startEditing('summary')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <Transition name="card-swap" mode="out-in">
+              <div v-if="editingCard !== 'summary'" key="summary-view" class="summary-hero__view">
+                <span class="field__label">Özet</span>
+                <div class="summary-hero__box">
+                  <p v-if="profile?.summary" class="address-hero__text" style="white-space: pre-line">
+                    {{ profile.summary }}
+                  </p>
+                  <p v-else class="muted small" style="margin: 0">Henüz profesyonel özet eklenmedi.</p>
+                </div>
+              </div>
+              <form v-else key="summary-edit" class="stack" @submit.prevent="saveCard('summary')">
+                <label class="field">
+                  <span class="field__label">Özet</span>
+                  <textarea
+                    ref="summaryInput"
+                    v-model="form.summary"
+                    class="textarea"
+                    rows="5"
+                    maxlength="4000"
+                    placeholder="Ne yapıyorsun, hangi teknolojilerde güçlüsün, ne arıyorsun?"
+                  ></textarea>
+                </label>
+                <div class="card-edit-actions">
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'summary'">
+                    {{ savingCard === 'summary' ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+            </Transition>
+          </div>
+        </section>
+
+        <!-- Adres (kart dışı konum bloğu) -->
+        <section ref="addressCardRef" class="identity-hero address-hero">
+          <button
+            v-if="editingCard === 'address'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else-if="hasAddressInfo"
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Adres bilgilerini düzenle"
+            title="Adres bilgilerini düzenle"
+            @click="startEditing('address')"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Adres ekle"
+            title="Adres ekle"
+            @click="startEditing('address')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div v-if="editingCard !== 'address'" class="address-hero__view">
+              <span class="field__label">Adres</span>
+              <div class="section-box">
+                <p v-if="formattedViewAddress" class="address-hero__text">{{ formattedViewAddress }}</p>
+                <p v-else class="muted small" style="margin: 0">Henüz adres bilgisi eklenmedi.</p>
               </div>
             </div>
 
-            <dl class="meta-list">
-              <div class="meta-list__row"><dt>Ad</dt><dd>{{ profile?.name || '—' }}</dd></div>
-              <div class="meta-list__row"><dt>E-posta</dt><dd>{{ profile?.email || '—' }}</dd></div>
-            </dl>
+            <form v-else class="stack address-hero__form" @submit.prevent="saveCard('address')">
+              <span class="field__label">Adres</span>
+              <div class="field-grid">
+                <div data-flip-id="addr-country" class="field">
+                  <span class="field__label">Ülke</span>
+                  <el-select-v2
+                    v-model="form.country"
+                    :options="countrySelectOptions"
+                    filterable
+                    clearable
+                    placeholder="Ülke seçin"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                    @change="onCountryChange"
+                  />
+                </div>
+                <div v-if="!form.country || locationSchema.hasRegion" data-flip-id="addr-region" class="field">
+                  <span class="field__label">{{ locationSchema.regionLabel || 'Bölge' }}</span>
+                  <el-select-v2
+                    v-model="form.region"
+                    :options="regionSelectOptions"
+                    filterable
+                    clearable
+                    :disabled="!form.country"
+                    :placeholder="form.country ? `${locationSchema.regionLabel || 'Bölge'} seçin` : 'Önce ülke seçin'"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                    @change="onRegionChange"
+                  />
+                </div>
+                <div data-flip-id="addr-city" class="field">
+                  <span class="field__label">{{ locationSchema.cityLabel || 'Şehir' }}</span>
+                  <el-select-v2
+                    ref="cityInput"
+                    v-model="form.city"
+                    :options="citySelectOptions"
+                    filterable
+                    clearable
+                    :disabled="!form.country || (locationSchema.hasRegion && !form.region)"
+                    :placeholder="!form.country ? 'Önce ülke seçin' : locationSchema.hasRegion && !form.region ? `Önce ${(locationSchema.regionLabel || 'bölge').toLowerCase()} seçin` : `${locationSchema.cityLabel || 'Şehir'} seçin`"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                    @change="onCityChange"
+                  />
+                </div>
+                <div v-if="locationSchema.hasDistrict" data-flip-id="addr-district" class="field">
+                  <span class="field__label">{{ locationSchema.districtLabel || 'İlçe' }}</span>
+                  <el-select-v2
+                    v-model="form.district"
+                    :options="districtSelectOptions"
+                    filterable
+                    clearable
+                    :disabled="!form.city"
+                    :placeholder="form.city ? `${locationSchema.districtLabel || 'İlçe'} seçin` : `Önce ${(locationSchema.cityLabel || 'il').toLowerCase()} seçin`"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                  />
+                </div>
+                <label v-if="form.country" data-flip-id="addr-postal" class="field">
+                  <span class="field__label">{{ locationSchema.postalLabel || 'Posta Kodu' }}</span>
+                  <input
+                    :value="form.postalCode"
+                    class="input"
+                    :inputmode="form.country === 'Türkiye' ? 'numeric' : 'text'"
+                    :maxlength="form.country === 'Türkiye' ? 5 : 20"
+                    :placeholder="locationSchema.postalPlaceholder || 'Posta kodu'"
+                    @input="onPostalCodeInput"
+                  />
+                </label>
+              </div>
 
-            <div class="field-grid">
-              <label class="field">
-                <span class="field__label">Başlık</span>
-                <input
-                  v-model="form.headline"
-                  class="input"
-                  placeholder="Örn. Node.js Backend Developer"
-                />
+              <div data-flip-id="addr-street" class="sensitive-field">
+                <div class="sensitive-field__head">
+                  <span class="field__label">Açık Adres</span>
+                  <select v-model="form.privacy.address" class="select select--compact" aria-label="Adres görünürlüğü">
+                    <option value="only_me">Sadece ben</option>
+                    <option value="employers">İşverenler</option>
+                    <option value="everyone">Herkes</option>
+                  </select>
+                </div>
+                <div class="textarea-counter-wrap">
+                  <textarea
+                    ref="addressTextarea"
+                    v-model="form.address"
+                    class="textarea textarea--autogrow"
+                    rows="2"
+                    maxlength="220"
+                    placeholder="Açık adres"
+                    @input="autoResizeAddress"
+                  ></textarea>
+                  <span class="textarea-counter" aria-hidden="true">{{ form.address.length }}/220</span>
+                </div>
+              </div>
+
+              <p v-if="formattedEditAddress" class="address-hero__preview">{{ formattedEditAddress }}</p>
+
+              <div class="card-edit-actions">
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'address'">
+                  {{ savingCard === 'address' ? 'Kaydediliyor…' : 'Kaydet' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- İletişim Bilgileri (kart dışı iletişim bloğu) -->
+        <section ref="contactCardRef" class="identity-hero contact-hero">
+          <button
+            v-if="editingCard === 'contact'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="İletişim bilgilerini düzenle"
+            title="İletişim bilgilerini düzenle"
+            @click="startEditing('contact')"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div v-if="editingCard !== 'contact'" class="contact-hero__view">
+              <span class="field__label">İletişim Bilgileri</span>
+              <div class="section-box">
+                <div class="contact-list">
+              <div data-flip-id="ct-email" class="contact-list__row">
+                <div class="contact-row__info">
+                  <div class="contact-row__label-wrap">
+                    <span class="field__label">E-posta</span>
+                  </div>
+                  <div class="contact-row__value-wrap">
+                    <span class="contact-row__value">{{ profile?.email || auth.user?.email }}</span>
+                    <span v-if="isEmailVerified" class="pill pill--success pill--icon" title="Doğrulandı" aria-label="Doğrulandı">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6 9 17l-5-5" transform="translate(0 -0.44)" />
+                      </svg>
+                    </span>
+                    <button
+                      v-else
+                      type="button"
+                      class="btn btn--sm btn--verify-warn"
+                      @click="verifyModalOpen = true"
+                    >
+                      Doğrula
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="profile?.phone" data-flip-id="ct-phone" class="contact-list__row">
+                <div class="contact-row__info">
+                  <div class="contact-row__label-wrap">
+                    <span class="field__label">Telefon</span>
+                    <span class="type-chip">{{ phoneTypeLabels[profile?.phoneType || 'mobile'] }}</span>
+                  </div>
+                  <span class="contact-row__value">{{ profile.phone }}</span>
+                </div>
+              </div>
+
+              <div v-if="profile?.birthday" data-flip-id="ct-bday" class="contact-list__row">
+                <div class="contact-row__info">
+                  <div class="contact-row__label-wrap">
+                    <span class="field__label">Doğum Tarihi</span>
+                  </div>
+                  <span class="contact-row__value">{{ formatBirthday(profile.birthday) }}</span>
+                </div>
+              </div>
+
+              <div v-if="profile?.portfolioUrl" data-flip-id="ct-web" class="contact-list__row">
+                <div class="contact-row__info">
+                  <div class="contact-row__label-wrap">
+                    <span class="field__label">Kişisel Web Sitesi</span>
+                    <span class="type-chip">{{ websiteTypeLabels[profile?.websiteType || 'portfolio'] }}</span>
+                  </div>
+                  <a
+                    :href="profile.portfolioUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-link contact-row__value"
+                  >
+                    {{ profile.portfolioUrl }}
+                  </a>
+                </div>
+              </div>
+              </div>
+              </div>
+            </div>
+
+            <form v-else class="stack" @submit.prevent="saveCard('contact')">
+              <span class="field__label">İletişim Bilgileri</span>
+              <div data-flip-id="ct-email" class="sensitive-field">
+                <div class="sensitive-field__head">
+                  <span class="field__label">E-posta</span>
+                  <select v-model="form.privacy.email" class="select select--compact" aria-label="E-posta görünürlüğü">
+                    <option value="only_me">Sadece ben</option>
+                    <option value="employers">İşverenler</option>
+                    <option value="everyone">Herkes</option>
+                  </select>
+                </div>
+                <div class="contact-row__value-wrap">
+                  <span class="contact-row__value">{{ profile?.email || auth.user?.email || '—' }}</span>
+                  <span v-if="isEmailVerified" class="pill pill--success pill--icon" title="Doğrulandı" aria-label="Doğrulandı">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" transform="translate(0 -0.44)" />
+                    </svg>
+                  </span>
+                  <button v-else type="button" class="btn btn--sm btn--verify-warn" @click="verifyModalOpen = true">
+                    Doğrula
+                  </button>
+                </div>
+              </div>
+
+              <div data-flip-id="ct-phone" class="sensitive-field">
+                <div class="sensitive-field__head">
+                  <span class="field__label">Telefon</span>
+                  <select v-model="form.privacy.phone" class="select select--compact" aria-label="Telefon görünürlüğü">
+                    <option value="only_me">Sadece ben</option>
+                    <option value="employers">İşverenler</option>
+                    <option value="everyone">Herkes</option>
+                  </select>
+                </div>
+                <div class="field-grid">
+                  <div class="phone-input-group">
+                    <el-select-v2
+                      v-model="form.phoneCountry"
+                      :options="phoneCodeSelectOptions"
+                      filterable
+                      :filter-method="filterPhoneCodes"
+                      class="phone-code-select"
+                      placeholder="+90"
+                      no-match-text="Bulunamadı"
+                      @change="onPhoneCountryChange"
+                      @visible-change="(visible) => { if (!visible) phoneCodeQuery = ''; }"
+                    >
+                      <template #label="{ value }">
+                        <span class="phone-code-chip">
+                          <span>{{ dialForIso(value) }}</span>
+                          <span :class="['fi', `fi-${String(value || 'tr').toLowerCase()}`, 'phone-flag']" aria-hidden="true"></span>
+                        </span>
+                      </template>
+                      <template #default="{ item }">
+                        <span class="phone-code-chip">
+                          <span>{{ item.dial }}</span>
+                          <span :class="['fi', `fi-${item.isoLower}`, 'phone-flag']" aria-hidden="true"></span>
+                        </span>
+                      </template>
+                    </el-select-v2>
+                    <input
+                      :value="form.phone"
+                      class="input"
+                      type="tel"
+                      inputmode="numeric"
+                      autocomplete="tel-national"
+                      :placeholder="phonePlaceholder"
+                      @input="onPhoneInput"
+                    />
+                  </div>
+                  <select v-model="form.phoneType" class="select" aria-label="Telefon türü">
+                    <option value="mobile">Mobil</option>
+                    <option value="home">Ev</option>
+                    <option value="work">İş</option>
+                  </select>
+                </div>
+              </div>
+
+              <div data-flip-id="ct-bday" class="sensitive-field">
+                <div class="sensitive-field__head">
+                  <span class="field__label">Doğum Tarihi</span>
+                  <select v-model="form.privacy.birthday" class="select select--compact" aria-label="Doğum tarihi görünürlüğü">
+                    <option value="only_me">Sadece ben</option>
+                    <option value="employers">İşverenler</option>
+                    <option value="everyone">Herkes</option>
+                  </select>
+                </div>
+                <div class="birthday-grid">
+                  <el-select-v2
+                    v-model="form.birthDay"
+                    :options="birthDayOptions"
+                    filterable
+                    clearable
+                    placeholder="Gün"
+                    no-match-text="Bulunamadı"
+                    style="width: 100%"
+                  />
+                  <el-select-v2
+                    v-model="form.birthMonth"
+                    :options="monthOptions"
+                    filterable
+                    clearable
+                    placeholder="Ay"
+                    no-match-text="Bulunamadı"
+                    style="width: 100%"
+                    @change="syncBirthdayDayLimit"
+                  />
+                  <el-select-v2
+                    v-model="form.birthYear"
+                    :options="birthYearOptions"
+                    filterable
+                    clearable
+                    placeholder="Yıl"
+                    no-match-text="Bulunamadı"
+                    style="width: 100%"
+                    @change="syncBirthdayDayLimit"
+                  />
+                </div>
+              </div>
+
+              <div data-flip-id="ct-web" class="field-grid">
+                <label class="field">
+                  <span class="field__label">Kişisel Web Sitesi</span>
+                  <input v-model="form.portfolioUrl" class="input" type="url" maxlength="500" placeholder="https://..." />
+                </label>
+                <label class="field">
+                  <span class="field__label">Web Sitesi Türü</span>
+                  <select v-model="form.websiteType" class="select">
+                    <option value="blog">Blog</option>
+                    <option value="company">Şirket</option>
+                    <option value="other">Diğer</option>
+                    <option value="personal">Kişisel</option>
+                    <option value="portfolio">Portfolyo</option>
+                  </select>
+                </label>
+              </div>
+
+              <label data-flip-id="ct-slug" class="field">
+                <span class="field__label">Profil URL</span>
+                <div class="slug-input-wrap">
+                  <span class="slug-input-prefix">jobridge.com/</span>
+                  <input
+                    :value="form.profileSlug"
+                    class="input"
+                    maxlength="80"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :placeholder="profile?.profileSlug || 'profil-baglantisi'"
+                    @input="onSlugInput"
+                  />
+                </div>
               </label>
+
+              <div class="card-edit-actions">
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'contact'">
+                  {{ savingCard === 'contact' ? 'Kaydediliyor…' : 'Kaydet' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- Deneyim (kart dışı deneyim bloğu) -->
+        <section ref="experienceCardRef" class="identity-hero experience-hero">
+          <button
+            v-if="editingCard === 'experience'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Deneyim ekle"
+            title="Deneyim ekle"
+            @click="startAddExperience"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div class="experience-hero__wrap">
+              <span class="field__label">Deneyim</span>
+              <Transition name="card-swap" mode="out-in">
+                <form v-if="editingCard === 'experience'" key="exp-edit" class="stack" @submit.prevent="saveExperience(false)">
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field__label">Pozisyon / Unvan</span>
+                  <input v-model="expForm.title" class="input" maxlength="120" placeholder="Örn. Backend Developer" required />
+                </label>
+                <label class="field">
+                  <span class="field__label">Çalışma Şekli</span>
+                  <select v-model="expForm.employmentType" class="select">
+                    <option value="full_time">Tam zamanlı</option>
+                    <option value="part_time">Yarı zamanlı</option>
+                    <option value="self_employed">Serbest çalışan</option>
+                    <option value="freelance">Freelance</option>
+                    <option value="contract">Sözleşmeli</option>
+                    <option value="internship">Staj</option>
+                    <option value="apprenticeship">Çıraklık</option>
+                    <option value="seasonal">Mevsimlik</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__label">Şirket</span>
+                  <input v-model="expForm.company" class="input" maxlength="120" placeholder="Örn. JoBridge" required />
+                </label>
+                <label class="field">
+                  <span class="field__label">Çalışma Modeli</span>
+                  <select v-model="expForm.locationType" class="select">
+                    <option value="on_site">Yerinde</option>
+                    <option value="hybrid">Hibrit</option>
+                    <option value="remote">Uzaktan</option>
+                  </select>
+                </label>
+                <div v-if="expForm.locationType !== 'remote'" class="field">
+                  <span class="field__label">Konum</span>
+                  <el-select-v2
+                    v-model="expForm.location"
+                    :options="expCityOptions"
+                    filterable
+                    remote
+                    :remote-method="searchExperienceCities"
+                    :loading="expCityLoading"
+                    clearable
+                    placeholder="Şehir veya ülke ara…"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                  />
+                </div>
+                <div class="field">
+                  <span class="field__label">Başlangıç</span>
+                  <div class="month-year-grid">
+                    <el-select-v2
+                      v-model="expForm.startMonthNum"
+                      :options="monthOptions"
+                      filterable
+                      clearable
+                      placeholder="Ay"
+                      no-match-text="Bulunamadı"
+                      style="width: 100%"
+                    />
+                    <el-select-v2
+                      v-model="expForm.startYear"
+                      :options="experienceYearOptions"
+                      filterable
+                      clearable
+                      placeholder="Yıl"
+                      no-match-text="Bulunamadı"
+                      style="width: 100%"
+                    />
+                  </div>
+                </div>
+                <div class="end-date-slot">
+                  <div class="end-date-collapse" :class="{ 'is-collapsed': expForm.isCurrent }">
+                    <div class="end-date-collapse__inner">
+                      <div class="field">
+                        <span class="field__label">Bitiş</span>
+                        <div class="month-year-grid">
+                          <el-select-v2
+                            v-model="expForm.endMonthNum"
+                            :options="monthOptions"
+                            filterable
+                            clearable
+                            placeholder="Ay"
+                            no-match-text="Bulunamadı"
+                            style="width: 100%"
+                          />
+                          <el-select-v2
+                            v-model="expForm.endYear"
+                            :options="experienceYearOptions"
+                            filterable
+                            clearable
+                            placeholder="Yıl"
+                            no-match-text="Bulunamadı"
+                            style="width: 100%"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <label class="exp-current-check">
+                    <input v-model="expForm.isCurrent" type="checkbox" />
+                    <span>Halen bu pozisyonda çalışıyorum</span>
+                  </label>
+                </div>
+              </div>
+
               <label class="field">
-                <span class="field__label">Şehir</span>
-                <input v-model="form.city" class="input" placeholder="İstanbul" />
+                <span class="field__label">Açıklama</span>
+                <textarea
+                  v-model="expForm.description"
+                  class="textarea"
+                  rows="3"
+                  placeholder="Sorumluluklar ve öne çıkan çıktılar…"
+                ></textarea>
               </label>
+
+              <div class="card-edit-actions">
+                <button
+                  v-if="editingExperienceId"
+                  type="button"
+                  class="btn btn--sm btn--danger"
+                  style="margin-right: auto"
+                  :disabled="savingExperience"
+                  @click="removeExperience(editingExperienceId)"
+                >
+                  Sil
+                </button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  :disabled="savingExperience"
+                  @click="saveExperience(true)"
+                >
+                  Kaydet ve yeni ekle
+                </button>
+                <button type="submit" class="btn btn--sm btn--accent" :disabled="savingExperience">
+                  {{ savingExperience ? 'Kaydediliyor…' : 'Kaydet' }}
+                </button>
+              </div>
+
+              <div v-if="(profile?.experiences ?? []).length" class="exp-list" style="margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line)">
+                <article
+                  v-for="exp in profile.experiences.filter((item) => item.id !== editingExperienceId)"
+                  :key="exp.id"
+                  class="exp-item exp-item--row"
+                >
+                  <div class="exp-item__body">
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">{{ exp.title }}</h3>
+                      <span v-if="formatExperienceRange(exp)" class="exp-item__dates">{{ formatExperienceRange(exp) }}</span>
+                    </div>
+                    <p class="exp-item__meta">
+                      {{ exp.company }} · {{ employmentTypeLabels[exp.employmentType] || exp.employmentType }}
+                    </p>
+                    <p v-if="formatExperienceLocation(exp)" class="exp-item__sub">
+                      {{ formatExperienceLocation(exp) }}
+                    </p>
+                    <p v-if="exp.description" class="exp-item__desc">{{ exp.description }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn exp-item__edit"
+                    title="Deneyimi düzenle"
+                    aria-label="Deneyimi düzenle"
+                    @click="startEditExperience(exp)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </article>
+              </div>
+            </form>
+
+            <div v-else-if="hasExperiences" key="exp-list" class="section-box exp-list">
+              <article v-for="exp in profile.experiences" :key="exp.id" class="exp-item exp-item--row">
+                <div class="exp-item__body">
+                  <div class="exp-item__top">
+                    <h3 class="exp-item__title">{{ exp.title }}</h3>
+                    <span v-if="formatExperienceRange(exp)" class="exp-item__dates">{{ formatExperienceRange(exp) }}</span>
+                  </div>
+                  <p class="exp-item__meta">
+                    {{ exp.company }} · {{ employmentTypeLabels[exp.employmentType] || exp.employmentType }}
+                  </p>
+                  <p v-if="formatExperienceLocation(exp)" class="exp-item__sub">
+                    {{ formatExperienceLocation(exp) }}
+                  </p>
+                  <p v-if="exp.description" class="exp-item__desc">{{ exp.description }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="panel__edit-btn exp-item__edit"
+                  title="Deneyimi düzenle"
+                  aria-label="Deneyimi düzenle"
+                  @click="startEditExperience(exp)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
+              </article>
+            </div>
+
+            <div v-else key="exp-empty" class="section-box">
+              <p class="muted small" style="margin: 0">Henüz iş deneyimi eklenmedi.</p>
+            </div>
+            </Transition>
             </div>
           </div>
         </section>
 
-        <EmailVerificationCard />
-
-        <section class="panel">
-          <div class="panel__head">
-            <h2 class="panel__title">Özet</h2>
-            <span class="mono small muted">02 / anlatı</span>
-          </div>
-          <div class="panel__body">
-            <label class="field">
-              <span class="field__label">Kısa profesyonel özet</span>
-              <textarea
-                v-model="form.summary"
-                class="textarea"
-                rows="6"
-                placeholder="Ne yapıyorsun, hangi teknolojilerde güçlüsün, ne arıyorsun?"
-              ></textarea>
-              <p class="form-note">CV'lerinden bağımsız; aday profilin ve işveren özetinde kullanılabilir.</p>
-            </label>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel__head">
-            <h2 class="panel__title">Bağlantılar</h2>
-            <span class="mono small muted">03 / kanıt</span>
-          </div>
-          <div class="panel__body stack">
-            <label class="field">
-              <span class="field__label">GitHub</span>
-              <input v-model="form.githubUrl" class="input" type="url" placeholder="https://github.com/..." />
-            </label>
-            <label class="field">
-              <span class="field__label">LinkedIn</span>
-              <input v-model="form.linkedinUrl" class="input" type="url" placeholder="https://linkedin.com/in/..." />
-            </label>
-            <label class="field">
-              <span class="field__label">Portfolyo</span>
-              <input v-model="form.portfolioUrl" class="input" type="url" placeholder="https://..." />
-            </label>
-          </div>
-        </section>
-
-        <div class="form-actions">
-          <button type="button" class="btn btn--ghost" @click="router.push({ name: 'home' })">İptal</button>
-          <button type="button" class="btn btn--danger" @click="removeAccount">Profili sil</button>
-          <button type="submit" class="btn btn--accent" :disabled="saving">
-            {{ saving ? 'Kaydediliyor…' : 'Profili kaydet' }}
+        <!-- Eğitim (kart dışı eğitim bloğu) -->
+        <section ref="educationCardRef" class="identity-hero education-hero">
+          <button
+            v-if="editingCard === 'education'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
           </button>
-        </div>
-      </form>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Eğitim ekle"
+            title="Eğitim ekle"
+            @click="startAddEducation"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
 
-      <aside class="rail">
-        <div class="rail-card rail-card--dark">
-          <p class="rail-card__label">Profil doluluğu</p>
-          <div class="profile-score">
-            <strong>{{ completeness }}</strong>
-            <span>%</span>
-          </div>
-          <p class="muted small" style="margin-top: 12px">
-            Başlık, özet, şehir ve üç bağlantı alanı doldukça artar.
-          </p>
-          <div class="profile-meter" aria-hidden="true">
-            <span
-              v-for="index in 6"
-              :key="index"
-              :class="{ 'is-on': completeness >= Math.round((index / 6) * 100) }"
-            ></span>
-          </div>
-        </div>
+          <div class="identity-hero__body">
+            <div class="education-hero__wrap">
+              <span class="field__label">Eğitim</span>
+              <Transition name="card-swap" mode="out-in">
+                <form v-if="editingCard === 'education'" key="edu-edit" class="stack" @submit.prevent="saveEducation">
+                <div class="field-grid">
+                  <div class="field">
+                    <span class="field__label">Okul / Üniversite</span>
+                    <el-select-v2
+                      v-model="eduForm.school"
+                      :options="SCHOOL_OPTIONS"
+                      filterable
+                      allow-create
+                      clearable
+                      placeholder="Okul veya üniversite seçin"
+                      no-match-text="Sonuç bulunamadı"
+                      style="width: 100%"
+                    />
+                  </div>
+                  <div class="field">
+                    <span class="field__label">Derece</span>
+                    <el-select-v2
+                      v-model="eduForm.degree"
+                      :options="DEGREE_OPTIONS"
+                      filterable
+                      clearable
+                      placeholder="Derece seçin"
+                      no-match-text="Sonuç bulunamadı"
+                      style="width: 100%"
+                    />
+                  </div>
+                  <div class="field">
+                    <span class="field__label">Bölüm / Alan</span>
+                    <el-select-v2
+                      v-model="eduForm.fieldOfStudy"
+                      :options="FIELD_OF_STUDY_OPTIONS"
+                      filterable
+                      allow-create
+                      clearable
+                      placeholder="Bölüm veya alan seçin"
+                      no-match-text="Sonuç bulunamadı"
+                      style="width: 100%"
+                    />
+                  </div>
+                  <label class="field">
+                    <span class="field__label">Not Ortalaması</span>
+                    <input
+                      :value="eduForm.grade"
+                      class="input"
+                      inputmode="decimal"
+                      maxlength="15"
+                      placeholder="Örn. 3.45 / 4.00"
+                      @input="onEduGradeInput"
+                    />
+                  </label>
+                  <div class="field">
+                    <span class="field__label">Başlangıç</span>
+                    <div class="month-year-grid">
+                      <el-select-v2
+                        v-model="eduForm.startMonthNum"
+                        :options="monthOptions"
+                        filterable
+                        clearable
+                        placeholder="Ay"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                      <el-select-v2
+                        v-model="eduForm.startYear"
+                        :options="educationYearOptions"
+                        filterable
+                        clearable
+                        placeholder="Yıl"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                    </div>
+                  </div>
+                  <div class="end-date-slot">
+                    <div class="end-date-collapse" :class="{ 'is-collapsed': eduForm.isCurrent }">
+                      <div class="end-date-collapse__inner">
+                        <div class="field">
+                          <span class="field__label">Bitiş</span>
+                          <div class="month-year-grid">
+                            <el-select-v2
+                              v-model="eduForm.endMonthNum"
+                              :options="monthOptions"
+                              filterable
+                              clearable
+                              placeholder="Ay"
+                              no-match-text="Bulunamadı"
+                              style="width: 100%"
+                            />
+                            <el-select-v2
+                              v-model="eduForm.endYear"
+                              :options="educationYearOptions"
+                              filterable
+                              clearable
+                              placeholder="Yıl"
+                              no-match-text="Bulunamadı"
+                              style="width: 100%"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <label class="exp-current-check">
+                      <input v-model="eduForm.isCurrent" type="checkbox" />
+                      <span>Halen devam ediyorum</span>
+                    </label>
+                  </div>
+                </div>
 
+                <label class="field">
+                  <span class="field__label">Açıklama</span>
+                  <textarea
+                    v-model="eduForm.description"
+                    class="textarea"
+                    rows="3"
+                    placeholder="Kulüpler, projeler veya öne çıkan dersler…"
+                  ></textarea>
+                </label>
+
+                <div class="card-edit-actions">
+                  <button
+                    v-if="editingEducationId"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    style="margin-right: auto"
+                    :disabled="savingEducation"
+                    @click="removeEducation(editingEducationId)"
+                  >
+                    Sil
+                  </button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingEducation">
+                    {{ savingEducation ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+
+              <div v-else-if="hasEducations" key="edu-list" class="section-box exp-list">
+                <article v-for="edu in profile.educations" :key="edu.id" class="exp-item exp-item--row">
+                  <div class="exp-item__body">
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">{{ edu.school }}</h3>
+                      <span v-if="formatExperienceRange(edu)" class="exp-item__dates">{{ formatExperienceRange(edu) }}</span>
+                    </div>
+                    <p v-if="edu.degree || edu.fieldOfStudy" class="exp-item__meta">
+                      {{ [edu.degree, edu.fieldOfStudy].filter(Boolean).join(' · ') }}
+                    </p>
+                    <p v-if="edu.grade" class="exp-item__sub">Not: {{ edu.grade }}</p>
+                    <p v-if="edu.description" class="exp-item__desc">{{ edu.description }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn exp-item__edit"
+                    title="Eğitimi düzenle"
+                    aria-label="Eğitimi düzenle"
+                    @click="startEditEducation(edu)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </article>
+              </div>
+
+              <div v-else key="edu-empty" class="section-box">
+                <p class="muted small" style="margin: 0">Henüz eğitim bilgisi eklenmedi.</p>
+              </div>
+            </Transition>
+            </div>
+          </div>
+        </section>
+
+        <!-- Yetkinlikler -->
+        <section ref="skillsCardRef" class="identity-hero experience-hero">
+          <button
+            v-if="editingCard === 'skills'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Yetkinlikleri düzenle"
+            title="Yetkinlikleri düzenle"
+            @click="startEditingSkills"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <span class="field__label">Yetkinlikler</span>
+              <form v-if="editingCard === 'skills'" class="section-box stack" @submit.prevent="saveSkills">
+                <div style="display: flex; gap: 8px">
+                  <input
+                    v-model="skillInput"
+                    class="input"
+                    maxlength="100"
+                    placeholder="Örn: Node.js, Vue.js, SQL"
+                    @keydown.enter.prevent="addSkillDraft"
+                  />
+                  <button type="button" class="btn btn--sm" @click="addSkillDraft">Ekle</button>
+                </div>
+                <div v-if="skillsDraft.length" class="skills">
+                  <span v-for="(skill, idx) in skillsDraft" :key="skill" class="skill">
+                    {{ skill }}
+                    <button type="button" class="skill-remove" aria-label="Kaldır" @click="removeSkillDraft(idx)">×</button>
+                  </span>
+                </div>
+                <div class="card-edit-actions">
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingSkills">
+                    {{ savingSkills ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+              <div v-else class="section-box">
+                <div v-if="profile?.skills?.length" class="skills">
+                  <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
+                </div>
+                <p v-else class="muted small" style="margin: 0">Henüz yetkinlik eklenmedi.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Projeler -->
+        <section ref="projectsCardRef" class="identity-hero experience-hero">
+          <button
+            v-if="editingCard === 'projects'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Proje ekle"
+            title="Proje ekle"
+            @click="startAddProject"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <span class="field__label">Projeler</span>
+              <form v-if="editingCard === 'projects'" class="section-box stack" @submit.prevent="saveProject">
+                <div class="field-grid">
+                  <label class="field">
+                    <span class="field__label">Proje adı</span>
+                    <input v-model="projectForm.name" class="input" maxlength="160" placeholder="JoBridge Platform" required />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Proje bağlantısı</span>
+                    <input v-model="projectForm.url" class="input" type="url" maxlength="500" placeholder="https://github.com/..." />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Teknolojiler (virgülle ayır)</span>
+                    <input v-model="projectForm.technologiesText" class="input" placeholder="Vue.js, Node.js, MySQL" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Başlangıç (YYYY-AA)</span>
+                    <input v-model="projectForm.startMonth" class="input" type="month" />
+                  </label>
+                  <label v-if="!projectForm.isCurrent" class="field">
+                    <span class="field__label">Bitiş (YYYY-AA)</span>
+                    <input v-model="projectForm.endMonth" class="input" type="month" />
+                  </label>
+                </div>
+                <label class="consent-row">
+                  <input v-model="projectForm.isCurrent" type="checkbox" />
+                  <span>Halen devam ediyor</span>
+                </label>
+                <label class="field">
+                  <span class="field__label">Açıklama</span>
+                  <textarea v-model="projectForm.description" class="textarea" rows="3" maxlength="2000" placeholder="Projenin amacı ve katkınız…" />
+                </label>
+                <div class="card-edit-actions">
+                  <button
+                    v-if="editingProjectId"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="savingProject"
+                    @click="removeProject(editingProjectId)"
+                  >
+                    Sil
+                  </button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingProject">
+                    {{ savingProject ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+              <div v-else-if="profile?.projects?.length" class="exp-list">
+                <div v-for="proj in profile.projects" :key="proj.id" class="section-box exp-item exp-item--hoverable">
+                  <div class="exp-item__body">
+                    <div class="exp-item__head">
+                      <div>
+                        <div class="exp-item__title">{{ proj.name }}</div>
+                        <a v-if="proj.url" :href="proj.url" target="_blank" rel="noopener noreferrer" class="text-link small">{{ proj.url }}</a>
+                      </div>
+                      <span v-if="proj.startMonth" class="exp-item__dates">
+                        {{ proj.startMonth }} - {{ proj.isCurrent ? 'Devam' : proj.endMonth || '' }}
+                      </span>
+                    </div>
+                    <div v-if="proj.technologies?.length" class="skills" style="margin-top: 8px">
+                      <span v-for="tech in proj.technologies" :key="tech" class="skill">{{ tech }}</span>
+                    </div>
+                    <p v-if="proj.description" class="exp-item__desc">{{ proj.description }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn exp-item__edit"
+                    aria-label="Projeyi düzenle"
+                    title="Projeyi düzenle"
+                    @click="startEditProject(proj)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="section-box">
+                <p class="muted small" style="margin: 0">Henüz proje eklenmedi.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sertifikalar -->
+        <section ref="certificatesCardRef" class="identity-hero experience-hero">
+          <button
+            v-if="editingCard === 'certificates'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Sertifika ekle"
+            title="Sertifika ekle"
+            @click="startAddCertificate"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <span class="field__label">Sertifikalar</span>
+              <form v-if="editingCard === 'certificates'" class="section-box stack" @submit.prevent="saveCertificate">
+                <div class="field-grid">
+                  <label class="field">
+                    <span class="field__label">Sertifika adı</span>
+                    <input v-model="certForm.name" class="input" maxlength="160" placeholder="AWS Certified Developer" required />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Veren kurum</span>
+                    <input v-model="certForm.issuer" class="input" maxlength="160" placeholder="Amazon Web Services" required />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Alınma tarihi</span>
+                    <input v-model="certForm.issueMonth" class="input" type="month" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Geçerlilik sonu</span>
+                    <input v-model="certForm.expirationMonth" class="input" type="month" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Yeterlilik kimliği</span>
+                    <input v-model="certForm.credentialId" class="input" maxlength="120" placeholder="ABC-12345" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Doğrulama URL</span>
+                    <input v-model="certForm.credentialUrl" class="input" type="url" maxlength="500" placeholder="https://..." />
+                  </label>
+                </div>
+                <div class="card-edit-actions">
+                  <button
+                    v-if="editingCertificateId"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="savingCertificate"
+                    @click="removeCertificate(editingCertificateId)"
+                  >
+                    Sil
+                  </button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCertificate">
+                    {{ savingCertificate ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+              <div v-else-if="profile?.certificates?.length" class="exp-list">
+                <div v-for="cert in profile.certificates" :key="cert.id" class="section-box exp-item exp-item--hoverable">
+                  <div class="exp-item__body">
+                    <div class="exp-item__head">
+                      <div>
+                        <div class="exp-item__title">{{ cert.name }}</div>
+                        <div class="exp-item__sub">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></div>
+                        <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
+                      </div>
+                      <span v-if="cert.issueMonth" class="exp-item__dates">
+                        {{ cert.issueMonth }}<template v-if="cert.expirationMonth"> - {{ cert.expirationMonth }}</template>
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn exp-item__edit"
+                    aria-label="Sertifikayı düzenle"
+                    title="Sertifikayı düzenle"
+                    @click="startEditCertificate(cert)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="section-box">
+                <p class="muted small" style="margin: 0">Henüz sertifika eklenmedi.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Diller -->
+        <section ref="languagesCardRef" class="identity-hero experience-hero">
+          <button
+            v-if="editingCard === 'languages'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Dil ekle"
+            title="Dil ekle"
+            @click="startAddLanguage"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <span class="field__label">Diller</span>
+              <form v-if="editingCard === 'languages'" class="section-box stack" @submit.prevent="saveLanguage">
+                <div class="field-grid">
+                  <label class="field">
+                    <span class="field__label">Dil</span>
+                    <input v-model="langForm.language" class="input" maxlength="100" placeholder="İngilizce" required />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Seviye</span>
+                    <select v-model="langForm.proficiency" class="input">
+                      <option value="native">Ana dil</option>
+                      <option value="fluent">Akıcı</option>
+                      <option value="advanced">İleri</option>
+                      <option value="intermediate">Orta</option>
+                      <option value="beginner">Başlangıç</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="card-edit-actions">
+                  <button
+                    v-if="editingLanguageId"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="savingLanguage"
+                    @click="removeLanguage(editingLanguageId)"
+                  >
+                    Sil
+                  </button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingLanguage">
+                    {{ savingLanguage ? 'Kaydediliyor…' : 'Kaydet' }}
+                  </button>
+                </div>
+              </form>
+              <div v-else-if="profile?.languages?.length" class="exp-list">
+                <div v-for="lang in profile.languages" :key="lang.id" class="section-box exp-item exp-item--hoverable">
+                  <div class="exp-item__body">
+                    <div class="exp-item__head">
+                      <div class="exp-item__title">{{ lang.language }}</div>
+                      <span class="exp-item__dates">{{ LANGUAGE_PROFICIENCY_LABELS[lang.proficiency] ?? lang.proficiency }}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn exp-item__edit"
+                    aria-label="Dili düzenle"
+                    title="Dili düzenle"
+                    @click="startEditLanguage(lang)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="section-box">
+                <p class="muted small" style="margin: 0">Henüz dil bilgisi eklenmedi.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bağlantılar (kart dışı bağlantılar bloğu) -->
+        <section ref="linksCardRef" class="identity-hero links-hero">
+          <button
+            v-if="editingCard === 'links'"
+            type="button"
+            class="panel__edit-btn is-active identity-hero__close"
+            aria-label="Düzenlemeyi kapat"
+            title="Düzenlemeyi kapat"
+            @click="cancelEditing"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <button
+            v-else-if="hasLinksInfo"
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Bağlantıları düzenle"
+            title="Bağlantıları düzenle"
+            @click="startEditing('links')"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Bağlantı ekle"
+            title="Bağlantı ekle"
+            @click="startEditing('links')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+
+          <div class="identity-hero__body">
+            <div v-if="editingCard !== 'links'" class="links-hero__view">
+              <span class="field__label">Bağlantılar</span>
+              <div class="section-box">
+                <dl v-if="hasLinksInfo" class="profile-kv-grid">
+                  <div v-if="profile?.githubUrl" data-flip-id="lnk-gh" class="profile-kv">
+                    <dt>GitHub</dt>
+                    <dd>
+                      <a :href="profile.githubUrl" target="_blank" rel="noopener noreferrer" class="text-link">
+                        {{ profile.githubUrl }}
+                      </a>
+                    </dd>
+                  </div>
+                  <div v-if="profile?.linkedinUrl" data-flip-id="lnk-li" class="profile-kv">
+                    <dt>LinkedIn</dt>
+                    <dd>
+                      <a :href="profile.linkedinUrl" target="_blank" rel="noopener noreferrer" class="text-link">
+                        {{ profile.linkedinUrl }}
+                      </a>
+                    </dd>
+                  </div>
+                </dl>
+                <p v-else class="muted small" style="margin: 0">Henüz GitHub veya LinkedIn bağlantısı eklenmedi.</p>
+              </div>
+            </div>
+            <form v-else class="stack" @submit.prevent="saveCard('links')">
+              <span class="field__label">Bağlantılar</span>
+              <label data-flip-id="lnk-gh" class="field">
+                <span class="field__label">GitHub</span>
+                <input v-model="form.githubUrl" class="input" type="url" maxlength="500" placeholder="https://github.com/..." />
+              </label>
+              <label data-flip-id="lnk-li" class="field">
+                <span class="field__label">LinkedIn</span>
+                <input ref="linkedinInput" v-model="form.linkedinUrl" class="input" type="url" maxlength="500" placeholder="https://linkedin.com/in/..." />
+              </label>
+              <div class="card-edit-actions">
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'links'">
+                  {{ savingCard === 'links' ? 'Kaydediliyor…' : 'Kaydet' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      <aside v-if="cvPreviewOpen" class="rail profile-cv-preview-rail">
+        <div class="rail-card stack">
+          <div class="profile-todo-head">
+            <p class="rail-card__label">CV Önizleme</p>
+            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" title="Kapat" @click="closeCvPreview">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="stack-sm">
+            <label class="field">
+              <span class="field__label">CV Adı</span>
+              <input v-model="cvCustomName" class="input" maxlength="120" placeholder="Ad Soyad - CV" />
+            </label>
+            <label class="field">
+              <span class="field__label">Ünvan / Başlık</span>
+              <input v-model="cvCustomHeadline" class="input" maxlength="200" placeholder="Yazılım Geliştirici" />
+            </label>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <button type="button" class="btn btn--sm btn--ghost" :disabled="cvPreviewLoading" @click="loadCvPreviewPdf">
+                {{ cvPreviewLoading ? 'Güncelleniyor…' : 'Önizlemeyi Güncelle' }}
+              </button>
+              <button type="button" class="btn btn--sm btn--primary" :disabled="downloadingProfileCv" @click="downloadProfileCv">
+                {{ downloadingProfileCv ? 'Hazırlanıyor…' : 'CV İndir' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="cvPreviewLoading" class="skeleton" style="height: 460px; border-radius: 10px"></div>
+          <iframe v-else-if="cvPdfBlobUrl" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
+        </div>
+      </aside>
+
+      <aside v-else class="rail profile-todo-rail" :class="{ 'is-complete': isProfileComplete }" :aria-hidden="isProfileComplete">
         <div class="rail-card">
-          <p class="rail-card__label">Masa notu</p>
-          <p class="small muted">
-            Profil, CV'lerinin yerine geçmez. Başvurularda CV ve uyum skoru kullanılır;
-            profil işverenin ilk bakışta gördüğü özeti tamamlar.
-          </p>
-          <router-link to="/cvs" class="text-link small" style="display: inline-block; margin-top: 14px">
-            CV'lerime git <span class="arrow">→</span>
-          </router-link>
+          <div class="profile-todo-head">
+            <p class="rail-card__label">Profil tamamlama</p>
+            <span class="mono small">{{ completedCount }}/{{ totalTodoCount }}</span>
+          </div>
+
+          <div class="profile-todo-bar" aria-hidden="true">
+            <span :style="{ width: `${completionPercent}%` }"></span>
+          </div>
+
+          <ul class="profile-todo-list">
+            <li v-for="item in todoItems" :key="item.key">
+              <button
+                type="button"
+                class="profile-todo-item"
+                :class="{ 'is-done': item.done }"
+                :tabindex="isProfileComplete ? -1 : 0"
+                @click="item.action()"
+              >
+                <span class="profile-todo-box" aria-hidden="true">
+                  <svg v-if="item.done" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </span>
+                <span class="profile-todo-label">{{ item.label }}</span>
+                <span v-if="!item.done" class="profile-todo-arrow" aria-hidden="true">→</span>
+              </button>
+
+              <div v-if="item.subItems?.length" class="todo-sub-collapse" :class="{ 'is-open': item.done }">
+                <div class="todo-sub-collapse__inner">
+                  <ul class="profile-todo-sublist">
+                    <li v-for="sub in item.subItems" :key="sub.key">
+                      <button
+                        type="button"
+                        class="profile-todo-item profile-todo-item--sub"
+                        :class="{ 'is-done': sub.done }"
+                        :tabindex="isProfileComplete || !item.done ? -1 : 0"
+                        @click="sub.action()"
+                      >
+                        <span class="profile-todo-box" aria-hidden="true">
+                          <svg v-if="sub.done" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                        </span>
+                        <span class="profile-todo-label">{{ sub.label }}</span>
+                        <span v-if="!sub.done" class="profile-todo-arrow" aria-hidden="true">→</span>
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </li>
+          </ul>
         </div>
       </aside>
     </div>
+
+    <el-dialog
+      v-model="verifyModalOpen"
+      title="E-posta doğrulama"
+      width="min(420px, 92vw)"
+      align-center
+    >
+      <div class="stack">
+        <p class="small muted" style="margin: 0">
+          <strong>{{ profile?.email || auth.user?.email }}</strong> adresine gelen 6 haneli kodu gir. Kod 10 dakika geçerlidir.
+        </p>
+
+        <label class="field">
+          <span class="field__label">6 haneli doğrulama kodu</span>
+          <input
+            :value="verifyCode"
+            class="input"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="000000"
+            @input="onVerifyCodeInput"
+            @keyup.enter="submitEmailVerification"
+          />
+        </label>
+
+        <div class="verify-dialog-actions">
+          <button
+            type="button"
+            class="text-link small"
+            :disabled="resendingCode || verifyCooldown > 0"
+            @click="sendVerificationCode"
+          >
+            {{
+              verifyCooldown > 0
+                ? `Tekrar gönder (${verifyCooldown}s)`
+                : resendingCode
+                  ? 'Gönderiliyor…'
+                  : 'Doğrulama kodu gönder'
+            }}
+          </button>
+          <button
+            type="button"
+            class="btn btn--accent"
+            :disabled="verifyingEmail"
+            @click="submitEmailVerification"
+          >
+            {{ verifyingEmail ? 'Doğrulanıyor…' : 'Doğrula' }}
+          </button>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.profile-cards-stack {
+  gap: 6px;
+}
+
+.identity-hero {
+  position: relative;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  padding: 10px 20px;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.identity-hero--editing {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.identity-hero__close {
+  position: absolute;
+  top: 10px;
+  right: 20px;
+  z-index: 2;
+}
+
+.identity-hero__body {
+  padding: 0;
+}
+
+.identity-hero__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-right: 42px;
+}
+
+.identity-hero__row .profile-photo-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-avatar--hero {
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  min-height: 68px;
+  display: block;
+  font-size: 1.35rem;
+}
+
+.identity-hero__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.identity-hero__name {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.identity-hero__headline {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.identity-hero__name-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 9px);
+  margin: -3px 0 -3px -9px;
+}
+
+.identity-inline-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.identity-inline-input::placeholder {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.identity-inline-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.identity-inline-input--name {
+  flex: 1;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.identity-inline-input--headline {
+  display: block;
+  width: calc(100% + 9px);
+  margin: 6px 0 -3px -9px;
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.identity-hero__edit {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  opacity: 0;
+  transform: translateX(4px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.identity-hero:hover .identity-hero__edit,
+.identity-hero:focus-within .identity-hero__edit {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .identity-hero__edit {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .identity-hero__edit {
+    transition: none;
+  }
+}
+
+.panel__edit-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.panel__edit-btn:hover,
+.panel__edit-btn.is-active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.panel__edit-btn.is-active:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.profile-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .profile-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.profile-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profile-kv--full {
+  grid-column: 1 / -1;
+}
+
+.profile-kv dt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.profile-kv dd {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.contact-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.contact-list__row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.contact-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.contact-row__label-wrap,
+.contact-row__value-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.contact-row__value {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.visibility-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.pill--icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--success);
+}
+
+.pill--icon svg {
+  display: block;
+}
+
+.type-chip {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.address-hero__view,
+.summary-hero__view,
+.contact-hero__view,
+.experience-hero__wrap,
+.experience-hero__view,
+.education-hero__wrap,
+.links-hero__view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 42px;
+}
+
+.address-hero__text {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.summary-hero__box,
+.section-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.address-hero__preview {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.sensitive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.textarea-counter-wrap {
+  position: relative;
+}
+
+.textarea--autogrow {
+  display: block;
+  min-height: 58px;
+  max-height: 144px;
+  padding-bottom: 24px;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: auto;
+}
+
+.textarea-counter {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.65;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.sensitive-field__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.select--compact {
+  width: auto;
+  min-width: 0;
+  min-height: 26px;
+  height: 26px;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  line-height: 1.2;
+  border-radius: 6px;
+}
+
+.slug-input-wrap {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.phone-input-group {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.phone-code-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-flag {
+  width: 18px !important;
+  height: 13px !important;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background-size: cover;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .phone-input-group {
+    grid-template-columns: 1fr;
+  }
+}
+
+.birthday-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.month-year-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .birthday-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.slug-input-prefix {
+  padding: 0 10px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.slug-input-wrap .input {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.card-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.card-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 2px 0;
+}
+
+.card-empty-state p {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.btn--verify-warn {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #111827;
+  font-weight: 600;
+}
+
+.btn--verify-warn:hover {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+.verify-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.split--profile {
+  transition:
+    grid-template-columns 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    gap 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.split--profile.is-complete {
+  grid-template-columns: minmax(0, 1fr) 0px;
+  gap: 0;
+}
+
+.split--profile.has-cv-preview {
+  grid-template-columns: minmax(0, 1fr) 460px;
+}
+
+.cv-pdf-frame {
+  width: 100%;
+  height: 520px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.profile-todo-rail {
+  overflow: hidden;
+  transition:
+    opacity 240ms ease,
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.profile-todo-rail .rail-card {
+  width: 340px;
+}
+
+.profile-todo-rail.is-complete {
+  opacity: 0;
+  transform: translateX(18px) scale(0.96);
+  pointer-events: none;
+}
+
+@media (max-width: 960px) {
+  .split--profile.is-complete {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-todo-rail {
+    max-height: 800px;
+  }
+
+  .profile-todo-rail .rail-card {
+    width: 100%;
+  }
+
+  .profile-todo-rail.is-complete {
+    max-height: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+
+.todo-sub-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.todo-sub-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.todo-sub-collapse__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.profile-todo-sublist {
+  list-style: none;
+  margin: 2px 0 4px 16px;
+  padding: 0 0 0 10px;
+  border-left: 1.5px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-todo-item--sub {
+  font-size: 0.8rem;
+  padding: 6px 8px;
+}
+
+.profile-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-todo-head .rail-card__label {
+  margin: 0;
+}
+
+.profile-todo-bar {
+  margin-top: 10px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.profile-todo-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.profile-todo-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-todo-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.profile-todo-item:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.profile-todo-box {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1.5px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.profile-todo-item.is-done .profile-todo-box {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #ffffff;
+}
+
+.profile-todo-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-todo-item.is-done .profile-todo-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.profile-todo-arrow {
+  font-size: 0.82rem;
+  color: var(--muted);
+  transition: transform 150ms ease, color 150ms ease;
+}
+
+.profile-todo-item:hover .profile-todo-arrow {
+  color: var(--ink);
+  transform: translateX(2px);
+}
+
+.profile-avatar-btn {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.profile-avatar-btn .profile-avatar {
+  transition: filter 180ms ease;
+}
+
+.profile-avatar-btn:hover .profile-avatar {
+  filter: brightness(0.5);
+}
+
+.profile-avatar-btn__overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(9, 13, 22, 0.38);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.profile-avatar-btn:hover .profile-avatar-btn__overlay,
+.profile-avatar-btn:focus-visible .profile-avatar-btn__overlay {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-avatar-btn .profile-avatar,
+  .profile-avatar-btn__overlay {
+    transition: none;
+  }
+}
+
+.photo-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  padding-right: 42px;
+}
+
+@media (max-width: 680px) {
+  .photo-editor {
+    grid-template-columns: 1fr;
+  }
+}
+
+.photo-editor__stage {
+  position: relative;
+  min-height: 240px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line-strong);
+  background: #0b1220;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.photo-editor__stage.is-drag-over {
+  border-color: var(--accent);
+  background: #0f1b33;
+}
+
+.photo-editor__canvas-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  max-height: 300px;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.photo-editor__img {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.crop-circle {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 9999px rgba(9, 13, 22, 0.64);
+  cursor: grab;
+  touch-action: none;
+}
+
+.crop-circle:active {
+  cursor: grabbing;
+}
+
+.crop-circle__resize {
+  position: absolute;
+  right: 8%;
+  bottom: 8%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  cursor: nwse-resize;
+}
+
+.photo-editor__empty {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  border: 0;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.86);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.photo-editor__empty small {
+  color: rgba(248, 250, 252, 0.56);
+}
+
+.photo-editor__controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 100%;
+}
+
+.drive-import-box {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.crop-slider {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.end-date-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.end-date-collapse {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.end-date-collapse.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+  margin-bottom: -8px;
+  pointer-events: none;
+}
+
+.end-date-collapse__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.exp-current-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.end-date-collapse:not(.is-collapsed) + .exp-current-check {
+  min-height: 0;
+}
+
+.end-date-collapse.is-collapsed + .exp-current-check {
+  margin-top: 25px;
+}
+
+@media (max-width: 680px) {
+  .end-date-collapse.is-collapsed + .exp-current-check {
+    margin-top: 0;
+    min-height: 0;
+  }
+}
+
+.exp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exp-item {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.exp-item--row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.exp-item__body {
+  flex: 1;
+  min-width: 0;
+  transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.exp-item:hover .exp-item__body,
+.exp-item:focus-within .exp-item__body {
+  padding-right: 36px;
+}
+
+.exp-item__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.exp-item__dates {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.exp-item__edit {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateY(-50%) translateX(4px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+
+.exp-item:hover .exp-item__edit,
+.exp-item:focus-within .exp-item__edit {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .exp-item__body {
+    padding-right: 36px;
+  }
+
+  .exp-item__edit {
+    opacity: 1;
+    transform: translateY(-50%);
+    pointer-events: auto;
+  }
+}
+
+.exp-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.exp-item__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exp-item__title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.exp-item__meta {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.exp-item__sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.exp-item__desc {
+  margin: 8px 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+.card-swap-enter-active,
+.card-swap-leave-active {
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+}
+
+.card-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-swap-enter-active,
+  .card-swap-leave-active {
+    transition: none;
+  }
+}
+
+.identity-hero__cv-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 28px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .identity-hero__cv-actions {
+    margin-left: 0;
+    margin-right: 0;
+    width: 100%;
+  }
+}
+
+.skill-remove {
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.7;
+}
+
+.skill-remove:hover {
+  opacity: 1;
+}
+</style>
