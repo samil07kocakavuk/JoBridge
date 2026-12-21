@@ -189,7 +189,7 @@ onMounted(load);
             <div class="timeline">
               <div v-for="(item, index) in cv.education" :key="index" class="timeline__item">
                 <div class="timeline__date">
-                  {{ item.startDate || '—' }}<br />{{ item.endDate || '—' }}
+                  {{ item.startDate || '—' }}<br />{{ item.endDate || 'Devam' }}
                 </div>
                 <div>
                   <div class="timeline__role">{{ item.school || 'Okul belirtilmedi' }}</div>
