@@ -42,6 +42,15 @@ export const profileUpdateSchema = z.object({
   linkedinUrl: optionalUrl,
   githubUrl: optionalUrl,
   portfolioUrl: optionalUrl,
+  customLinks: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, 'Platform adı gerekli').max(60, 'Platform adı çok uzun'),
+        url: z.string().trim().url('Geçerli bir URL gir').max(500, 'URL çok uzun')
+      })
+    )
+    .max(20)
+    .optional(),
   websiteType: z.enum(['blog', 'company', 'other', 'personal', 'portfolio']).optional(),
   isSeeking: z.boolean().optional(),
   privacy: z
