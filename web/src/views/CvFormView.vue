@@ -200,6 +200,14 @@ async function load() {
   }
 }
 
+function goBack() {
+  if (isEdit.value) {
+    router.push({ name: 'cv-detail', params: { id: id.value } });
+  } else {
+    router.push({ name: 'cvs' });
+  }
+}
+
 async function submit() {
   saving.value = true;
   try {
@@ -276,7 +284,7 @@ onBeforeUnmount(() => {
       lead="PDF/DOCX/TXT yükle; Gemini alanları çıkarsın. Kaydetmeden önce önizlemeden kontrol edebilirsin."
     >
       <template #actions>
-        <button type="button" class="btn btn--ghost" @click="router.push({ name: 'cvs' })">Geri</button>
+        <button type="button" class="btn btn--ghost" @click="goBack">Geri</button>
       </template>
     </PageHeader>
 
@@ -576,7 +584,7 @@ onBeforeUnmount(() => {
       </section>
 
       <div class="form-actions">
-        <button type="button" class="btn btn--ghost" @click="router.push({ name: 'cvs' })">İptal</button>
+        <button type="button" class="btn btn--ghost" @click="goBack">İptal</button>
         <button type="submit" class="btn btn--accent" :disabled="saving">
           {{ saving ? 'Kaydediliyor…' : isEdit ? 'Güncelle' : 'Kaydet' }}
         </button>

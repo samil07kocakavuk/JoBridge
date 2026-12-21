@@ -122,7 +122,17 @@ export async function syncProfileToDefaultCv(candidateId, profile) {
     if (!active.isActive) {
       await cvRepository.deactivateAll(candidateId);
     }
-    return cvRepository.update(active.id, { ...patch, isActive: true });
+    const safePatch = {
+      ...patch,
+      headline: patch.headline || active.headline || null,
+      summary: patch.summary || active.summary || null,
+      skills: patch.skills?.length ? patch.skills : (active.skills ?? []),
+      experiences: patch.experiences?.length ? patch.experiences : (active.experiences ?? []),
+      education: patch.education?.length ? patch.education : (active.education ?? []),
+      projects: patch.projects?.length ? patch.projects : (active.projects ?? []),
+      isActive: true
+    };
+    return cvRepository.update(active.id, safePatch);
   }
 
   return cvRepository.create({
