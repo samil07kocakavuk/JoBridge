@@ -238,46 +238,6 @@ export function listCvs() {
   return apiFetch('/cvs');
 }
 
-export function previewCvImportAi(file) {
-  const form = new FormData();
-  form.append('file', file);
-  return apiFetch('/cvs/import/ai', { method: 'POST', body: form });
-}
-
-export function getCv(id) {
-  return apiFetch(`/cvs/${id}`);
-}
-
-export function createCv(data) {
-  return apiFetch('/cvs', { method: 'POST', body: data });
-}
-
-export function updateCv(id, data) {
-  return apiFetch(`/cvs/${id}`, { method: 'PATCH', body: data });
-}
-
-export function deleteCv(id) {
-  return apiFetch(`/cvs/${id}`, { method: 'DELETE' });
-}
-
-export function activateCv(id) {
-  return apiFetch(`/cvs/${id}/activate`, { method: 'POST' });
-}
-
-export function uploadCvFile(id, file) {
-  const form = new FormData();
-  form.append('file', file);
-  return apiFetch(`/cvs/${id}/file`, { method: 'POST', body: form });
-}
-
-export function getSoapSummary(id) {
-  return apiFetch(`/cvs/${id}/soap-summary`);
-}
-
-export function getGrpcAnalysis(id) {
-  return apiFetch(`/cvs/${id}/grpc-analysis`);
-}
-
 export function listJobs(params = {}) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
