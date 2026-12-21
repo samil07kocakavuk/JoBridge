@@ -9,10 +9,14 @@ import {
   getJob,
   getJobMatch,
   listApplications,
+  previewJobAtsCv,
+  recordJobView,
   updateCv,
   withdrawApplication
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useViewedJobs } from '../composables/useViewedJobs';
+import AtsCvPreviewModal from '../components/AtsCvPreviewModal.vue';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -22,6 +26,7 @@ import PublicHeader from '../components/PublicHeader.vue';
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { markJobViewed } = useViewedJobs();
 
 const job = ref(null);
 const loading = ref(true);
@@ -34,6 +39,24 @@ const tailoring = ref(false);
 const tailorApplying = ref(false);
 const tailorDialogVisible = ref(false);
 const tailored = ref(null);
+const atsModalOpen = ref(false);
+const atsModalLoading = ref(false);
+const atsModalData = ref(null);
+
+async function openAtsPreview() {
+  if (!job.value?.id || !auth.isCandidate) return;
+  atsModalData.value = { atsCv: null, match: null, job: job.value };
+  atsModalOpen.value = true;
+  atsModalLoading.value = true;
+  try {
+    atsModalData.value = await previewJobAtsCv(job.value.id);
+  } catch (error) {
+    ElMessage.error(error.message);
+    atsModalOpen.value = false;
+  } finally {
+    atsModalLoading.value = false;
+  }
+}
 
 const isOwner = computed(
   () => auth.isEmployer && job.value?.source === 'internal' && job.value?.employerId === auth.user?.id
@@ -48,6 +71,10 @@ async function load() {
   loading.value = true;
   try {
     job.value = await getJob(route.params.id);
+    markJobViewed(job.value?.id || route.params.id);
+    if (auth.isCandidate && job.value?.id) {
+      recordJobView(job.value.id).catch(() => {});
+    }
     await loadCandidateState();
   } catch (error) {
     ElMessage.error(error.message);
@@ -256,6 +283,16 @@ onMounted(load);
             <template v-else-if="match">
               <ScoreMeter :score="match.score" :components="match.components" tone="olive" />
 
+              <p class="small" style="margin-top: 10px">
+                <span class="pill pill--info mono">
+                  {{
+                    match.totalApplicants === 0
+                      ? 'Henüz başvuru yok — ilk başvuran sen olabilirsin'
+                      : `${match.totalApplicants} başvuru arasında #${match.rank}`
+                  }}
+                </span>
+              </p>
+
               <div class="stack-sm" style="margin-top: 16px">
                 <SkillList :skills="match.matchedSkills ?? []" variant="match" label="Eşleşen" />
                 <SkillList :skills="match.missingSkills ?? []" variant="missing" label="Eksik" />
@@ -277,6 +314,13 @@ onMounted(load);
               </div>
 
               <div class="rail-actions">
+                <button
+                  type="button"
+                  class="btn btn--sm btn--block"
+                  @click="openAtsPreview"
+                >
+                  ATS CV Oluştur
+                </button>
                 <button
                   type="button"
                   class="btn btn--sm btn--ghost btn--block"
@@ -307,9 +351,9 @@ onMounted(load);
             </template>
 
             <template v-else>
-              <p class="small" style="margin-top: 10px">{{ matchError || 'Uyum skoru için CV gerekli.' }}</p>
-              <router-link to="/cvs/new" class="btn btn--sm btn--block" style="margin-top: 14px">
-                CV oluştur
+              <p class="small" style="margin-top: 10px">{{ matchError || 'Uyum skoru için profil bilgilerinizi doldurun.' }}</p>
+              <router-link to="/profile" class="btn btn--sm btn--block" style="margin-top: 14px">
+                Profili düzenle
               </router-link>
             </template>
           </div>
@@ -412,6 +456,14 @@ onMounted(load);
       </el-dialog>
     </template>
     </div>
+    <AtsCvPreviewModal
+      :open="atsModalOpen"
+      :loading="atsModalLoading"
+      :ats-cv="atsModalData?.atsCv"
+      :match="atsModalData?.match"
+      :job="atsModalData?.job"
+      @close="atsModalOpen = false"
+    />
   </div>
 </template>
 
