@@ -155,7 +155,7 @@ onMounted(load);
             <div class="section__head">
               <h2 class="section__title"><span class="section__index">01</span> Özet</h2>
             </div>
-            <p v-if="cv.summary" style="white-space: pre-wrap">{{ cv.summary }}</p>
+            <p v-if="cv.summary" class="detail-body" style="white-space: pre-wrap">{{ cv.summary }}</p>
             <p v-else class="muted">Özet girilmedi.</p>
             <div style="margin-top: 18px">
               <SkillList :skills="cv.skills ?? []" label="Yetkinlikler" />
