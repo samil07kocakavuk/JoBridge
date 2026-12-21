@@ -449,7 +449,7 @@ async function submit() {
             >
               <span class="role-card__index">Aday</span>
               <strong>İş arıyorum</strong>
-              <span class="muted small" style="display: block; margin-top: 2px">CV oluştur, eşleş, başvur.</span>
+              <span class="muted small" style="display: block; margin-top: 2px">Profilini tamamla, eşleş, başvur.</span>
             </button>
             <button
               type="button"

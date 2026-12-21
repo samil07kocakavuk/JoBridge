@@ -932,7 +932,7 @@ async function confirmDeleteAccount() {
             <div class="landing__footer-col">
               <h4>{{ footerCopy.audience }}</h4>
               <router-link to="/jobs">{{ footerCopy.exploreJobs }}</router-link>
-              <router-link v-if="auth.isCandidate" to="/cvs/new">{{ footerCopy.createCv }}</router-link>
+              <router-link v-if="auth.isCandidate" to="/profile">{{ footerCopy.createCv }}</router-link>
               <router-link :to="auth.isEmployer ? '/jobs/new' : '/employer-start'">{{ footerCopy.postJob }}</router-link>
             </div>
 
