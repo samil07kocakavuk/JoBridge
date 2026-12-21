@@ -23,10 +23,13 @@ test('candidate catalog exposes apply but not interview scheduling', () => {
   const names = getToolCatalog('candidate').map((tool) => tool.name);
   assert.ok(names.includes('apply_to_job'));
   assert.ok(names.includes('list_my_applications'));
-  assert.ok(names.includes('list_my_cvs'));
-  assert.ok(names.includes('get_my_cv'));
-  assert.ok(names.includes('create_cv'));
-  assert.ok(names.includes('delete_cv'));
+  assert.ok(names.includes('get_my_profile'));
+  assert.ok(names.includes('assist_profile'));
+  assert.ok(names.includes('tailor_profile'));
+  assert.equal(names.includes('list_my_cvs'), false);
+  assert.equal(names.includes('get_my_cv'), false);
+  assert.equal(names.includes('create_cv'), false);
+  assert.equal(names.includes('delete_cv'), false);
   assert.ok(names.includes('withdraw_application'));
   assert.ok(names.includes('list_my_interviews'));
   assert.ok(names.includes('list_my_conversations'));
