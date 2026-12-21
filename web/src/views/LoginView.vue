@@ -18,6 +18,7 @@ const mode = ref(route.query.mode === 'register' ? 'register' : 'login');
 const loading = ref(false);
 const error = ref('');
 const showPassword = ref(false);
+const showConfirmPassword = ref(false);
 const legalOpen = ref(false);
 const legalDoc = ref('kvkk');
 
@@ -95,6 +96,7 @@ const isForgot = computed(() => mode.value === 'forgot');
 const forgotStep = ref('email');
 const resetCode = ref('');
 const passwordVisible = computed(() => (showPassword.value ? 'text' : 'password'));
+const confirmPasswordVisible = computed(() => (showConfirmPassword.value ? 'text' : 'password'));
 
 function switchMode(next) {
   mode.value = next;
@@ -104,6 +106,7 @@ function switchMode(next) {
   resetCode.value = '';
   forgotStep.value = 'email';
   showPassword.value = false;
+  showConfirmPassword.value = false;
 }
 
 function validate() {
@@ -392,14 +395,23 @@ async function submit() {
 
           <label class="field">
             <span class="field__label">Yeni şifre tekrar</span>
-            <input
-              v-model="form.confirm"
-              class="input input--lg"
-              :type="passwordVisible"
-              autocomplete="new-password"
-              placeholder="Yeni şifreyi tekrar girin"
-              required
-            />
+            <span class="password-wrap">
+              <input
+                v-model="form.confirm"
+                class="input input--lg"
+                :type="confirmPasswordVisible"
+                autocomplete="new-password"
+                placeholder="Yeni şifreyi tekrar girin"
+                required
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                @click="showConfirmPassword = !showConfirmPassword"
+              >
+                {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
+              </button>
+            </span>
           </label>
         </template>
 
@@ -407,14 +419,23 @@ async function submit() {
 
         <label v-if="isRegister" class="field">
           <span class="field__label">Şifre tekrar</span>
-          <input
-            v-model="form.confirm"
-            class="input input--lg"
-            :type="passwordVisible"
-            autocomplete="new-password"
-            placeholder="Şifreyi tekrar girin"
-            required
-          />
+          <span class="password-wrap">
+            <input
+              v-model="form.confirm"
+              class="input input--lg"
+              :type="confirmPasswordVisible"
+              autocomplete="new-password"
+              placeholder="Şifreyi tekrar girin"
+              required
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              @click="showConfirmPassword = !showConfirmPassword"
+            >
+              {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
+            </button>
+          </span>
         </label>
 
         <div v-if="isRegister" class="field">
