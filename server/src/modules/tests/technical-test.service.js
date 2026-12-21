@@ -4,9 +4,10 @@ import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { generateJson } from '../../integrations/gemini/client.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
-import { cvRepository } from '../cv/cv.repository.js';
+import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
+import { profileService } from '../profile/profile.service.js';
 import { evaluateTechnicalTestGrpc } from '../../grpc/cv-grpc-client.js';
 
 const MAX_ATTEMPTS = 2;
@@ -153,13 +154,13 @@ async function generateLlmQuestionIds(application, candidateId, limit = 6) {
   if (!config.gemini.apiKey) return [];
 
   try {
-    const [job, cvs] = await Promise.all([
+    const [job, profile] = await Promise.all([
       jobsRepository.findById(application.jobId),
-      cvRepository.listByCandidate(candidateId)
+      profileService.getProfile(candidateId)
     ]);
     if (!job) return [];
 
-    const cv = cvs.find((item) => item.id === application.cvId) ?? cvs.find((item) => item.isActive) ?? cvs[0];
+    const cv = profile ? buildAtsCvFromProfile(profile) : (application.cvSnapshot ?? null);
     const parsed = await generateJson({
       systemInstruction: `Sen teknik mülakat ve yetkinlik doğrulama testi hazırlayan kıdemli bir mühendissin.
 İlanın gereksinimleri ile adayın CV'sindeki teknolojilerin kesişimine göre ${limit} adet özgün teknik soru üret.

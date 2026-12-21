@@ -2,8 +2,8 @@ import { AppError } from '../../lib/errors.js';
 import { generateJson } from '../../integrations/gemini/client.js';
 import * as jobsService from '../jobs/jobs.service.js';
 import * as applicationsService from '../applications/applications.service.js';
-import * as cvService from '../cv/cv.service.js';
-import { cvRepository } from '../cv/cv.repository.js';
+import { profileService } from '../profile/profile.service.js';
+import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 
 function clean(value, max) {
   if (value == null) return null;
@@ -185,28 +185,39 @@ Sadece JSON döndür.
   return { summary: clean(parsed.summary, 1000) || '', cv: result.cv, jobs };
 }
 
-export async function assistCv(candidateId, { cvId, prompt } = {}) {
-  let cv;
-  if (cvId) {
-    cv = await cvService.getCv(candidateId, cvId);
-  } else {
-    const cvs = await cvRepository.listByCandidate(candidateId);
-    cv = cvs.find((item) => item.isActive) ?? cvs[0];
+async function requireProfileCv(candidateId) {
+  const profile = await profileService.getProfile(candidateId);
+  if (!profile) {
+    throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
   }
-  if (!cv) throw new AppError('CV_REQUIRED', 'Önce bir CV oluştur', 400);
+  const cv = buildAtsCvFromProfile(profile);
+  const hasContent = Boolean(
+    cv.headline?.trim() ||
+    cv.summary?.trim() ||
+    cv.skills?.length ||
+    cv.experiences?.length ||
+    cv.education?.length
+  );
+  if (!hasContent) {
+    throw new AppError('CV_REQUIRED', 'Önce profil bilgilerinizi tamamlayın', 400);
+  }
+  return cv;
+}
+
+export async function assistCv(candidateId, { prompt } = {}) {
+  const cv = await requireProfileCv(candidateId);
 
   const parsed = await generateJson({
-    systemInstruction: `Sen bir CV editörüsün. Adayın mevcut CV'sini ve isteğini kullanarak yalnızca CV'deki gerçek bilgileri iyileştir.
+    systemInstruction: `Sen bir kariyer profili editörüsün. Adayın mevcut profil bilgilerini ve isteğini kullanarak yalnızca profildeki gerçek bilgileri iyileştir.
 Yeni şirket, tarih, eğitim veya yetkinlik uydurma. Eksik bilgiyi null bırak. Türkçe, profesyonel ve ölçülü yaz.
 Sadece JSON döndür.
 Şema: {"message":"kısa açıklama", "suggestions":{"headline":"","summary":"","skills":[""]}}`,
-    userPrompt: `CV: ${JSON.stringify({ title: cv.title, headline: cv.headline, summary: cv.summary, skills: cv.skills, experiences: cv.experiences })}\nİstek: ${prompt}`,
+    userPrompt: `Profil: ${JSON.stringify({ title: cv.title, headline: cv.headline, summary: cv.summary, skills: cv.skills, experiences: cv.experiences })}\nİstek: ${prompt}`,
     maxOutputTokens: 1600
   });
 
   return {
-    message: clean(parsed.message, 1000) || 'CV için öneriler hazır.',
-    cvId: cv.id,
+    message: clean(parsed.message, 1000) || 'Profil için öneriler hazır.',
     suggestions: {
       headline: clean(parsed.suggestions?.headline, 200) ?? null,
       summary: cleanLong(parsed.suggestions?.summary, 4000) ?? null,
@@ -215,26 +226,18 @@ Sadece JSON döndür.
   };
 }
 
-export async function tailorCvForJob(candidateId, { jobId, cvId } = {}) {
-  let cv;
-  if (cvId) {
-    cv = await cvService.getCv(candidateId, cvId);
-  } else {
-    const cvs = await cvRepository.listByCandidate(candidateId);
-    cv = cvs.find((item) => item.isActive) ?? cvs[0];
-  }
-  if (!cv) throw new AppError('CV_REQUIRED', 'Önce bir CV oluştur', 400);
-
+export async function tailorCvForJob(candidateId, { jobId } = {}) {
+  const cv = await requireProfileCv(candidateId);
   const job = await jobsService.getJob(jobId);
 
   const parsed = await generateJson({
-    systemInstruction: `Sen halüsinasyonsuz çalışan bir CV adaptasyon uzmanısın.
-Adayın mevcut CV'sindeki gerçek bilgileri hedef ilanın diline ve önceliklerine göre uyarla.
+    systemInstruction: `Sen halüsinasyonsuz çalışan bir profil adaptasyon uzmanısın.
+Adayın mevcut profilindeki gerçek bilgileri hedef ilanın diline ve önceliklerine göre uyarla.
 KATI KURALLAR:
-1. Adayın CV'sinde hiç geçmeyen bir teknoloji, araç, şirket, pozisyon veya deneyim ASLA ekleme.
-2. Yalnızca CV'de var olan gerçek bilgiyi, projeleri ve sorumlulukları ilanın aradığı yetkinliklere göre öne çıkar.
-3. "skills" dizisinde sadece CV'de zaten var olan yetkinlikleri ilanla en alakalıdan başlayarak sırala; yeni yetkinlik ekleme.
-4. İlanda olup CV'de bulunmayan yetkinlikleri "missingSkills" alanında şeffafça listele.
+1. Adayın profilinde hiç geçmeyen bir teknoloji, araç, şirket, pozisyon veya deneyim ASLA ekleme.
+2. Yalnızca profilde var olan gerçek bilgiyi, projeleri ve sorumlulukları ilanın aradığı yetkinliklere göre öne çıkar.
+3. "skills" dizisinde sadece profilde zaten var olan yetkinlikleri ilanla en alakalıdan başlayarak sırala; yeni yetkinlik ekleme.
+4. İlanda olup profilde bulunmayan yetkinlikleri "missingSkills" alanında şeffafça listele.
 5. Türkçe, profesyonel ve net yaz. Sadece JSON döndür.
 Şema: {"message":"kısa özet", "suggestions":{"headline":"", "summary":"", "skills":[""]}, "highlightedExperiences":["öne çıkarılacak deneyim/proje notu"], "missingSkills":[""]}`,
     userPrompt: `Hedef İlan: ${JSON.stringify({
@@ -243,7 +246,7 @@ KATI KURALLAR:
       city: job.city,
       description: cleanLong(job.description, 2500),
       skills: job.skills
-    })}\nAdayın Mevcut CV'si: ${JSON.stringify({
+    })}\nAdayın Mevcut Profili: ${JSON.stringify({
       title: cv.title,
       headline: cv.headline,
       summary: cv.summary,

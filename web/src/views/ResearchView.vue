@@ -160,7 +160,7 @@ onMounted(load);
           </div>
 
           <div class="cluster" style="flex-wrap: wrap">
-            <span class="pill" :class="item.remote ? 'pill--success' : ''">{{ item.remote ? 'Uzaktan' : 'Yerinde' }}</span>
+            <span class="pill" :class="item.remote ? 'pill--success' : ''">{{ item.remote ? 'Uzaktan' : 'Ofis' }}</span>
             <span class="pill">{{ item.degreeLevel || 'Seviye belirtilmedi' }}</span>
             <span class="pill">{{ item.language || 'Dil belirtilmedi' }}</span>
             <span class="pill">{{ item.funding || 'Fon belirtilmedi' }}</span>

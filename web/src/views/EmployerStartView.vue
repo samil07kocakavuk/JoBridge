@@ -38,8 +38,8 @@ function validate() {
     error.value = 'Şirket e-postası gereklidir.';
     return false;
   }
-  if (form.password.length < 10) {
-    error.value = 'Şifre en az 10 karakter olmalıdır.';
+  if (form.password.length < 8) {
+    error.value = 'Şifre en az 8 karakter olmalıdır.';
     return false;
   }
   if (!isPasswordStrong(form.password)) {
@@ -114,7 +114,7 @@ async function submit() {
               minlength="10"
               maxlength="72"
               autocomplete="new-password"
-              placeholder="En az 10 karakter"
+              placeholder="En az 8 karakter"
               required
             />
           </label>

@@ -1263,6 +1263,11 @@
   padding-right: 72px;
 }
 
+.password-wrap .input::-ms-reveal,
+.password-wrap .input::-ms-clear {
+  display: none;
+}
+
 .password-toggle {
   position: absolute;
   right: 8px;
@@ -2550,6 +2555,8 @@
 .detail-body {
   line-height: 1.65;
   color: var(--ink-2);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 

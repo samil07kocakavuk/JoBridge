@@ -36,14 +36,14 @@ async function resolveCv(candidateId, cvId) {
     return cv;
   }
 
-  const cvs = await cvRepository.listByCandidate(candidateId);
-  let active = cvs.find((cv) => cv.isActive) ?? cvs[0];
-  if (!active) {
-    const profile = await profileService.getProfile(candidateId);
-    if (profile) {
-      active = await syncProfileToDefaultCv(candidateId, profile);
-    }
+  const profile = await profileService.getProfile(candidateId);
+  if (profile) {
+    const synced = await syncProfileToDefaultCv(candidateId, profile);
+    if (synced) return synced;
   }
+
+  const cvs = await cvRepository.listByCandidate(candidateId);
+  const active = cvs.find((cv) => cv.isActive) ?? cvs[0];
   if (!active) {
     throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
   }
@@ -120,8 +120,8 @@ export async function applyToJob(user, jobId, cvId) {
     resolveCv(user.sub, cvId),
     profileService.getProfile(user.sub)
   ]);
-  const match = computeMatch(cv, job);
   const cvSnapshot = profile ? buildAtsCvFromProfile(profile) : null;
+  const match = computeMatch(cvSnapshot ?? cv, job);
   const timestamp = now();
 
   const application = {

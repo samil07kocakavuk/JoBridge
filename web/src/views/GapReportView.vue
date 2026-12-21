@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getJob, getJobMatch } from '../api';
+import { getJob, getJobMatch, getProfile } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -14,11 +14,24 @@ const job = ref(null);
 const match = ref(null);
 const error = ref('');
 const loading = ref(true);
+const profileComplete = ref(false);
 
 async function load() {
   loading.value = true;
   try {
-    job.value = await getJob(route.params.id);
+    const [jobData, profileData] = await Promise.all([
+      getJob(route.params.id),
+      getProfile().catch(() => null)
+    ]);
+    job.value = jobData;
+    profileComplete.value = Boolean(
+      profileData &&
+      (profileData.headline?.trim() ||
+        profileData.summary?.trim() ||
+        profileData.skills?.length ||
+        profileData.experiences?.length ||
+        profileData.educations?.length)
+    );
     try {
       match.value = await getJobMatch(route.params.id);
     } catch (requestError) {
@@ -91,11 +104,11 @@ onMounted(load);
               <h2 class="section__title"><span class="section__index">03</span> Sonraki adım</h2>
             </div>
             <p class="muted">
-              Eksik yetkinlikleri CV'ne eklemek için CV'ni düzenleyebilir veya bu ilana
+              Eksik yetkinlikleri profiline eklemek için profilini düzenleyebilir veya bu ilana
               doğrudan başvurabilirsin.
             </p>
             <div class="cluster" style="margin-top: 18px">
-              <router-link to="/cvs" class="btn btn--ghost">CV'lerim</router-link>
+              <router-link to="/profile" class="btn btn--ghost">Profilim</router-link>
               <button
                 type="button"
                 class="btn btn--accent"
@@ -120,10 +133,10 @@ onMounted(load);
             </dl>
           </div>
           <div class="rail-card">
-            <p class="rail-card__label">CV</p>
-            <p class="small">{{ match.cvTitle }}</p>
-            <router-link to="/cvs" class="text-link small" style="display: inline-block; margin-top: 10px">
-              CV'yi düzenle <span class="arrow">→</span>
+            <p class="rail-card__label">Profil</p>
+            <p class="small">{{ match.cvTitle || 'Profil özeti' }}</p>
+            <router-link to="/profile" class="text-link small" style="display: inline-block; margin-top: 10px">
+              Profili düzenle <span class="arrow">→</span>
             </router-link>
           </div>
         </aside>
@@ -131,10 +144,12 @@ onMounted(load);
 
       <div v-else class="empty">
         <p class="empty__index">GAP</p>
-        <h2>CV gerekli.</h2>
-        <p>{{ error || 'Gap raporu için önce bir CV oluştur.' }}</p>
+        <h2>{{ profileComplete ? 'Uyum raporu alınamadı.' : 'Profilini tamamla.' }}</h2>
+        <p>{{ profileComplete ? error : 'Gap raporu için önce profil bilgilerini (özet, yetkinlik veya deneyim) tamamla.' }}</p>
         <div class="empty__actions">
-          <router-link to="/cvs/new" class="btn btn--primary">CV oluştur</router-link>
+          <router-link to="/profile" class="btn btn--primary">
+            {{ profileComplete ? 'Profilime git' : 'Profilini tamamla' }}
+          </router-link>
         </div>
       </div>
     </template>

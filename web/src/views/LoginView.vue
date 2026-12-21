@@ -18,6 +18,7 @@ const mode = ref(route.query.mode === 'register' ? 'register' : 'login');
 const loading = ref(false);
 const error = ref('');
 const showPassword = ref(false);
+const showConfirmPassword = ref(false);
 const legalOpen = ref(false);
 const legalDoc = ref('kvkk');
 
@@ -95,6 +96,7 @@ const isForgot = computed(() => mode.value === 'forgot');
 const forgotStep = ref('email');
 const resetCode = ref('');
 const passwordVisible = computed(() => (showPassword.value ? 'text' : 'password'));
+const confirmPasswordVisible = computed(() => (showConfirmPassword.value ? 'text' : 'password'));
 
 function switchMode(next) {
   mode.value = next;
@@ -104,6 +106,7 @@ function switchMode(next) {
   resetCode.value = '';
   forgotStep.value = 'email';
   showPassword.value = false;
+  showConfirmPassword.value = false;
 }
 
 function validate() {
@@ -118,8 +121,8 @@ function validate() {
   }
 
   if (isRegister.value) {
-    if (form.password.length < 10) {
-      error.value = 'Şifre en az 10 karakter olmalıdır.';
+    if (form.password.length < 8) {
+      error.value = 'Şifre en az 8 karakter olmalıdır.';
       return false;
     }
 
@@ -167,9 +170,9 @@ async function submitForgot() {
       error.value = '6 haneli doğrulama kodunu girin.';
       return;
     }
-    if (form.password.length < 10 || !isPasswordStrong(form.password)) {
+    if (form.password.length < 8 || !isPasswordStrong(form.password)) {
       error.value =
-        'Yeni şifre en az 10 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
+        'Yeni şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
       return;
     }
     if (form.password !== form.confirm) {
@@ -341,7 +344,7 @@ async function submit() {
               class="input input--lg"
               :type="passwordVisible"
               :autocomplete="isRegister ? 'new-password' : 'current-password'"
-              :placeholder="isRegister ? 'En az 10 karakter' : 'En az 8 karakter'"
+              placeholder="En az 8 karakter"
               required
             />
             <button
@@ -375,7 +378,7 @@ async function submit() {
                 class="input input--lg"
                 :type="passwordVisible"
                 autocomplete="new-password"
-                placeholder="En az 10 karakter"
+                placeholder="En az 8 karakter"
                 required
               />
               <button
@@ -392,14 +395,23 @@ async function submit() {
 
           <label class="field">
             <span class="field__label">Yeni şifre tekrar</span>
-            <input
-              v-model="form.confirm"
-              class="input input--lg"
-              :type="passwordVisible"
-              autocomplete="new-password"
-              placeholder="Yeni şifreyi tekrar girin"
-              required
-            />
+            <span class="password-wrap">
+              <input
+                v-model="form.confirm"
+                class="input input--lg"
+                :type="confirmPasswordVisible"
+                autocomplete="new-password"
+                placeholder="Yeni şifreyi tekrar girin"
+                required
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                @click="showConfirmPassword = !showConfirmPassword"
+              >
+                {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
+              </button>
+            </span>
           </label>
         </template>
 
@@ -407,14 +419,23 @@ async function submit() {
 
         <label v-if="isRegister" class="field">
           <span class="field__label">Şifre tekrar</span>
-          <input
-            v-model="form.confirm"
-            class="input input--lg"
-            :type="passwordVisible"
-            autocomplete="new-password"
-            placeholder="Şifreyi tekrar girin"
-            required
-          />
+          <span class="password-wrap">
+            <input
+              v-model="form.confirm"
+              class="input input--lg"
+              :type="confirmPasswordVisible"
+              autocomplete="new-password"
+              placeholder="Şifreyi tekrar girin"
+              required
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              @click="showConfirmPassword = !showConfirmPassword"
+            >
+              {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
+            </button>
+          </span>
         </label>
 
         <div v-if="isRegister" class="field">
@@ -428,7 +449,7 @@ async function submit() {
             >
               <span class="role-card__index">Aday</span>
               <strong>İş arıyorum</strong>
-              <span class="muted small" style="display: block; margin-top: 2px">CV oluştur, eşleş, başvur.</span>
+              <span class="muted small" style="display: block; margin-top: 2px">Profilini tamamla, eşleş, başvur.</span>
             </button>
             <button
               type="button"

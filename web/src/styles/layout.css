@@ -1131,6 +1131,10 @@ main {
   align-items: start;
 }
 
+.split > * {
+  min-width: 0;
+}
+
 .split--job {
   grid-template-columns: minmax(0, 1fr) 360px;
 }

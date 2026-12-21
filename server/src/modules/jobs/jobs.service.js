@@ -4,9 +4,8 @@ import { jobsRepository } from './jobs.repository.js';
 import { getJoobleStatus, searchJooble } from '../../integrations/jooble/jooble.client.js';
 import { getLeverStatus, searchLever } from '../../integrations/lever/lever.client.js';
 import { normalizeJoobleJob } from '../../integrations/jooble/jooble.normalizer.js';
-import { cvRepository } from '../cv/cv.repository.js';
 import { profileService } from '../profile/profile.service.js';
-import { syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
+import { buildAtsCvFromProfile, syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 
@@ -209,29 +208,31 @@ export async function importJoobleJobs({ keywords, location, page, resultOnPage 
   };
 }
 
-export async function listRecommendedJobs(candidateId, { q, city, source, cvId } = {}) {
-  const cvs = await cvRepository.listByCandidate(candidateId);
-  let cv = cvId
-    ? cvs.find((item) => item.id === cvId)
-    : cvs.find((item) => item.isActive) ?? cvs[0];
-
-  if (!cv && !cvId) {
-    const profile = await profileService.getProfile(candidateId);
-    if (profile) {
-      cv = await syncProfileToDefaultCv(candidateId, profile);
-    }
-  }
-
-  if (!cv) {
+export async function listRecommendedJobs(candidateId, { q, city, source } = {}) {
+  const profile = await profileService.getProfile(candidateId);
+  if (!profile) {
     throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
   }
 
+  const profileCv = buildAtsCvFromProfile(profile);
+  const hasContent = Boolean(
+    profileCv.headline?.trim() ||
+    profileCv.summary?.trim() ||
+    profileCv.skills?.length ||
+    profileCv.experiences?.length ||
+    profileCv.education?.length
+  );
+  if (!hasContent) {
+    throw new AppError('CV_REQUIRED', 'Profil bilgisi eksik. Lütfen profilinizi tamamlayın.', 400);
+  }
+
+  const cv = await syncProfileToDefaultCv(candidateId, profile);
   const jobs = await jobsRepository.list({ q, city, source });
   const applications = await applicationsRepository.listByCandidate(candidateId);
   const applicationByJob = new Map(applications.map((item) => [item.jobId, item]));
 
   const scored = jobs.map((job) => {
-    const match = computeMatch(cv, job);
+    const match = computeMatch(profileCv, job);
     const application = applicationByJob.get(job.id);
     return {
       ...job,

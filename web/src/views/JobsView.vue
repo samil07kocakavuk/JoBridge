@@ -684,7 +684,7 @@ function formatRelativeDate(value) {
 function workModeLabel(job) {
   if (isRemoteJob(job)) return 'Uzaktan';
   if (isHybridJob(job)) return 'Hibrit';
-  return 'Yerinde';
+  return 'Ofis';
 }
 
 function locationAndWorkMode(job) {
@@ -752,7 +752,7 @@ async function loadRecommended({ silent = false } = {}) {
   } catch (error) {
     if (!silent) {
       if (error.payload?.error?.code === 'CV_REQUIRED') {
-        ElMessage.warning('Uyum sıralaması için önce bir CV oluşturun');
+        ElMessage.warning('Uyum sıralaması için önce profilinizi tamamlayın');
       } else {
         ElMessage.error(error.message);
       }
@@ -883,7 +883,7 @@ async function apply(job) {
     ElMessage.success('Başvurunuz iletildi');
   } catch (error) {
     if (error.payload?.error?.code === 'CV_REQUIRED') {
-      ElMessage.warning('Başvuru yapmak için önce aktif bir CV oluşturun');
+      ElMessage.warning('Başvuru yapmak için önce profilinizi tamamlayın');
     } else {
       ElMessage.error(error.message);
     }
@@ -1157,7 +1157,7 @@ onBeforeUnmount(() => {
                     :checked="filters.workplaceTypes.includes('on_site')"
                     @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
                   />
-                  <span>Yerinde</span>
+                  <span>Ofis</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1716,7 +1716,7 @@ onBeforeUnmount(() => {
                 :checked="filters.workplaceTypes.includes('on_site')"
                 @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
               />
-              <span>Yerinde</span>
+              <span>Ofis</span>
             </label>
             <label class="jf-choice">
               <input
