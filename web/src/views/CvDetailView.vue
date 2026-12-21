@@ -170,12 +170,19 @@ onMounted(load);
             <div v-if="cv.experiences?.length" class="timeline">
               <div v-for="(item, index) in cv.experiences" :key="index" class="timeline__item">
                 <div class="timeline__date">
-                  {{ item.startDate || '—' }}<br />{{ item.endDate || 'Devam' }}
+                  <span class="timeline__label">Başlangıç:</span> {{ item.startDate || '—' }}<br />
+                  <span class="timeline__label">Bitiş:</span> {{ item.endDate || 'Devam' }}
                 </div>
                 <div>
-                  <div class="timeline__role">{{ item.role || 'Rol belirtilmedi' }}</div>
-                  <div class="timeline__org">{{ item.company || 'Şirket belirtilmedi' }}</div>
-                  <p v-if="item.description" class="timeline__text">{{ item.description }}</p>
+                  <div class="timeline__role">
+                    <span class="timeline__label">Pozisyon:</span> {{ item.role || 'Rol belirtilmedi' }}
+                  </div>
+                  <div class="timeline__org">
+                    <span class="timeline__label">Şirket:</span> {{ item.company || 'Şirket belirtilmedi' }}
+                  </div>
+                  <p v-if="item.description" class="timeline__text detail-body">
+                    <span class="timeline__label">Açıklama:</span> {{ item.description }}
+                  </p>
                 </div>
               </div>
             </div>
@@ -189,12 +196,18 @@ onMounted(load);
             <div class="timeline">
               <div v-for="(item, index) in cv.education" :key="index" class="timeline__item">
                 <div class="timeline__date">
-                  {{ item.startDate || '—' }}<br />{{ item.endDate || 'Devam' }}
+                  <span class="timeline__label">Başlangıç:</span> {{ item.startDate || '—' }}<br />
+                  <span class="timeline__label">Bitiş:</span> {{ item.endDate || 'Devam' }}
                 </div>
                 <div>
-                  <div class="timeline__role">{{ item.school || 'Okul belirtilmedi' }}</div>
+                  <div class="timeline__role">
+                    <span class="timeline__label">Okul:</span> {{ item.school || 'Okul belirtilmedi' }}
+                  </div>
                   <div class="timeline__org">
-                    {{ [item.degree, item.field].filter(Boolean).join(' · ') || 'Derece belirtilmedi' }}
+                    <span class="timeline__label">Derece:</span> {{ item.degree || 'Belirtilmedi' }}
+                  </div>
+                  <div class="timeline__org">
+                    <span class="timeline__label">Bölüm:</span> {{ item.field || 'Belirtilmedi' }}
                   </div>
                 </div>
               </div>
@@ -208,8 +221,12 @@ onMounted(load);
             <div class="stack-sm">
               <div v-for="(project, index) in cv.projects" :key="index" class="recent-row">
                 <div>
-                  <div class="recent-row__title">{{ project.name || 'Proje' }}</div>
-                  <p v-if="project.description" class="timeline__text">{{ project.description }}</p>
+                  <div class="recent-row__title">
+                    <span class="timeline__label">Proje:</span> {{ project.name || 'Proje' }}
+                  </div>
+                  <p v-if="project.description" class="timeline__text detail-body">
+                    <span class="timeline__label">Açıklama:</span> {{ project.description }}
+                  </p>
                 </div>
                 <span class="mono small muted">{{ String(index + 1).padStart(2, '0') }}</span>
               </div>
@@ -301,5 +318,11 @@ onMounted(load);
   align-items: center;
   gap: 10px 14px;
   margin-top: 14px;
+}
+
+.timeline__label {
+  color: var(--muted);
+  font-weight: 600;
+  margin-right: 4px;
 }
 </style>
