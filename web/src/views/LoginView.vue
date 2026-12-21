@@ -121,8 +121,8 @@ function validate() {
   }
 
   if (isRegister.value) {
-    if (form.password.length < 10) {
-      error.value = 'Şifre en az 10 karakter olmalıdır.';
+    if (form.password.length < 8) {
+      error.value = 'Şifre en az 8 karakter olmalıdır.';
       return false;
     }
 
@@ -170,9 +170,9 @@ async function submitForgot() {
       error.value = '6 haneli doğrulama kodunu girin.';
       return;
     }
-    if (form.password.length < 10 || !isPasswordStrong(form.password)) {
+    if (form.password.length < 8 || !isPasswordStrong(form.password)) {
       error.value =
-        'Yeni şifre en az 10 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
+        'Yeni şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
       return;
     }
     if (form.password !== form.confirm) {
@@ -344,7 +344,7 @@ async function submit() {
               class="input input--lg"
               :type="passwordVisible"
               :autocomplete="isRegister ? 'new-password' : 'current-password'"
-              :placeholder="isRegister ? 'En az 10 karakter' : 'En az 8 karakter'"
+              placeholder="En az 8 karakter"
               required
             />
             <button
@@ -378,7 +378,7 @@ async function submit() {
                 class="input input--lg"
                 :type="passwordVisible"
                 autocomplete="new-password"
-                placeholder="En az 10 karakter"
+                placeholder="En az 8 karakter"
                 required
               />
               <button

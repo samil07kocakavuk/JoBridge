@@ -282,7 +282,7 @@ const securityCopy = computed(() => {
     currentPassword: 'Mevcut şifre',
     newPassword: 'Yeni şifre',
     confirmPassword: 'Yeni şifre (tekrar)',
-    passwordHint: 'En az 10 karakter',
+    passwordHint: 'En az 8 karakter',
     savePassword: hasPassword.value ? 'Şifreyi güncelle' : 'Şifreyi kaydet',
     savingPassword: 'Kaydediliyor…',
     passwordMismatch: 'Yeni şifreler eşleşmiyor',
@@ -314,7 +314,7 @@ async function submitPasswordChange() {
     ElMessage.warning(
       locale.value === 'en'
         ? 'Password must be at least 10 characters with uppercase, lowercase, number, and symbol (no spaces).'
-        : 'Şifre en az 10 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermeli (boşluksuz).'
+        : 'Şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermeli (boşluksuz).'
     );
     return;
   }
