@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="text-link small"
-          style="align-self: flex-start"
+          style="align-self: flex-start; background: transparent; border: 0; padding: 0; box-shadow: none"
           :disabled="resending || cooldown > 0"
           @click="resend"
         >

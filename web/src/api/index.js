@@ -51,6 +51,17 @@ export function resendVerificationEmail() {
   return apiFetch('/auth/verify-email/resend', { method: 'POST' });
 }
 
+export function requestPasswordReset(email) {
+  return apiFetch('/auth/forgot-password', { method: 'POST', body: { email } });
+}
+
+export function confirmPasswordReset({ email, code, newPassword }) {
+  return apiFetch('/auth/reset-password', {
+    method: 'POST',
+    body: { email, code, newPassword }
+  });
+}
+
 export function getProfile() {
   return apiFetch('/profile');
 }
@@ -185,6 +196,22 @@ export function downloadProfileCvPdf({ title, headline } = {}) {
   return fetchPdfBlob(`/api/profile/cv/pdf${qs ? `?${qs}` : ''}`);
 }
 
+export function importProfileFromCv(file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiFetch('/profile/cv/import', { method: 'POST', body });
+}
+
+export function uploadProfileCvFile(file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiFetch('/profile/cv/file', { method: 'POST', body });
+}
+
+export function getProfileCvFileBlob() {
+  return fetchPdfBlob('/api/profile/cv/file');
+}
+
 export function getCompany(id) {
   return apiFetch(`/companies/${id}`);
 }
@@ -195,6 +222,16 @@ export function getMyCompany() {
 
 export function updateMyCompany(data) {
   return apiFetch('/companies/mine', { method: 'PATCH', body: data });
+}
+
+export function uploadCompanyLogo(file) {
+  const body = new FormData();
+  body.append('logo', file);
+  return apiFetch('/companies/mine/logo', { method: 'POST', body });
+}
+
+export function deleteCompanyLogo() {
+  return apiFetch('/companies/mine/logo', { method: 'DELETE' });
 }
 
 export function listCvs() {

@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
+import { issuePasswordResetCode, resetPasswordWithCode } from './password-reset.service.js';
 import { buildGoogleLoginUrl, issueAuthToken } from './google-auth.service.js';
 import { generateUserDataPdf } from './data-export.service.js';
 import { sendDataExportEmail } from '../../integrations/mail/mailer.js';
@@ -267,5 +268,35 @@ router.post(
     }
   }
 );
+
+const forgotPasswordSchema = z.object({
+  email: emailSchema
+});
+
+const resetPasswordSchema = z.object({
+  email: emailSchema,
+  code: z.string().trim().regex(/^\d{6}$/, '6 haneli doğrulama kodunu girin'),
+  newPassword: passwordSchema
+});
+
+router.post('/forgot-password', async (req, res, next) => {
+  try {
+    const { email } = forgotPasswordSchema.parse(req.body ?? {});
+    const result = await issuePasswordResetCode(email);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const { email, code, newPassword } = resetPasswordSchema.parse(req.body ?? {});
+    const result = await resetPasswordWithCode({ email, code, newPassword });
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;

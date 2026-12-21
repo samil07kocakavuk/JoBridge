@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getGoogleAuthUrl } from '../api';
+import { confirmPasswordReset, getGoogleAuthUrl, requestPasswordReset } from '../api';
 import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
@@ -91,6 +91,9 @@ const form = reactive({
 });
 
 const isRegister = computed(() => mode.value === 'register');
+const isForgot = computed(() => mode.value === 'forgot');
+const forgotStep = ref('email');
+const resetCode = ref('');
 const passwordVisible = computed(() => (showPassword.value ? 'text' : 'password'));
 
 function switchMode(next) {
@@ -98,6 +101,8 @@ function switchMode(next) {
   error.value = '';
   form.password = '';
   form.confirm = '';
+  resetCode.value = '';
+  forgotStep.value = 'email';
   showPassword.value = false;
 }
 
@@ -141,7 +146,74 @@ function validate() {
   return true;
 }
 
+async function submitForgot() {
+  error.value = '';
+  const email = form.email.trim().toLowerCase();
+  if (!email) {
+    error.value = 'E-posta adresi gereklidir.';
+    return;
+  }
+
+  loading.value = true;
+  try {
+    if (forgotStep.value === 'email') {
+      await requestPasswordReset(email);
+      forgotStep.value = 'reset';
+      ElMessage.success('E-posta adresinize 6 haneli doğrulama kodu gönderildi');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(resetCode.value.trim())) {
+      error.value = '6 haneli doğrulama kodunu girin.';
+      return;
+    }
+    if (form.password.length < 10 || !isPasswordStrong(form.password)) {
+      error.value =
+        'Yeni şifre en az 10 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
+      return;
+    }
+    if (form.password !== form.confirm) {
+      error.value = 'Şifreler eşleşmiyor.';
+      return;
+    }
+
+    await confirmPasswordReset({
+      email,
+      code: resetCode.value.trim(),
+      newPassword: form.password
+    });
+    ElMessage.success('Şifreniz sıfırlandı. Yeni şifrenizle giriş yapabilirsiniz.');
+    switchMode('login');
+  } catch (requestError) {
+    error.value = requestError.message;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function resendResetCode() {
+  error.value = '';
+  const email = form.email.trim().toLowerCase();
+  if (!email) {
+    error.value = 'E-posta adresi gereklidir.';
+    return;
+  }
+  loading.value = true;
+  try {
+    await requestPasswordReset(email);
+    ElMessage.success('Yeni doğrulama kodu gönderildi');
+  } catch (requestError) {
+    error.value = requestError.message;
+  } finally {
+    loading.value = false;
+  }
+}
+
 async function submit() {
+  if (isForgot.value) {
+    await submitForgot();
+    return;
+  }
   error.value = '';
   if (!validate()) return;
 
@@ -218,13 +290,23 @@ async function submit() {
           </div>
         </div>
 
-        <div class="mode" role="tablist" aria-label="Giriş veya kayıt">
+        <div v-if="!isForgot" class="mode" role="tablist" aria-label="Giriş veya kayıt">
           <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
             Giriş yap
           </button>
           <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
             Kayıt ol
           </button>
+        </div>
+        <div v-else class="stack-sm">
+          <h2 style="margin: 0; font-size: 1.15rem">Şifre sıfırlama</h2>
+          <p class="muted small" style="margin: 0">
+            {{
+              forgotStep === 'email'
+                ? 'Hesabınıza bağlı e-posta adresini girin, doğrulama kodu gönderelim.'
+                : 'E-postanıza gelen 6 haneli kodu ve yeni şifrenizi girin.'
+            }}
+          </p>
         </div>
 
         <label v-if="isRegister" class="field">
@@ -251,7 +333,7 @@ async function submit() {
           />
         </label>
 
-        <label class="field">
+        <label v-if="!isForgot" class="field">
           <span class="field__label">Şifre</span>
           <span class="password-wrap">
             <input
@@ -271,6 +353,55 @@ async function submit() {
             </button>
           </span>
         </label>
+
+        <template v-if="isForgot && forgotStep === 'reset'">
+          <label class="field">
+            <span class="field__label">6 haneli doğrulama kodu</span>
+            <input
+              v-model="resetCode"
+              class="input input--lg mono"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="000000"
+              required
+            />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Yeni şifre</span>
+            <span class="password-wrap">
+              <input
+                v-model="form.password"
+                class="input input--lg"
+                :type="passwordVisible"
+                autocomplete="new-password"
+                placeholder="En az 10 karakter"
+                required
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                @click="showPassword = !showPassword"
+              >
+                {{ showPassword ? 'Gizle' : 'Göster' }}
+              </button>
+            </span>
+          </label>
+
+          <PasswordRules :password="form.password" />
+
+          <label class="field">
+            <span class="field__label">Yeni şifre tekrar</span>
+            <input
+              v-model="form.confirm"
+              class="input input--lg"
+              :type="passwordVisible"
+              autocomplete="new-password"
+              placeholder="Yeni şifreyi tekrar girin"
+              required
+            />
+          </label>
+        </template>
 
         <PasswordRules v-if="isRegister" :password="form.password" />
 
@@ -333,27 +464,68 @@ async function submit() {
         <p v-if="error" class="login__error">{{ error }}</p>
 
         <button type="submit" class="btn btn--primary btn--block" :disabled="loading">
-          {{ loading ? 'İşleniyor…' : isRegister ? 'Onayla ve Katıl' : 'Giriş yap' }}
+          {{
+            loading
+              ? 'İşleniyor…'
+              : isForgot
+                ? forgotStep === 'email'
+                  ? 'Doğrulama kodu gönder'
+                  : 'Şifreyi sıfırla'
+                : isRegister
+                  ? 'Onayla ve Katıl'
+                  : 'Giriş yap'
+          }}
         </button>
 
-        <div class="login__divider"><span>veya</span></div>
-
-        <button type="button" class="btn btn--block login__google" @click="handleGoogleAuth">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.58-5.15 3.58-8.84z" />
-            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24z" />
-            <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.11z" />
-            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.11c.95-2.85 3.6-4.96 6.73-4.96z" />
-          </svg>
-          Google ile devam et
-        </button>
-
-        <p class="login__human-switch">
-          {{ isRegister ? 'Zaten hesabın var mı?' : 'JoBridge’de yeni misin?' }}
-          <button type="button" class="text-link" @click="switchMode(isRegister ? 'login' : 'register')">
-            {{ isRegister ? 'Giriş yap' : 'Hemen katıl' }}
+        <div v-if="!isForgot && !isRegister" style="display: flex; justify-content: center; margin-top: -4px">
+          <button
+            type="button"
+            class="text-link small"
+            style="background: transparent; border: 0; padding: 2px 4px; box-shadow: none"
+            @click="switchMode('forgot')"
+          >
+            Şifremi unuttum
           </button>
-        </p>
+        </div>
+
+        <template v-if="isForgot">
+          <p class="login__human-switch" style="margin-top: 4px">
+            <button
+              v-if="forgotStep === 'reset'"
+              type="button"
+              class="text-link"
+              :disabled="loading"
+              style="margin-right: 14px"
+              @click="resendResetCode"
+            >
+              Kodu tekrar gönder
+            </button>
+            <button type="button" class="text-link" @click="switchMode('login')">
+              Giriş ekranına dön
+            </button>
+          </p>
+        </template>
+
+        <template v-else>
+          <div class="login__divider"><span>veya</span></div>
+
+          <button type="button" class="btn btn--block login__google" @click="handleGoogleAuth">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.58-5.15 3.58-8.84z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24z" />
+              <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.11z" />
+              <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.11c.95-2.85 3.6-4.96 6.73-4.96z" />
+            </svg>
+            Google ile devam et
+          </button>
+
+          <p class="login__human-switch">
+            {{ isRegister ? 'Zaten hesabın var mı?' : 'JoBridge’de yeni misin?' }}
+            <button type="button" class="text-link" @click="switchMode(isRegister ? 'login' : 'register')">
+              {{ isRegister ? 'Giriş yap' : 'Hemen katıl' }}
+            </button>
+          </p>
+        </template>
 
         <p class="login__foot">
           JoBridge Güvenli Oturum · JWT & bcrypt korumalı
