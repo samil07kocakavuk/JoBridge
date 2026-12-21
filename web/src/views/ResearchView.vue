@@ -8,7 +8,6 @@ import {
   unsaveResearchOpportunity
 } from '../api';
 import { useAuthStore } from '../stores/auth';
-import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const auth = useAuthStore();
@@ -74,21 +73,19 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="Akademik Fırsatlar"
-      lead="Yurt dışındaki üniversite ve laboratuvarlarda research assistant, lab assistant, yaz araştırması ve doktora fırsatlarını keşfet."
-    >
-      <template #meta>
-        <div class="page-head__meta"><span>{{ countLabel }}</span><span>Doğrulanmış kaynaklar işaretli</span></div>
-      </template>
-      <template #actions>
+    <div class="jobs-toolbar">
+      <div class="page-head__meta">
+        <span>{{ countLabel }}</span>
+        <span>Doğrulanmış kaynaklar işaretli</span>
+      </div>
+      <div class="jobs-toolbar__sources">
         <template v-if="auth.isCandidate">
           <router-link to="/research/applications" class="btn btn--ghost">Başvurularım</router-link>
           <router-link to="/research/profile" class="btn btn--primary">Araştırma profilim</router-link>
         </template>
         <router-link v-else-if="auth.isEmployer" to="/employer/research/new" class="btn btn--primary">Akademik ilan ver</router-link>
-      </template>
-    </PageHeader>
+      </div>
+    </div>
 
     <div class="filter-row">
       <label class="field">
