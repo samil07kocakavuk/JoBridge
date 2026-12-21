@@ -123,7 +123,7 @@ onMounted(load);
                 <div class="meta-list__row"><dt>Dil</dt><dd>{{ item.language || '—' }}</dd></div>
                 <div class="meta-list__row"><dt>Fon</dt><dd>{{ item.funding || '—' }}</dd></div>
                 <div class="meta-list__row"><dt>Son başvuru</dt><dd>{{ formatDate(item.deadline) }}</dd></div>
-                <div class="meta-list__row"><dt>Çalışma şekli</dt><dd>{{ item.remote ? 'Uzaktan' : 'Yerinde' }}</dd></div>
+                <div class="meta-list__row"><dt>Çalışma şekli</dt><dd>{{ item.remote ? 'Uzaktan' : 'Ofis' }}</dd></div>
                 <div class="meta-list__row"><dt>Kaynak</dt><dd>{{ item.source === 'demo' ? 'Demo kataloğu' : item.source }}</dd></div>
               </dl>
               <a
