@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
@@ -515,11 +515,26 @@ function closeAssistant() {
   });
 }
 
+function handleOutsidePointerDown(event) {
+  if (!open.value || closing.value) return;
+  const panel = panelRef.value;
+  const fab = fabRef.value;
+  const target = event?.target;
+  if (!panel || !target) return;
+  if (panel.contains(target) || (fab && fab.contains(target))) return;
+  closeAssistant();
+}
+
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
 
+onMounted(() => {
+  document.addEventListener('pointerdown', handleOutsidePointerDown);
+});
+
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleOutsidePointerDown);
   if (closeTimer) window.clearTimeout(closeTimer);
   stopBrandFly();
 });
