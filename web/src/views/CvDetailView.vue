@@ -165,7 +165,6 @@ onMounted(load);
           <section class="section">
             <div class="section__head">
               <h2 class="section__title"><span class="section__index">02</span> Deneyim</h2>
-              <span class="mono small muted">{{ cv.experiences?.length ?? 0 }} kayıt</span>
             </div>
 
             <div v-if="cv.experiences?.length" class="timeline">
