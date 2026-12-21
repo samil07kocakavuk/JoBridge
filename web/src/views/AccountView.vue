@@ -9,7 +9,6 @@ import { useLocale } from '../composables/useLocale';
 import { useTimezone } from '../composables/useTimezone';
 import { useDateFormat } from '../composables/useDateFormat';
 import { useUnitSystem } from '../composables/useUnitSystem';
-import CompanyProfileCard from '../components/CompanyProfileCard.vue';
 import BrandLogo from '../components/BrandLogo.vue';
 import LegalModal from '../components/LegalModal.vue';
 import PasswordRules from '../components/PasswordRules.vue';
@@ -877,10 +876,6 @@ async function confirmDeleteAccount() {
           </div>
         </div>
       </section>
-
-      <div v-if="auth.isEmployer" class="account-section account-embedded">
-        <CompanyProfileCard />
-      </div>
 
       <section class="account-section">
         <div class="section-header">

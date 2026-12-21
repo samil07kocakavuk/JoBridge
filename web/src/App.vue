@@ -9,7 +9,7 @@ import hi from 'element-plus/es/locale/lang/hi';
 import es from 'element-plus/es/locale/lang/es';
 import fr from 'element-plus/es/locale/lang/fr';
 import { useAuthStore } from './stores/auth';
-import { getProfile, getUnreadNotificationCount, updateProfile } from './api';
+import { getMyCompany, getProfile, getUnreadNotificationCount, updateProfile } from './api';
 import { useLocale } from './composables/useLocale';
 import { useTheme } from './composables/useTheme';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
@@ -74,7 +74,14 @@ function toggleSidebarCollapse() {
   }
 }
 
-const displayName = computed(() => auth.user?.name?.trim() || auth.user?.email || 'Kullanıcı');
+const employerCompanyName = ref('');
+
+const displayName = computed(() =>
+  (auth.isEmployer ? employerCompanyName.value : '') ||
+  auth.user?.name?.trim() ||
+  auth.user?.email ||
+  'Kullanıcı'
+);
 
 const avatarRingTone = computed(() => {
   if (auth.isEmployer) return 'user-avatar-ring--employer';
@@ -83,11 +90,13 @@ const avatarRingTone = computed(() => {
 });
 
 const userInitial = computed(() => {
-  const source = auth.user?.name?.trim() || auth.user?.email?.trim() || 'K';
+  const source = displayName.value?.trim() || 'K';
   return source.slice(0, 1).toUpperCase();
 });
 
-const profileRoute = computed(() => (auth.isCandidate ? '/profile' : '/account'));
+const profileRoute = computed(() =>
+  auth.isCandidate ? '/profile' : auth.isEmployer ? '/employer/profile' : '/account'
+);
 
 const navItems = computed(() => {
   const items = [];
@@ -160,8 +169,26 @@ async function updateNavIndicator() {
 }
 
 async function refreshProfileAvatar() {
-  if (!auth.isAuthenticated || !auth.isCandidate) {
+  if (!auth.isAuthenticated) {
     profilePhotoUrl.value = '';
+    employerCompanyName.value = '';
+    isSeekingJob.value = true;
+    return;
+  }
+  if (auth.isEmployer) {
+    try {
+      const company = await getMyCompany();
+      profilePhotoUrl.value = company?.logoUrl || '';
+      employerCompanyName.value = company?.name || '';
+    } catch {
+      profilePhotoUrl.value = '';
+      employerCompanyName.value = '';
+    }
+    return;
+  }
+  if (!auth.isCandidate) {
+    profilePhotoUrl.value = '';
+    employerCompanyName.value = '';
     isSeekingJob.value = true;
     return;
   }
@@ -178,7 +205,10 @@ async function refreshProfileAvatar() {
 function handleProfileUpdated(event) {
   const detail = event?.detail;
   if (!detail) return;
-  profilePhotoUrl.value = detail.photoUrl || '';
+  profilePhotoUrl.value = detail.photoUrl || detail.logoUrl || '';
+  if (auth.isEmployer && detail.name !== undefined) {
+    employerCompanyName.value = detail.name || '';
+  }
   if (typeof detail.isSeeking === 'boolean') {
     isSeekingJob.value = detail.isSeeking;
   }
