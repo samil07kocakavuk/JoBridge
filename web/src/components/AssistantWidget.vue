@@ -297,6 +297,8 @@ function applyCv(data) {
 }
 
 let brandFlyCleanup = null;
+let lastFabRect = null;
+let lastFabBrandRect = null;
 
 function stopBrandFly() {
   if (!brandFlyCleanup) return;
@@ -316,6 +318,8 @@ async function openAssistant() {
   const fabRect = fabEl?.getBoundingClientRect();
   const sourceEl = fabBrandRef.value;
   const sourceRect = sourceEl?.getBoundingClientRect();
+  if (fabRect) lastFabRect = fabRect;
+  if (sourceRect) lastFabBrandRect = sourceRect;
   const brandClone = sourceEl ? sourceEl.cloneNode(true) : null;
 
   open.value = true;
@@ -410,12 +414,109 @@ async function openAssistant() {
 function closeAssistant() {
   if (closing.value) return;
   stopBrandFly();
+
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const panel = panelRef.value;
+  const content = contentRef.value;
+
+  if (reduceMotion || !panel) {
+    open.value = false;
+    closing.value = false;
+    return;
+  }
+
   closing.value = true;
-  closeTimer = window.setTimeout(() => {
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const panelRect = panel.getBoundingClientRect();
+  const contentRect = content?.getBoundingClientRect();
+  const panelRadius = getComputedStyle(panel).borderRadius || '16px';
+  const contentRadius = content ? getComputedStyle(content).borderRadius : '12px';
+
+  const fabW = lastFabRect?.width ?? 108;
+  const fabH = lastFabRect?.height ?? 44;
+  const panelEndTop = Math.max(0, panelRect.height - fabH);
+  const panelEndLeft = Math.max(0, panelRect.width - fabW);
+
+  const animations = [];
+  const extraNodes = [];
+
+  const panelAnim = panel.animate(
+    [
+      { clipPath: `inset(0px 0px 0px 0px round ${panelRadius})` },
+      { clipPath: `inset(${panelEndTop}px 0px 0px ${panelEndLeft}px round ${panelRadius})` }
+    ],
+    {
+      duration: 700,
+      easing,
+      fill: 'forwards'
+    }
+  );
+  animations.push(panelAnim);
+
+  if (content && contentRect) {
+    const contentAnim = content.animate(
+      [
+        { clipPath: `inset(0px 0px 0px 0px round ${contentRadius})` },
+        {
+          clipPath: `inset(${contentRect.height}px 0px 0px ${contentRect.width}px round ${contentRadius})`
+        }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'forwards'
+      }
+    );
+    animations.push(contentAnim);
+  }
+
+  const headBrand = headBrandRef.value;
+  const sourceRect = headBrand?.getBoundingClientRect();
+  const targetLeft = lastFabBrandRect?.left ?? panelRect.right - fabW + 16;
+  const targetTop = lastFabBrandRect?.top ?? panelRect.bottom - fabH + 10;
+
+  if (headBrand && sourceRect) {
+    const brandClone = headBrand.cloneNode(true);
+    brandClone.classList.add('assistant__brand-fly');
+    brandClone.style.left = `${sourceRect.left}px`;
+    brandClone.style.top = `${sourceRect.top}px`;
+    brandClone.style.width = `${sourceRect.width}px`;
+    brandClone.style.height = `${sourceRect.height}px`;
+    document.body.appendChild(brandClone);
+    extraNodes.push(brandClone);
+    headBrand.classList.add('is-flying-in');
+
+    const brandAnim = brandClone.animate(
+      [
+        { transform: 'translate(0, 0)' },
+        { transform: `translate(${targetLeft - sourceRect.left}px, ${targetTop - sourceRect.top}px)` }
+      ],
+      {
+        duration: 700,
+        easing,
+        fill: 'forwards'
+      }
+    );
+    animations.push(brandAnim);
+  }
+
+  const cleanup = () => {
+    if (brandFlyCleanup !== cleanup) return;
+    brandFlyCleanup = null;
+    headBrand?.classList.remove('is-flying-in');
+    extraNodes.forEach((node) => node.remove());
+    animations.forEach((a) => {
+      if (a.playState === 'running') a.cancel();
+    });
+  };
+  brandFlyCleanup = cleanup;
+
+  Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+    if (brandFlyCleanup === cleanup) cleanup();
     open.value = false;
     closing.value = false;
     closeTimer = null;
-  }, 240);
+  });
 }
 
 watch(open, (value) => {
