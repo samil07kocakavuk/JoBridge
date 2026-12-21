@@ -1263,6 +1263,11 @@
   padding-right: 72px;
 }
 
+.password-wrap .input::-ms-reveal,
+.password-wrap .input::-ms-clear {
+  display: none;
+}
+
 .password-toggle {
   position: absolute;
   right: 8px;
