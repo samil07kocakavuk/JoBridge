@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { activateCv, deleteCv, listCvs } from '../api';
-import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import SkillList from '../components/SkillList.vue';
@@ -61,20 +60,15 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="CV'ler"
-      lead="Birden fazla CV tut, birini aktif seç. Başvurularda aktif CV kullanılır."
-    >
-      <template #meta>
-        <div class="page-head__meta">
-          <span>{{ cvs.length }} dosya</span>
-          <span>{{ activeCount }} aktif</span>
-        </div>
-      </template>
-      <template #actions>
+    <div class="jobs-toolbar">
+      <div class="page-head__meta">
+        <span>{{ cvs.length }} dosya</span>
+        <span>{{ activeCount }} aktif</span>
+      </div>
+      <div class="jobs-toolbar__sources">
         <router-link to="/cvs/new" class="btn btn--primary">Yeni CV <span class="arrow">→</span></router-link>
-      </template>
-    </PageHeader>
+      </div>
+    </div>
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>

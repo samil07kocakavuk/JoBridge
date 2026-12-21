@@ -6,6 +6,8 @@ import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
+import PasswordRules from '../components/PasswordRules.vue';
+import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -36,8 +38,12 @@ function validate() {
     error.value = 'Şirket e-postası gereklidir.';
     return false;
   }
-  if (form.password.length < 8 || !/\p{L}/u.test(form.password) || !/\d/.test(form.password)) {
-    error.value = 'Şifre en az 8 karakter olmalı, bir harf ve bir rakam içermelidir.';
+  if (form.password.length < 10) {
+    error.value = 'Şifre en az 10 karakter olmalıdır.';
+    return false;
+  }
+  if (!isPasswordStrong(form.password)) {
+    error.value = 'Şifre büyük harf, küçük harf, rakam ve özel karakter içermeli; boşluk içermemelidir.';
     return false;
   }
   if (!form.acceptLegal) {
@@ -100,9 +106,19 @@ async function submit() {
             <input v-model="form.email" class="input" type="email" placeholder="ik@sirket.com" required />
           </label>
           <label class="field">
-            <span class="field__label">Şifre (8+ karakter)</span>
-            <input v-model="form.password" class="input" type="password" placeholder="En az 8 karakter" required />
+            <span class="field__label">Şifre</span>
+            <input
+              v-model="form.password"
+              class="input"
+              type="password"
+              minlength="10"
+              maxlength="72"
+              autocomplete="new-password"
+              placeholder="En az 10 karakter"
+              required
+            />
           </label>
+          <PasswordRules :password="form.password" />
 
           <label class="consent-row" style="margin-top: 4px">
             <input v-model="form.acceptLegal" type="checkbox" />

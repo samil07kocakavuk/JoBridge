@@ -1,8 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { activateCv, deleteCv, getCv, getGrpcAnalysis, getSoapSummary, uploadCvFile } from '../api';
+import { ElMessage } from 'element-plus';
+import { downloadProfileCvPdf, getCv, getGrpcAnalysis, getProfileCv, getSoapSummary, uploadCvFile } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import SkillList from '../components/SkillList.vue';
@@ -31,41 +31,42 @@ function formatDate(value) {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
+const downloadingPdf = ref(false);
+
+async function downloadAtsPdf() {
+  if (downloadingPdf.value) return;
+  downloadingPdf.value = true;
+  try {
+    const blob = await downloadProfileCvPdf();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'jobridge-ats-cv.pdf';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    downloadingPdf.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
-    cv.value = await getCv(route.params.id);
+    if (route.params.id) {
+      cv.value = await getCv(route.params.id);
+    } else {
+      const res = await getProfileCv();
+      cv.value = res?.cv ?? null;
+    }
   } catch (error) {
     ElMessage.error(error.message);
-    router.push({ name: 'cvs' });
+    router.push({ name: 'profile' });
   } finally {
     loading.value = false;
-  }
-}
-
-async function activate() {
-  try {
-    await activateCv(cv.value.id);
-    ElMessage.success('Aktif CV güncellendi');
-    await load();
-  } catch (error) {
-    ElMessage.error(error.message);
-  }
-}
-
-async function remove() {
-  try {
-    await ElMessageBox.confirm(`"${cv.value.title}" silinsin mi?`, 'CV sil', { type: 'warning' });
-  } catch {
-    return;
-  }
-
-  try {
-    await deleteCv(cv.value.id);
-    ElMessage.success('CV silindi');
-    router.push({ name: 'cvs' });
-  } catch (error) {
-    ElMessage.error(error.message);
   }
 }
 
@@ -141,18 +142,10 @@ onMounted(load);
           </div>
         </template>
         <template #actions>
-          <button type="button" class="btn btn--ghost" @click="router.push({ name: 'cvs' })">Geri</button>
-          <button
-            type="button"
-            class="btn"
-            @click="router.push({ name: 'cv-edit', params: { id: cv.id } })"
-          >
-            Düzenle
+          <button type="button" class="btn btn--ghost" @click="router.push({ name: 'profile' })">Profile dön</button>
+          <button type="button" class="btn btn--primary" :disabled="downloadingPdf" @click="downloadAtsPdf">
+            {{ downloadingPdf ? 'Hazırlanıyor…' : 'ATS PDF İndir' }}
           </button>
-          <button v-if="!cv.isActive" type="button" class="btn btn--ghost" @click="activate">
-            Aktif yap
-          </button>
-          <button type="button" class="btn btn--danger" @click="remove">Sil</button>
         </template>
       </PageHeader>
 

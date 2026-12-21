@@ -79,6 +79,17 @@ router.get(
 );
 
 router.get(
+  '/:id/cv/pdf',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const { buffer, filename } = await applicationsService.getApplicantCvPdf(req.user.sub, req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  })
+);
+
+router.get(
   '/:id/history',
   asyncHandler(async (req, res) => {
     const history = await applicationsService.getApplicationHistory(req.user, req.params.id);

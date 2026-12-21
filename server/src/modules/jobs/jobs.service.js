@@ -5,6 +5,8 @@ import { getJoobleStatus, searchJooble } from '../../integrations/jooble/jooble.
 import { getLeverStatus, searchLever } from '../../integrations/lever/lever.client.js';
 import { normalizeJoobleJob } from '../../integrations/jooble/jooble.normalizer.js';
 import { cvRepository } from '../cv/cv.repository.js';
+import { profileService } from '../profile/profile.service.js';
+import { syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 
@@ -209,12 +211,19 @@ export async function importJoobleJobs({ keywords, location, page, resultOnPage 
 
 export async function listRecommendedJobs(candidateId, { q, city, source, cvId } = {}) {
   const cvs = await cvRepository.listByCandidate(candidateId);
-  const cv = cvId
+  let cv = cvId
     ? cvs.find((item) => item.id === cvId)
     : cvs.find((item) => item.isActive) ?? cvs[0];
 
+  if (!cv && !cvId) {
+    const profile = await profileService.getProfile(candidateId);
+    if (profile) {
+      cv = await syncProfileToDefaultCv(candidateId, profile);
+    }
+  }
+
   if (!cv) {
-    throw new AppError('CV_REQUIRED', 'Öneriler için önce bir CV oluştur', 400);
+    throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
   }
 
   const jobs = await jobsRepository.list({ q, city, source });

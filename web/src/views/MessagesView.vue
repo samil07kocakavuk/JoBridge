@@ -10,7 +10,6 @@ import {
   startConversation
 } from '../api';
 import { useAuthStore } from '../stores/auth';
-import PageHeader from '../components/PageHeader.vue';
 import { subscribeRealtime } from '../realtime';
 
 const auth = useAuthStore();
@@ -18,6 +17,7 @@ const route = useRoute();
 
 const conversations = ref([]);
 const selectedId = ref('');
+const searchQuery = ref('');
 const messages = ref([]);
 const body = ref('');
 const loading = ref(true);
@@ -26,14 +26,41 @@ const sending = ref(false);
 let poll = null;
 let offRealtime = null;
 
-const pageTitle = computed(() => (auth.isEmployer ? 'İşveren Mesajları' : 'Aday Mesajları'));
-const pageLead = computed(() => (auth.isEmployer
-  ? 'Adaylarla başvuru üzerinden yazış; AI asistanı mesaj tonunu düzeltebilir.'
-  : 'İşverenlerle başvuru üzerinden yazış; AI asistanı mesaj tonunu düzeltebilir.'));
-
 const selected = computed(
   () => conversations.value.find((conversation) => conversation.id === selectedId.value) ?? null
 );
+
+const filteredConversations = computed(() => {
+  const q = searchQuery.value.trim().toLocaleLowerCase('tr-TR');
+  if (!q) return conversations.value;
+  return conversations.value.filter((conversation) => {
+    const haystack = [
+      otherName(conversation),
+      conversation.jobTitle,
+      conversation.jobCompany,
+      conversation.lastMessage
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase('tr-TR');
+    if (haystack.includes(q)) return true;
+    if (conversation.id === selectedId.value) {
+      return messages.value.some((msg) =>
+        String(msg.body || '').toLocaleLowerCase('tr-TR').includes(q)
+      );
+    }
+    return false;
+  });
+});
+
+const visibleMessages = computed(() => {
+  const q = searchQuery.value.trim().toLocaleLowerCase('tr-TR');
+  if (!q) return messages.value;
+  const matched = messages.value.filter((msg) =>
+    String(msg.body || '').toLocaleLowerCase('tr-TR').includes(q)
+  );
+  return matched.length ? matched : messages.value;
+});
 
 function otherName(conversation) {
   return auth.isEmployer ? conversation.candidateName || conversation.candidateEmail : conversation.employerName || conversation.employerEmail;
@@ -189,12 +216,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page">
-    <PageHeader
-      :title="pageTitle"
-      :lead="pageLead"
-    />
-
+  <div class="page page--messages">
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
@@ -203,15 +225,27 @@ onBeforeUnmount(() => {
     <div v-else class="messages-layout">
       <aside class="conversation-list">
         <div class="conversation-list__head">
-          <span class="mono small muted">{{ conversations.length }} konuşma</span>
+          <div class="conversation-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="conversation-search__input"
+              placeholder="Kişi veya mesaj ara…"
+              aria-label="Kişi veya mesaj ara"
+            />
+          </div>
         </div>
 
-        <p v-if="!conversations.length" class="muted small" style="padding: 18px">
-          Henüz mesajlaşma yok. Bir aday karnesinden “Mesaj” ile başlatabilirsin.
-        </p>
+        <div v-if="!filteredConversations.length" class="messages-empty">
+          <p class="muted small">{{ conversations.length ? 'Sonuç bulunamadı.' : 'Hiç mesaj yok.' }}</p>
+        </div>
 
         <button
-          v-for="conversation in conversations"
+          v-for="conversation in filteredConversations"
           :key="conversation.id"
           type="button"
           class="conversation-item"
@@ -247,11 +281,15 @@ onBeforeUnmount(() => {
           </header>
 
           <div class="message-scroll">
-            <div v-if="threadLoading" class="muted small">Yükleniyor…</div>
-            <p v-else-if="!messages.length" class="muted small">Henüz mesaj yok. İlk mesajı yaz.</p>
+            <div v-if="threadLoading" class="messages-empty">
+              <p class="muted small">Yükleniyor…</p>
+            </div>
+            <div v-else-if="!visibleMessages.length" class="messages-empty">
+              <p class="muted small">Hiç mesaj yok.</p>
+            </div>
 
             <div
-              v-for="message in messages"
+              v-for="message in visibleMessages"
               :key="message.id"
               class="message"
               :class="{ 'is-mine': isMine(message) }"
@@ -277,12 +315,59 @@ onBeforeUnmount(() => {
           </form>
         </template>
 
-        <div v-else class="empty" style="margin: 24px">
-          <p class="empty__index">MESAJ</p>
-          <h2>Konuşma seç.</h2>
-          <p>Soldaki listeden bir başvuru konuşması aç.</p>
+        <div v-else class="messages-empty">
+          <p class="muted small">Hiç mesaj yok.</p>
         </div>
       </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.conversation-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.conversation-search:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.conversation-search__input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.conversation-search__input::placeholder {
+  color: var(--muted);
+}
+
+.messages-empty {
+  flex: 1;
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.messages-empty p {
+  margin: 0;
+}
+</style>

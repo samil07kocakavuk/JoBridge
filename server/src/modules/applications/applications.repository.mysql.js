@@ -37,6 +37,7 @@ function rowToApplication(row) {
     matchedSkills: parseJson(row.matched_skills, []),
     missingSkills: parseJson(row.missing_skills, []),
     modelVersion: row.model_version,
+    cvSnapshot: parseJson(row.cv_snapshot, null),
     employerNote: row.employer_note ?? '',
     employerRating: row.employer_rating == null ? null : Number(row.employer_rating),
     technicalScore: row.technical_score == null ? null : Number(row.technical_score),
@@ -66,6 +67,13 @@ async function create(application) {
       toSqlDate(application.updatedAt)
     ]
   );
+
+  if (application.cvSnapshot) {
+    await pool.execute('UPDATE applications SET cv_snapshot = ? WHERE id = ?', [
+      JSON.stringify(application.cvSnapshot),
+      application.id
+    ]);
+  }
 
   return findById(application.id);
 }
