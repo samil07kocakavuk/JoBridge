@@ -684,7 +684,7 @@ function formatRelativeDate(value) {
 function workModeLabel(job) {
   if (isRemoteJob(job)) return 'Uzaktan';
   if (isHybridJob(job)) return 'Hibrit';
-  return 'Yerinde';
+  return 'Ofis';
 }
 
 function locationAndWorkMode(job) {
@@ -1157,7 +1157,7 @@ onBeforeUnmount(() => {
                     :checked="filters.workplaceTypes.includes('on_site')"
                     @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
                   />
-                  <span>Yerinde</span>
+                  <span>Ofis</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1716,7 +1716,7 @@ onBeforeUnmount(() => {
                 :checked="filters.workplaceTypes.includes('on_site')"
                 @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
               />
-              <span>Yerinde</span>
+              <span>Ofis</span>
             </label>
             <label class="jf-choice">
               <input
