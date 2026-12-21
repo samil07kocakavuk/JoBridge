@@ -59,6 +59,26 @@ function parsePrivacy(raw) {
   };
 }
 
+function parseCustomLinks(raw) {
+  let parsed = {};
+  if (raw && typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {};
+    }
+  } else if (raw && typeof raw === 'object') {
+    parsed = raw;
+  }
+  if (!Array.isArray(parsed.customLinks)) return [];
+  return parsed.customLinks
+    .map((item) => ({
+      label: String(item?.label ?? '').trim().slice(0, 60),
+      url: String(item?.url ?? '').trim().slice(0, 500)
+    }))
+    .filter((item) => item.label && item.url);
+}
+
 function buildDefaultSlug(name, userId) {
   const trMap = { ç: 'c', ğ: 'g', ı: 'i', İ: 'i', ö: 'o', ş: 's', ü: 'u' };
   const base = String(name || 'kullanici')
@@ -204,6 +224,7 @@ async function getProfile(userId) {
     githubUrl: row.github_url ?? '',
     portfolioUrl: row.portfolio_url ?? '',
     websiteType: row.website_type ?? 'portfolio',
+    customLinks: parseCustomLinks(row.privacy_settings),
     privacy: parsePrivacy(row.privacy_settings),
     isSeeking: row.is_seeking === null || row.is_seeking === undefined ? true : Boolean(row.is_seeking),
     experiences: expRows.map((exp) => ({
@@ -331,8 +352,12 @@ async function updateProfile(userId, patch) {
     values.push(cityId);
   }
 
-  if (patch.privacy !== undefined) {
-    const mergedPrivacy = { ...current.privacy, ...patch.privacy };
+  if (patch.privacy !== undefined || patch.customLinks !== undefined) {
+    const mergedPrivacy = {
+      ...current.privacy,
+      ...(patch.privacy ?? {}),
+      customLinks: patch.customLinks !== undefined ? patch.customLinks : (current.customLinks ?? [])
+    };
     sets.push('privacy_settings = ?');
     values.push(JSON.stringify(mergedPrivacy));
   }
@@ -712,9 +737,125 @@ async function deleteLanguage(userId, langId) {
   return getProfileAndSyncCv(userId);
 }
 
+async function importFromParsedCv(userId, parsed = {}) {
+  const existing = await getProfile(userId);
+  if (!existing) {
+    throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
+  }
+
+  const profilePatch = {};
+  if (!existing.headline && parsed.headline) {
+    profilePatch.headline = String(parsed.headline).trim().slice(0, 200);
+  }
+  if (!existing.summary && parsed.summary) {
+    profilePatch.summary = String(parsed.summary).trim().slice(0, 4000);
+  }
+  if (!existing.phone && parsed.contact?.phone) {
+    profilePatch.phone = String(parsed.contact.phone).trim().slice(0, 40);
+  }
+  if (!existing.linkedinUrl && parsed.contact?.linkedin) {
+    profilePatch.linkedinUrl = String(parsed.contact.linkedin).trim().slice(0, 500);
+  }
+  if (!existing.githubUrl && parsed.contact?.github) {
+    profilePatch.githubUrl = String(parsed.contact.github).trim().slice(0, 500);
+  }
+  if (!existing.portfolioUrl && parsed.contact?.website) {
+    profilePatch.portfolioUrl = String(parsed.contact.website).trim().slice(0, 500);
+  }
+
+  if (Object.keys(profilePatch).length > 0) {
+    await updateProfile(userId, profilePatch);
+  }
+
+  if (Array.isArray(parsed.skills) && parsed.skills.length > 0) {
+    const mergedSkills = [...(existing.skills ?? []), ...parsed.skills];
+    await updateSkills(userId, mergedSkills);
+  }
+
+  const fallbackMonth = new Date().toISOString().slice(0, 7);
+  const existingExpKeys = new Set(
+    (existing.experiences ?? []).map(
+      (item) => `${String(item.company ?? '').toLowerCase()}::${String(item.title ?? '').toLowerCase()}`
+    )
+  );
+  for (const exp of parsed.experiences ?? []) {
+    const company = String(exp?.company ?? '').trim().slice(0, 140);
+    const title = String(exp?.role ?? exp?.title ?? '').trim().slice(0, 140);
+    if (!company || !title) continue;
+    const key = `${company.toLowerCase()}::${title.toLowerCase()}`;
+    if (existingExpKeys.has(key)) continue;
+    existingExpKeys.add(key);
+
+    const startMonth = /^\d{4}-\d{2}$/.test(String(exp.startDate ?? '')) ? exp.startDate : fallbackMonth;
+    const endMonth = /^\d{4}-\d{2}$/.test(String(exp.endDate ?? '')) ? exp.endDate : null;
+    await createExperience(userId, {
+      title,
+      employmentType: 'full_time',
+      company,
+      location: '',
+      locationType: 'on_site',
+      startMonth,
+      endMonth,
+      isCurrent: Boolean(exp.startDate && !endMonth),
+      description: exp.description ? String(exp.description).slice(0, 2000) : ''
+    });
+  }
+
+  const existingEduKeys = new Set(
+    (existing.educations ?? []).map(
+      (item) => `${String(item.school ?? '').toLowerCase()}::${String(item.degree ?? '').toLowerCase()}`
+    )
+  );
+  for (const edu of parsed.education ?? []) {
+    const school = String(edu?.school ?? '').trim().slice(0, 140);
+    if (!school) continue;
+    const degree = String(edu?.degree ?? '').trim().slice(0, 120);
+    const key = `${school.toLowerCase()}::${degree.toLowerCase()}`;
+    if (existingEduKeys.has(key)) continue;
+    existingEduKeys.add(key);
+
+    const startMonth = /^\d{4}-\d{2}$/.test(String(edu.startDate ?? '')) ? edu.startDate : fallbackMonth;
+    const endMonth = /^\d{4}-\d{2}$/.test(String(edu.endDate ?? '')) ? edu.endDate : null;
+    await createEducation(userId, {
+      school,
+      degree,
+      fieldOfStudy: edu.field ? String(edu.field).trim().slice(0, 140) : '',
+      startMonth,
+      endMonth,
+      isCurrent: false,
+      grade: '',
+      description: edu.description ? String(edu.description).slice(0, 2000) : ''
+    });
+  }
+
+  const existingProjKeys = new Set(
+    (existing.projects ?? []).map((item) => String(item.name ?? '').toLowerCase())
+  );
+  for (const proj of parsed.projects ?? []) {
+    const name = String(proj?.name ?? '').trim().slice(0, 140);
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (existingProjKeys.has(key)) continue;
+    existingProjKeys.add(key);
+
+    await createProject(userId, {
+      name,
+      description: proj.description ? String(proj.description).slice(0, 2000) : '',
+      technologies: Array.isArray(proj.technologies) ? proj.technologies.slice(0, 30) : [],
+      url: proj.url ? String(proj.url).slice(0, 500) : '',
+      startMonth: null,
+      endMonth: null,
+      isCurrent: false
+    });
+  }
+
+  return getProfileAndSyncCv(userId);
+}
+
 export const profileService = {
   getProfile,
   updateProfile,
+  importFromParsedCv,
   setPhoto,
   getPhotoMap,
   createExperience,

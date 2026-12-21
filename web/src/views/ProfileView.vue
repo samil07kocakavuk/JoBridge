@@ -18,7 +18,9 @@ import {
   deleteProfileProject,
   downloadProfileCvPdf,
   getProfile,
+  getProfileCvFileBlob,
   getResearchProfile,
+  importProfileFromCv,
   importProfilePhotoFromDrive,
   listCvs,
   listLocationCities,
@@ -34,6 +36,7 @@ import {
   updateProfileLanguage,
   updateProfileProject,
   updateProfileSkills,
+  uploadProfileCvFile,
   uploadProfilePhoto,
   verifyEmail
 } from '../api';
@@ -163,6 +166,7 @@ const form = reactive({
   websiteType: 'portfolio',
   linkedinUrl: '',
   githubUrl: '',
+  customLinks: [],
   privacy: {
     email: 'employers',
     phone: 'employers',
@@ -185,7 +189,7 @@ const hasAddressInfo = computed(() =>
 );
 
 const hasLinksInfo = computed(() =>
-  Boolean(profile.value?.githubUrl || profile.value?.linkedinUrl)
+  Boolean(profile.value?.githubUrl || profile.value?.linkedinUrl || profile.value?.customLinks?.length)
 );
 
 const hasExperiences = computed(() => (profile.value?.experiences?.length ?? 0) > 0);
@@ -621,6 +625,10 @@ function fillForm(data) {
   form.websiteType = data.websiteType || 'portfolio';
   form.linkedinUrl = data.linkedinUrl ?? '';
   form.githubUrl = data.githubUrl ?? '';
+  form.customLinks = (data.customLinks ?? []).map((item) => ({
+    label: item.label ?? '',
+    url: item.url ?? ''
+  }));
   form.privacy = {
     email: data.privacy?.email || 'employers',
     phone: data.privacy?.phone || 'employers',
@@ -1258,9 +1266,22 @@ async function saveCard(card) {
     } else if (card === 'summary') {
       payload = { summary: form.summary };
     } else if (card === 'links') {
+      const cleanedCustomLinks = [];
+      for (const item of form.customLinks) {
+        const label = String(item.label ?? '').trim();
+        const url = String(item.url ?? '').trim();
+        if (!label && !url) continue;
+        if (!label || !url) {
+          ElMessage.warning('Eklenen her bağlantı için platform adı ve URL girin');
+          savingCard.value = '';
+          return;
+        }
+        cleanedCustomLinks.push({ label, url });
+      }
       payload = {
         githubUrl: form.githubUrl,
-        linkedinUrl: form.linkedinUrl
+        linkedinUrl: form.linkedinUrl,
+        customLinks: cleanedCustomLinks
       };
     }
 
@@ -1573,6 +1594,74 @@ async function openCvPreview() {
   await loadCvPreviewPdf();
 }
 
+const cvFileInputRef = ref(null);
+const aiImportInputRef = ref(null);
+const cvFileUploading = ref(false);
+const cvFileOpening = ref(false);
+const aiImporting = ref(false);
+
+const uploadedCvFile = computed(() => {
+  const match = (cvs.value ?? []).find((item) => item?.file?.originalName || item?.file?.path);
+  return match?.file ?? null;
+});
+
+async function onUploadProfilePdfChange(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf') {
+    ElMessage.error('Sadece PDF dosyası yükleyebilirsin');
+    event.target.value = '';
+    return;
+  }
+  cvFileUploading.value = true;
+  try {
+    await uploadProfileCvFile(file);
+    cvs.value = await listCvs();
+    ElMessage.success('PDF CV profile yüklendi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    cvFileUploading.value = false;
+    event.target.value = '';
+  }
+}
+
+async function openUploadedProfilePdf() {
+  if (cvFileOpening.value) return;
+  cvFileOpening.value = true;
+  try {
+    const blob = await getProfileCvFileBlob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    cvFileOpening.value = false;
+  }
+}
+
+async function onAiImportProfileChange(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  aiImporting.value = true;
+  try {
+    await importProfileFromCv(file).then((result) => {
+      if (result?.profile) {
+        profile.value = result.profile;
+        fillForm(profile.value);
+      }
+    });
+    cvs.value = await listCvs();
+    ElMessage.success('Profil dosya bilgileriyle dolduruldu');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    aiImporting.value = false;
+    event.target.value = '';
+  }
+}
+
 function closeCvPreview() {
   cvPreviewOpen.value = false;
 }
@@ -1735,7 +1824,6 @@ const certForm = reactive({
   name: '',
   issuer: '',
   issueMonth: '',
-  expirationMonth: '',
   credentialId: '',
   credentialUrl: ''
 });
@@ -1745,7 +1833,6 @@ function startAddCertificate() {
   certForm.name = '';
   certForm.issuer = '';
   certForm.issueMonth = '';
-  certForm.expirationMonth = '';
   certForm.credentialId = '';
   certForm.credentialUrl = '';
   editingCard.value = 'certificates';
@@ -1756,7 +1843,6 @@ function startEditCertificate(cert) {
   certForm.name = cert.name || '';
   certForm.issuer = cert.issuer || '';
   certForm.issueMonth = cert.issueMonth || '';
-  certForm.expirationMonth = cert.expirationMonth || '';
   certForm.credentialId = cert.credentialId || '';
   certForm.credentialUrl = cert.credentialUrl || '';
   editingCard.value = 'certificates';
@@ -1774,7 +1860,6 @@ async function saveCertificate() {
       name: certForm.name.trim(),
       issuer: certForm.issuer.trim(),
       issueMonth: certForm.issueMonth,
-      expirationMonth: certForm.expirationMonth,
       credentialId: certForm.credentialId.trim(),
       credentialUrl: certForm.credentialUrl.trim()
     };
@@ -3326,19 +3411,22 @@ onBeforeUnmount(() => {
                     <input v-model="certForm.issuer" class="input" maxlength="160" placeholder="Amazon Web Services" required />
                   </label>
                   <label class="field">
-                    <span class="field__label">Alınma tarihi</span>
-                    <input v-model="certForm.issueMonth" class="input" type="month" />
+                    <span class="field__label">Tarih</span>
+                    <el-date-picker
+                      v-model="certForm.issueMonth"
+                      type="month"
+                      value-format="YYYY-MM"
+                      format="MM.YYYY"
+                      placeholder="Tarih seç"
+                      style="width: 100%"
+                    />
                   </label>
                   <label class="field">
-                    <span class="field__label">Geçerlilik sonu</span>
-                    <input v-model="certForm.expirationMonth" class="input" type="month" />
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Yeterlilik kimliği</span>
+                    <span class="field__label">Yeterlilik kimliği (isteğe bağlı)</span>
                     <input v-model="certForm.credentialId" class="input" maxlength="120" placeholder="ABC-12345" />
                   </label>
                   <label class="field">
-                    <span class="field__label">Doğrulama URL</span>
+                    <span class="field__label">Doğrulama URL (isteğe bağlı)</span>
                     <input v-model="certForm.credentialUrl" class="input" type="url" maxlength="500" placeholder="https://..." />
                   </label>
                 </div>
@@ -3363,12 +3451,15 @@ onBeforeUnmount(() => {
                   <div class="exp-item__body">
                     <div class="exp-item__head">
                       <div>
-                        <div class="exp-item__title">{{ cert.name }}</div>
+                        <div class="exp-item__title cert-item__title">
+                          <span>{{ cert.name }}</span>
+                          <span v-if="!cert.credentialUrl" class="cert-badge cert-badge--unverified">Doğrulanmadı</span>
+                        </div>
                         <div class="exp-item__sub">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></div>
                         <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
                       </div>
                       <span v-if="cert.issueMonth" class="exp-item__dates">
-                        {{ cert.issueMonth }}<template v-if="cert.expirationMonth"> - {{ cert.expirationMonth }}</template>
+                        {{ cert.issueMonth }}
                       </span>
                     </div>
                   </div>
@@ -3550,8 +3641,16 @@ onBeforeUnmount(() => {
                       </a>
                     </dd>
                   </div>
+                  <div v-for="(item, idx) in (profile?.customLinks ?? [])" :key="`${item.label}-${idx}`" class="profile-kv">
+                    <dt>{{ item.label }}</dt>
+                    <dd>
+                      <a :href="item.url" target="_blank" rel="noopener noreferrer" class="text-link">
+                        {{ item.url }}
+                      </a>
+                    </dd>
+                  </div>
                 </dl>
-                <p v-else class="muted small" style="margin: 0">Henüz GitHub veya LinkedIn bağlantısı eklenmedi.</p>
+                <p v-else class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
               </div>
             </div>
             <form v-else class="stack" @submit.prevent="saveCard('links')">
@@ -3564,6 +3663,34 @@ onBeforeUnmount(() => {
                 <span class="field__label">LinkedIn</span>
                 <input ref="linkedinInput" v-model="form.linkedinUrl" class="input" type="url" maxlength="500" placeholder="https://linkedin.com/in/..." />
               </label>
+              <div v-for="(item, idx) in form.customLinks" :key="idx" class="custom-link-row">
+                <label class="field">
+                  <span class="field__label">Platform adı</span>
+                  <input v-model="item.label" class="input" maxlength="60" placeholder="X, Instagram, Medium..." />
+                </label>
+                <label class="field">
+                  <span class="field__label">Bağlantı URL</span>
+                  <input v-model="item.url" class="input" type="url" maxlength="500" placeholder="https://..." />
+                </label>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--danger custom-link-row__remove"
+                  aria-label="Bağlantıyı kaldır"
+                  title="Kaldır"
+                  @click="form.customLinks.splice(idx, 1)"
+                >
+                  ×
+                </button>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  @click="form.customLinks.push({ label: '', url: '' })"
+                >
+                  + Bağlantı ekle
+                </button>
+              </div>
               <div class="card-edit-actions">
                 <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'links'">
@@ -3571,6 +3698,66 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </form>
+          </div>
+        </section>
+
+        <!-- PDF CV & Profil Doldurma -->
+        <section class="identity-hero profile-cv-hero">
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <span class="field__label">PDF CV</span>
+              <input
+                ref="cvFileInputRef"
+                type="file"
+                accept="application/pdf"
+                hidden
+                @change="onUploadProfilePdfChange"
+              />
+              <input
+                ref="aiImportInputRef"
+                type="file"
+                accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                hidden
+                @change="onAiImportProfileChange"
+              />
+              <div class="section-box profile-cv-bar">
+                <div class="profile-cv-bar__info">
+                  <span v-if="uploadedCvFile" class="profile-cv-bar__filename" :title="uploadedCvFile.originalName">
+                    {{ uploadedCvFile.originalName }}
+                  </span>
+                  <span v-else class="profile-cv-bar__hint">
+                    PDF CV ekle veya dosyanla profilini otomatik doldur.
+                  </span>
+                </div>
+                <div class="profile-cv-bar__actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    :disabled="cvFileUploading"
+                    @click="cvFileInputRef?.click()"
+                  >
+                    {{ cvFileUploading ? 'Yükleniyor…' : uploadedCvFile ? 'PDF Güncelle' : 'PDF Ekle' }}
+                  </button>
+                  <button
+                    v-if="uploadedCvFile"
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    :disabled="cvFileOpening"
+                    @click="openUploadedProfilePdf"
+                  >
+                    {{ cvFileOpening ? 'Açılıyor…' : 'PDF Getir' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--accent"
+                    :disabled="aiImporting"
+                    @click="aiImportInputRef?.click()"
+                  >
+                    {{ aiImporting ? 'Dolduruluyor…' : 'Profilimi Doldur' }}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -3698,6 +3885,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="text-link small"
+            style="background: transparent; border: 0; padding: 0; box-shadow: none"
             :disabled="resendingCode || verifyCooldown > 0"
             @click="sendVerificationCode"
           >
@@ -4418,7 +4606,6 @@ onBeforeUnmount(() => {
 
 .profile-todo-item:hover .profile-todo-arrow {
   color: var(--ink);
-  transform: translateX(2px);
 }
 
 .profile-avatar-btn {
@@ -4649,7 +4836,7 @@ onBeforeUnmount(() => {
   gap: 14px;
 }
 
-.exp-item {
+.exp-item:not(.section-box) {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -4663,11 +4850,6 @@ onBeforeUnmount(() => {
 .exp-item__body {
   flex: 1;
   min-width: 0;
-  transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.exp-item:hover .exp-item__body,
-.exp-item:focus-within .exp-item__body {
   padding-right: 36px;
 }
 
@@ -4716,14 +4898,14 @@ onBeforeUnmount(() => {
   }
 }
 
-.exp-item:last-child {
+.exp-item:not(.section-box):last-child {
   padding-bottom: 0;
   border-bottom: 0;
 }
 
 .exp-item__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -4792,6 +4974,93 @@ onBeforeUnmount(() => {
     margin-right: 0;
     width: 100%;
   }
+}
+
+.profile-cv-hero {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+
+.custom-link-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(200px, 2fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.custom-link-row__remove {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 10px;
+}
+
+@media (max-width: 680px) {
+  .custom-link-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cert-item__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cert-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+
+.cert-badge--unverified {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.profile-cv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-cv-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.profile-cv-bar__filename {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-cv-bar__hint {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.profile-cv-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .skill-remove {

@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
@@ -16,6 +19,15 @@ import { profileService } from './profile.service.js';
 import { profilePhotoUpload, removePhotoFile, savePhotoFromDrive } from './profile.storage.js';
 import { buildAtsCvFromProfile, syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
+import { cvImportUpload, cvUpload, describeFile, removeFile } from '../cv/cv.storage.js';
+import { extractCvTextFromBuffer, extractPdfText } from '../cv/cv.parser.js';
+import { prefillCvFromText } from '../cv/cv.prefill.js';
+import { previewCvWithGemini } from '../cv/cv.ai.service.js';
+import * as cvService from '../cv/cv.service.js';
+import { isGeminiConfigured } from '../../integrations/gemini/client.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverRoot = path.resolve(here, '../../..');
 
 const router = Router();
 
@@ -305,6 +317,108 @@ router.get(
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${safeName}.pdf"`);
     res.send(pdf);
+  })
+);
+
+router.post(
+  '/cv/import',
+  requireAuth,
+  requireRole('candidate'),
+  cvImportUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError('FILE_REQUIRED', 'Dosya gerekli (field: file)', 400);
+    }
+
+    let parsed;
+    if (isGeminiConfigured()) {
+      try {
+        parsed = await previewCvWithGemini(req.file);
+      } catch (err) {
+        if (err?.code === 'CV_TEXT_TOO_SHORT') throw err;
+        const extracted = await extractCvTextFromBuffer(req.file);
+        if (extracted.text.length < 20) {
+          throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
+        }
+        parsed = {
+          ...prefillCvFromText(extracted.text),
+          meta: { source: 'heuristic', format: extracted.format, fallbackFrom: err?.code ?? 'gemini_error' }
+        };
+      }
+    } else {
+      const extracted = await extractCvTextFromBuffer(req.file);
+      if (extracted.text.length < 20) {
+        throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
+      }
+      parsed = {
+        ...prefillCvFromText(extracted.text),
+        meta: { source: 'heuristic', format: extracted.format }
+      };
+    }
+
+    const profile = await profileService.importFromParsedCv(req.user.sub, parsed);
+    res.json({ data: { profile, imported: parsed, meta: parsed.meta } });
+  })
+);
+
+router.post(
+  '/cv/file',
+  requireAuth,
+  requireRole('candidate'),
+  cvUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError('FILE_REQUIRED', 'PDF dosyası gerekli (field: file)', 400);
+    }
+
+    try {
+      const profile = await profileService.getProfile(req.user.sub);
+      if (!profile) throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
+      const cvRecord = await syncProfileToDefaultCv(req.user.sub, profile);
+      if (!cvRecord?.id) {
+        throw new AppError('CV_NOT_FOUND', 'Varsayılan CV kaydı oluşturulamadı', 500);
+      }
+
+      const file = await describeFile(req.file);
+      let rawText = null;
+      try {
+        const extracted = await extractPdfText(req.file.path);
+        rawText = extracted.text;
+      } catch (error) {
+        console.warn('PDF text extraction failed:', error.message);
+      }
+
+      const cv = await cvService.attachFile(req.user.sub, cvRecord.id, file, { rawText });
+      res.status(201).json({ data: { cv, file: cv.file }, meta: { textExtracted: Boolean(rawText) } });
+    } catch (error) {
+      await removeFile(req.file);
+      throw error;
+    }
+  })
+);
+
+router.get(
+  '/cv/file',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const profile = await profileService.getProfile(req.user.sub);
+    if (!profile) throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
+    const cvRecord = await syncProfileToDefaultCv(req.user.sub, profile);
+    const filePath = cvRecord?.file?.path;
+    if (!filePath) {
+      throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF CV bulunamadı', 404);
+    }
+
+    const absPath = path.resolve(serverRoot, filePath);
+    if (!absPath.startsWith(path.resolve(serverRoot, 'uploads')) || !fs.existsSync(absPath)) {
+      throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF dosyası diskte bulunamadı', 404);
+    }
+
+    const safeName = String(cvRecord.file.originalName || 'profile-cv.pdf').replace(/[^a-zA-Z0-9._-]/g, '-');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    res.sendFile(absPath);
   })
 );
 

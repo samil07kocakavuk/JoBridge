@@ -753,7 +753,7 @@ onBeforeUnmount(() => {
         </div>
 
         <aside class="rail">
-          <div class="rail-card rail-card--dark">
+          <div class="rail-card">
             <p class="rail-card__label">Aktif CV</p>
             <template v-if="activeCv">
               <h3>{{ activeCv.title }}</h3>
@@ -897,7 +897,7 @@ onBeforeUnmount(() => {
         </div>
 
         <aside class="rail">
-          <div class="rail-card rail-card--dark">
+          <div class="rail-card">
             <p class="rail-card__label">AI İlan & Aday Asistanı</p>
             <h3>Hızlı işe alım akışı</h3>
             <p class="muted small" style="margin-top: 8px">
