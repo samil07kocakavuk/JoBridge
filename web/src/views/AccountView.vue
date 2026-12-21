@@ -282,7 +282,7 @@ const securityCopy = computed(() => {
     currentPassword: 'Mevcut şifre',
     newPassword: 'Yeni şifre',
     confirmPassword: 'Yeni şifre (tekrar)',
-    passwordHint: 'En az 10 karakter',
+    passwordHint: 'En az 8 karakter',
     savePassword: hasPassword.value ? 'Şifreyi güncelle' : 'Şifreyi kaydet',
     savingPassword: 'Kaydediliyor…',
     passwordMismatch: 'Yeni şifreler eşleşmiyor',
@@ -314,7 +314,7 @@ async function submitPasswordChange() {
     ElMessage.warning(
       locale.value === 'en'
         ? 'Password must be at least 10 characters with uppercase, lowercase, number, and symbol (no spaces).'
-        : 'Şifre en az 10 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermeli (boşluksuz).'
+        : 'Şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermeli (boşluksuz).'
     );
     return;
   }
@@ -370,7 +370,7 @@ const footerCopy = computed(() => {
       profile: 'Profile',
       audience: 'Candidates & Employers',
       exploreJobs: 'Explore Jobs',
-      createCv: 'Create CV',
+      createCv: 'My Profile',
       postJob: 'Post a Job',
       legal: 'Legal',
       kvkk: 'KVKK Privacy Notice',
@@ -392,7 +392,7 @@ const footerCopy = computed(() => {
       profile: '个人资料',
       audience: '求职者与雇主',
       exploreJobs: '浏览职位',
-      createCv: '创建简历',
+      createCv: '我的个人资料',
       postJob: '发布职位',
       legal: '法律条款',
       kvkk: 'KVKK 隐私声明',
@@ -414,7 +414,7 @@ const footerCopy = computed(() => {
       profile: 'प्रोफ़ाइल',
       audience: 'उम्मीदवार और नियोक्ता',
       exploreJobs: 'नौकरियाँ खोजें',
-      createCv: 'सीवी बनाएँ',
+      createCv: 'मेरी प्रोफ़ाइल',
       postJob: 'नौकरी पोस्ट करें',
       legal: 'कानूनी',
       kvkk: 'KVKK गोपनीयता सूचना',
@@ -436,7 +436,7 @@ const footerCopy = computed(() => {
       profile: 'Perfil',
       audience: 'Candidatos y Empleadores',
       exploreJobs: 'Explorar empleos',
-      createCv: 'Crear CV',
+      createCv: 'Mi Perfil',
       postJob: 'Publicar empleo',
       legal: 'Legal',
       kvkk: 'Aviso de privacidad KVKK',
@@ -458,7 +458,7 @@ const footerCopy = computed(() => {
       profile: 'Profil',
       audience: 'Candidats & Employeurs',
       exploreJobs: 'Explorer les offres',
-      createCv: 'Créer un CV',
+      createCv: 'Mon Profil',
       postJob: 'Publier une offre',
       legal: 'Légal',
       kvkk: 'Notice de confidentialité KVKK',
@@ -479,7 +479,7 @@ const footerCopy = computed(() => {
     profile: 'Profil',
     audience: 'Adaylar & İşverenler',
     exploreJobs: 'İlanları Keşfet',
-    createCv: 'CV Oluştur',
+    createCv: 'Profilim',
     postJob: 'İlan Yayınla',
     legal: 'Yasal',
     kvkk: 'KVKK Aydınlatma Metni',
@@ -932,7 +932,7 @@ async function confirmDeleteAccount() {
             <div class="landing__footer-col">
               <h4>{{ footerCopy.audience }}</h4>
               <router-link to="/jobs">{{ footerCopy.exploreJobs }}</router-link>
-              <router-link v-if="auth.isCandidate" to="/cvs/new">{{ footerCopy.createCv }}</router-link>
+              <router-link v-if="auth.isCandidate" to="/profile">{{ footerCopy.createCv }}</router-link>
               <router-link :to="auth.isEmployer ? '/jobs/new' : '/employer-start'">{{ footerCopy.postJob }}</router-link>
             </div>
 

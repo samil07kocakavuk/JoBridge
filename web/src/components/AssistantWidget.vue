@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
@@ -28,7 +28,7 @@ const assistantRoleLabel = computed(() =>
 );
 const greeting = () => auth.isEmployer
   ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mülakatı yeniden planlayabilir veya iptal edebilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
-  : 'Merhaba, ben JoBot. CV oluşturabilir, CV silebilir, size uygun ilanları ve akademik araştırma fırsatlarını bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
+  : 'Merhaba, ben JoBot. Profilinizi inceleyebilir, ilana göre profil önerisi alabilir, size uygun ilanları ve akademik araştırma fırsatlarını bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -36,11 +36,9 @@ const context = computed(() => {
     ['job-detail', 'job-applicants', 'job-gap', 'job-edit'].includes(route.name) ? route.params.id :
     route.name === 'applicant-detail' ? route.params.jobId :
     null;
-  const cvId = ['cv-detail', 'cv-edit'].includes(route.name) ? route.params.id : null;
   return {
     route: route.fullPath,
     jobId: jobId || null,
-    cvId: cvId || null,
     applicationId: route.params.applicationId || null,
     conversationId: typeof route.query.conversationId === 'string' ? route.query.conversationId : null
   };
@@ -48,7 +46,6 @@ const context = computed(() => {
 
 const contextLabel = computed(() => {
   if (context.value.jobId) return 'İlan bağlamı açık';
-  if (context.value.cvId) return 'CV bağlamı açık';
   if (context.value.conversationId) return 'Konuşma bağlamı açık';
   return assistantRoleLabel.value;
 });
@@ -70,8 +67,7 @@ const initialPrompts = computed(() => {
     ];
   }
   return [
-    'CV’lerimi göster',
-    'Yeni CV oluştur',
+    'Profilimi göster',
     'Bana uygun ilanları bul',
     'Başvurularımı özetle',
     'Mülakatlarımı göster',
@@ -519,11 +515,26 @@ function closeAssistant() {
   });
 }
 
+function handleOutsidePointerDown(event) {
+  if (!open.value || closing.value) return;
+  const panel = panelRef.value;
+  const fab = fabRef.value;
+  const target = event?.target;
+  if (!panel || !target) return;
+  if (panel.contains(target) || (fab && fab.contains(target))) return;
+  closeAssistant();
+}
+
 watch(open, (value) => {
   if (value) scrollToEnd();
 });
 
+onMounted(() => {
+  document.addEventListener('pointerdown', handleOutsidePointerDown);
+});
+
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleOutsidePointerDown);
   if (closeTimer) window.clearTimeout(closeTimer);
   stopBrandFly();
 });

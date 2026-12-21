@@ -21,7 +21,7 @@ const emailSchema = z
 
 const passwordSchema = z
   .string()
-  .min(10, 'Şifre en az 10 karakter olmalı')
+  .min(8, 'Şifre en az 8 karakter olmalı')
   .max(72, 'Şifre en fazla 72 karakter olabilir')
   .regex(/\p{Lu}/u, 'Şifre en az bir büyük harf içermeli')
   .regex(/\p{Ll}/u, 'Şifre en az bir küçük harf içermeli')

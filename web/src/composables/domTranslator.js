@@ -87,6 +87,7 @@ const UI_TRANSLATIONS = {
   'Mevsimlik': { en: 'Seasonal', zh: '季节性', hi: 'मौसमी', es: 'Temporal', fr: 'Saisonnier' },
   'Çalışma Modeli': { en: 'Work Model', zh: '工作模式', hi: 'कार्य मॉडल', es: 'Modalidad', fr: 'Mode de travail' },
   'Yerinde': { en: 'On-site', zh: '现场办公', hi: 'ऑन-साइट', es: 'Presencial', fr: 'Sur site' },
+  'Ofis': { en: 'On-site', zh: '现场办公', hi: 'ऑन-साइट', es: 'Presencial', fr: 'Sur site' },
   'Hibrit': { en: 'Hybrid', zh: '混合办公', hi: 'हाइब्रिड', es: 'Híbrido', fr: 'Hybride' },
   'Uzaktan': { en: 'Remote', zh: '远程办公', hi: 'रिमोट', es: 'Remoto', fr: 'À distance' },
   'Konum': { en: 'Location', zh: '地点', hi: 'स्थान', es: 'Ubicación', fr: 'Lieu' },

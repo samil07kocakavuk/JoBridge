@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
-import { getGoogleAuthUrl, listApplications, listCvs, listJobs } from '../api';
+import { getGoogleAuthUrl, getProfile, listApplications, listJobs } from '../api';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import BrandLogo from '../components/BrandLogo.vue';
@@ -14,7 +14,7 @@ const auth = useAuthStore();
 const router = useRouter();
 
 const loading = ref(false);
-const cvs = ref([]);
+const profile = ref(null);
 const applications = ref([]);
 const jobs = ref([]);
 
@@ -231,7 +231,17 @@ const displayName = computed(() => {
   return raw.split(' ')[0];
 });
 
-const activeCv = computed(() => cvs.value.find((cv) => cv.isActive) ?? cvs.value[0] ?? null);
+const isProfileComplete = computed(() => {
+  const p = profile.value;
+  if (!p) return false;
+  return Boolean(
+    p.headline?.trim() ||
+    p.summary?.trim() ||
+    p.skills?.length ||
+    p.experiences?.length ||
+    p.educations?.length
+  );
+});
 const shortlistedCount = computed(
   () => applications.value.filter((item) => ['shortlisted', 'interview'].includes(item.status)).length
 );
@@ -250,12 +260,12 @@ function formatDate(value) {
 }
 
 async function loadCandidate() {
-  const [cvResult, applicationResult, jobResult] = await Promise.all([
-    listCvs().catch(() => []),
+  const [profileResult, applicationResult, jobResult] = await Promise.all([
+    getProfile().catch(() => null),
     listApplications().catch(() => []),
     listJobs().catch(() => [])
   ]);
-  cvs.value = cvResult;
+  profile.value = profileResult;
   applications.value = applicationResult;
   jobs.value = jobResult;
 }
@@ -567,7 +577,7 @@ onBeforeUnmount(() => {
         <div class="landing__footer-col">
           <h4>Adaylar & İşverenler</h4>
           <router-link to="/jobs">İlanları Keşfet</router-link>
-          <router-link to="/cvs/new">CV Oluştur</router-link>
+          <router-link to="/profile">Profil Oluştur</router-link>
           <router-link to="/employer-start">İlan Yayınla</router-link>
           <a href="#roller">Kimler İçin?</a>
         </div>
@@ -602,22 +612,22 @@ onBeforeUnmount(() => {
           <h1>Hoş geldin, {{ displayName }}</h1>
         </div>
         <div class="hero__actions">
-          <router-link to="/cvs" class="btn btn--primary">CV'lerim</router-link>
+          <router-link to="/profile" class="btn btn--primary">Profilim</router-link>
           <router-link to="/jobs" class="btn">İlanları keşfet</router-link>
         </div>
       </div>
       <div class="hero__foot">
         <p class="lede" style="margin-top: 0">
-          CV’lerinizi yönetin, aktif özgeçmişinizle ilan uyum skorlarını görün ve başvurularınızı takip edin.
+          Profil bilgilerinizi güncel tutun, ilan uyum skorlarını görün ve başvurularınızı takip edin.
         </p>
       </div>
     </section>
 
     <div class="workflow-strip">
-      <router-link to="/cvs/new" class="workflow-step">
+      <router-link to="/profile" class="workflow-step">
         <span class="workflow-step__index">Adım 1</span>
-        <strong>CV oluştur veya yükle</strong>
-        <small>Özgeçmişinizi yükleyin ya da form üzerinden tamamlayın.</small>
+        <strong>Profilini tamamla</strong>
+        <small>Yetkinlik, deneyim ve eğitim bilgilerinizi ekleyin.</small>
       </router-link>
       <router-link to="/jobs" class="workflow-step">
         <span class="workflow-step__index">Adım 2</span>
@@ -640,9 +650,9 @@ onBeforeUnmount(() => {
     <template v-else>
       <div class="stats">
         <div class="stat">
-          <p class="stat__label">CV Sayısı</p>
-          <p class="stat__value">{{ cvs.length }}</p>
-          <p class="stat__note">{{ activeCv ? 'Aktif CV hazır' : 'Henüz CV yok' }}</p>
+          <p class="stat__label">Profil Durumu</p>
+          <p class="stat__value">{{ isProfileComplete ? 'Hazır' : 'Eksik' }}</p>
+          <p class="stat__note">{{ isProfileComplete ? 'Eşleştirme aktif' : 'Profilini tamamla' }}</p>
         </div>
         <div class="stat">
           <p class="stat__label">Başvurular</p>
@@ -754,26 +764,26 @@ onBeforeUnmount(() => {
 
         <aside class="rail">
           <div class="rail-card">
-            <p class="rail-card__label">Aktif CV</p>
-            <template v-if="activeCv">
-              <h3>{{ activeCv.title }}</h3>
-              <p class="muted small" style="margin-top: 6px">{{ activeCv.headline || 'Başlık eklenmedi.' }}</p>
+            <p class="rail-card__label">Profil Özeti</p>
+            <template v-if="isProfileComplete">
+              <h3>{{ profile.firstName ? `${profile.firstName} ${profile.lastName ?? ''}`.trim() : displayName }}</h3>
+              <p class="muted small" style="margin-top: 6px">{{ profile.headline || 'Başlık eklenmedi.' }}</p>
               <div class="skills" style="margin-top: 14px">
-                <span v-for="skill in (activeCv.skills ?? []).slice(0, 4)" :key="skill" class="skill">{{ skill }}</span>
+                <span v-for="skill in (profile.skills ?? []).slice(0, 4)" :key="skill" class="skill">{{ skill }}</span>
               </div>
               <router-link
-                :to="{ name: 'cv-detail', params: { id: activeCv.id } }"
+                to="/profile"
                 class="btn btn--primary btn--sm btn--block"
                 style="margin-top: 16px"
               >
-                CV’yi görüntüle
+                Profili görüntüle
               </router-link>
             </template>
             <template v-else>
-              <h3>Henüz CV oluşturmadınız</h3>
-              <p class="muted small" style="margin-top: 6px">Başvuru yapabilmek için ilk CV’nizi oluşturun.</p>
-              <router-link to="/cvs/new" class="btn btn--primary btn--sm btn--block" style="margin-top: 16px">
-                Yeni CV oluştur
+              <h3>Profiliniz henüz eksik</h3>
+              <p class="muted small" style="margin-top: 6px">Başvuru yapabilmek ve uyum skoru görmek için profilinizi tamamlayın.</p>
+              <router-link to="/profile" class="btn btn--primary btn--sm btn--block" style="margin-top: 16px">
+                Profilini tamamla
               </router-link>
             </template>
           </div>
@@ -781,13 +791,13 @@ onBeforeUnmount(() => {
           <div class="rail-card">
             <p class="rail-card__label">Kariyer Özeti</p>
             <dl class="meta-list">
-              <div class="meta-list__row"><dt>CV Dosyası</dt><dd class="mono">{{ cvs.length }}</dd></div>
+              <div class="meta-list__row"><dt>Yetkinlik</dt><dd class="mono">{{ profile?.skills?.length ?? 0 }}</dd></div>
               <div class="meta-list__row"><dt>Başvuru</dt><dd class="mono">{{ applications.length }}</dd></div>
               <div class="meta-list__row"><dt>Kısa Liste</dt><dd class="mono">{{ shortlistedCount }}</dd></div>
               <div class="meta-list__row"><dt>Açık İlan</dt><dd class="mono">{{ jobs.length }}</dd></div>
             </dl>
-            <router-link to="/cvs/new" class="text-link small" style="display: inline-block; margin-top: 14px">
-              Yeni CV oluştur
+            <router-link to="/profile" class="text-link small" style="display: inline-block; margin-top: 14px">
+              Profili düzenle
             </router-link>
           </div>
         </aside>
@@ -913,7 +923,7 @@ onBeforeUnmount(() => {
             <p class="rail-card__label">Hızlı İşlemler</p>
             <div class="rail-actions">
               <router-link to="/employer/applications" class="btn btn--sm btn--block">Başvuru havuzu</router-link>
-              <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet ayarları</router-link>
+              <router-link to="/meet" class="btn btn--sm btn--block">Google Meet ayarları</router-link>
             </div>
           </div>
         </aside>
