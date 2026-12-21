@@ -79,6 +79,26 @@ function parseCustomLinks(raw) {
     .filter((item) => item.label && item.url);
 }
 
+function parseNameParts(raw, fallbackName) {
+  let parsed = {};
+  if (raw && typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {};
+    }
+  } else if (raw && typeof raw === 'object') {
+    parsed = raw;
+  }
+  if (parsed.nameParts && typeof parsed.nameParts === 'object') {
+    return {
+      firstName: String(parsed.nameParts.firstName ?? '').trim(),
+      lastName: String(parsed.nameParts.lastName ?? '').trim()
+    };
+  }
+  return splitFullName(fallbackName);
+}
+
 function buildDefaultSlug(name, userId) {
   const trMap = { ç: 'c', ğ: 'g', ı: 'i', İ: 'i', ö: 'o', ş: 's', ü: 'u' };
   const base = String(name || 'kullanici')
@@ -121,7 +141,7 @@ async function getProfile(userId) {
   const row = rows[0];
   if (!row) return null;
 
-  const { firstName, lastName } = splitFullName(row.name);
+  const { firstName, lastName } = parseNameParts(row.privacy_settings, row.name);
   const fields = [
     row.headline,
     row.summary,
@@ -294,9 +314,11 @@ async function updateProfile(userId, patch) {
 
   const timestamp = new Date().toISOString().slice(0, 23).replace('T', ' ');
 
+  let nextNameParts = null;
   if (patch.firstName !== undefined || patch.lastName !== undefined) {
     const nextFirst = patch.firstName !== undefined ? String(patch.firstName).trim() : current.firstName;
     const nextLast = patch.lastName !== undefined ? String(patch.lastName).trim() : current.lastName;
+    nextNameParts = { firstName: nextFirst, lastName: nextLast };
     const combinedName = [nextFirst, nextLast].filter(Boolean).join(' ').trim();
     if (combinedName) {
       await pool.execute('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', [
@@ -352,11 +374,12 @@ async function updateProfile(userId, patch) {
     values.push(cityId);
   }
 
-  if (patch.privacy !== undefined || patch.customLinks !== undefined) {
+  if (patch.privacy !== undefined || patch.customLinks !== undefined || nextNameParts !== null) {
     const mergedPrivacy = {
       ...current.privacy,
       ...(patch.privacy ?? {}),
-      customLinks: patch.customLinks !== undefined ? patch.customLinks : (current.customLinks ?? [])
+      customLinks: patch.customLinks !== undefined ? patch.customLinks : (current.customLinks ?? []),
+      nameParts: nextNameParts ?? { firstName: current.firstName, lastName: current.lastName }
     };
     sets.push('privacy_settings = ?');
     values.push(JSON.stringify(mergedPrivacy));
