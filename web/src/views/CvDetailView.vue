@@ -262,7 +262,7 @@ onMounted(load);
             <input ref="fileInput" type="file" accept="application/pdf" hidden @change="onFileChange" />
             <button
               type="button"
-              class="btn btn--sm btn--ghost btn--block"
+              class="btn btn--sm btn--block"
               style="margin-top: 14px"
               :disabled="uploading"
               @click="fileInput?.click()"
