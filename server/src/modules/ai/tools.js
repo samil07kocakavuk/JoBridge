@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
 import * as applicationsService from '../applications/applications.service.js';
 import * as messagesService from '../messages/messages.service.js';
-import * as cvService from '../cv/cv.service.js';
+import { profileService } from '../profile/profile.service.js';
+import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import * as jobsService from '../jobs/jobs.service.js';
 import * as meetService from '../meet/meet.service.js';
 import * as researchService from '../research/research.service.js';
@@ -22,10 +23,6 @@ const jobApplicantsArgs = z.object({
 }).strict();
 
 const emptyArgs = z.object({}).strict();
-
-const optionalCvArgs = z.object({
-  cvId: uuid.optional()
-}).strict();
 
 const jobDetailArgs = z.object({
   jobId: uuid
@@ -47,21 +44,8 @@ const recommendArgs = z.object({
   prompt: z.string().trim().min(3).max(3000)
 }).strict();
 
-const cvAssistArgs = z.object({
-  cvId: uuid.optional(),
-  prompt: z.string().trim().min(3).max(3000)
-}).strict();
-
-const createCvArgs = z.object({
-  title: z.string().trim().min(2).max(200),
-  headline: z.string().trim().max(200).optional(),
-  summary: z.string().trim().max(4000).optional(),
-  skills: z.array(z.string().trim().min(1).max(100)).max(30).optional().default([])
-}).strict();
-
 const tailorArgs = z.object({
-  jobId: uuid,
-  cvId: uuid.optional()
+  jobId: uuid
 }).strict();
 
 const rewriteArgs = z.object({
@@ -100,10 +84,6 @@ const statusArgs = z.object({
 const applyArgs = z.object({
   jobId: uuid,
   cvId: uuid.optional()
-}).strict();
-
-const cvIdArgs = z.object({
-  cvId: uuid
 }).strict();
 
 const applicationIdArgs = z.object({
@@ -156,52 +136,24 @@ const TOOLS = {
     run: async ({ user, args }) => aiService.rankApplicantsForJob(user.sub, args.jobId, args.prompt, args.limit)
   },
 
-  list_my_cvs: {
+  get_my_profile: {
     roles: ['candidate'],
     sideEffect: false,
-    description: 'Adayın CV’lerini kimlik, başlık, aktiflik ve yetkinlik bilgisiyle listeler.',
+    description: 'Adayın profil özetini (başlık, özet, yetkinlikler, deneyim/eğitim sayıları) getirir.',
     parameters: {},
     schema: emptyArgs,
     run: async ({ user }) => {
-      const cvs = await cvService.listCvs(user.sub);
+      const profile = await profileService.getProfile(user.sub);
+      if (!profile) throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
+      const summary = buildAtsCvFromProfile(profile);
       return {
-        cvs: cvs.slice(0, 20).map((cv) => ({
-          id: cv.id,
-          title: cv.title,
-          headline: cv.headline ?? '',
-          isActive: Boolean(cv.isActive),
-          skills: (cv.skills ?? []).slice(0, 12),
-          updatedAt: cv.updatedAt
-        }))
-      };
-    }
-  },
-
-  get_my_cv: {
-    roles: ['candidate'],
-    sideEffect: false,
-    description: 'Adayın bir CV’sinin detayını; aktif CV verilmezse aktif CV’yi getirir.',
-    parameters: { cvId: 'uuid?' },
-    schema: optionalCvArgs,
-    run: async ({ user, args }) => {
-      let cvId = args.cvId;
-      if (!cvId) {
-        const cvs = await cvService.listCvs(user.sub);
-        cvId = (cvs.find((cv) => cv.isActive) ?? cvs[0])?.id;
-      }
-      if (!cvId) throw new AppError('CV_REQUIRED', 'Önce bir CV oluştur', 400);
-      const cv = await cvService.getCv(user.sub, cvId);
-      return {
-        cv: {
-          id: cv.id,
-          title: cv.title,
-          headline: cv.headline ?? '',
-          summary: cv.summary ?? '',
-          skills: (cv.skills ?? []).slice(0, 30),
-          experienceCount: cv.experiences?.length ?? 0,
-          educationCount: cv.education?.length ?? 0,
-          projectCount: cv.projects?.length ?? 0,
-          isActive: Boolean(cv.isActive)
+        profile: {
+          headline: summary.headline ?? '',
+          summary: summary.summary ?? '',
+          skills: (summary.skills ?? []).slice(0, 30),
+          experienceCount: summary.experiences?.length ?? 0,
+          educationCount: summary.education?.length ?? 0,
+          projectCount: summary.projects?.length ?? 0
         }
       };
     }
@@ -362,37 +314,20 @@ const TOOLS = {
     }
   },
 
-  create_cv: {
-    roles: ['candidate'],
-    sideEffect: true,
-    description: 'Aday için başlık, özet ve yetkinliklerle yeni bir CV oluşturur. Onay gerektirir.',
-    parameters: { title: 'string', headline: 'string?', summary: 'string?', skills: 'string[]?' },
-    schema: createCvArgs,
-    run: async ({ user, args }) => ({
-      cv: await cvService.createCv(user.sub, {
-        title: args.title,
-        headline: args.headline,
-        summary: args.summary,
-        skills: args.skills,
-        isActive: true
-      })
-    })
-  },
-
-  assist_cv: {
+  assist_profile: {
     roles: ['candidate'],
     sideEffect: false,
-    description: 'CV başlığı, özeti ve yetkinlikleri için öneri üretir; CV’yi kaydetmez.',
-    parameters: { cvId: 'uuid?', prompt: 'string' },
-    schema: cvAssistArgs,
+    description: 'Profil başlığı, özeti ve yetkinlikleri için öneri üretir; profili kaydetmez.',
+    parameters: { prompt: 'string' },
+    schema: recommendArgs,
     run: async ({ user, args }) => aiService.assistCv(user.sub, args)
   },
 
-  tailor_cv: {
+  tailor_profile: {
     roles: ['candidate'],
     sideEffect: false,
-    description: 'CV’yi belirli bir ilana göre uyarlar; yeni yetkinlik uydurmaz.',
-    parameters: { jobId: 'uuid', cvId: 'uuid?' },
+    description: 'Profili belirli bir ilana göre uyarlar; yeni yetkinlik uydurmaz.',
+    parameters: { jobId: 'uuid' },
     schema: tailorArgs,
     run: async ({ user, args }) => aiService.tailorCvForJob(user.sub, args)
   },
@@ -526,18 +461,6 @@ const TOOLS = {
         args.status
       )
     })
-  },
-
-  delete_cv: {
-    roles: ['candidate'],
-    sideEffect: true,
-    description: 'Adayın kendi CV’sini kalıcı olarak siler. Onay gerektirir.',
-    parameters: { cvId: 'uuid' },
-    schema: cvIdArgs,
-    run: async ({ user, args }) => {
-      await cvService.deleteCv(user.sub, args.cvId);
-      return { deletedCvId: args.cvId };
-    }
   },
 
   withdraw_application: {
