@@ -4,8 +4,6 @@ const HomeView = () => import('../views/HomeView.vue');
 const LoginView = () => import('../views/LoginView.vue');
 const VerifyEmailView = () => import('../views/VerifyEmailView.vue');
 const AccountView = () => import('../views/AccountView.vue');
-const CvFormView = () => import('../views/CvFormView.vue');
-const CvDetailView = () => import('../views/CvDetailView.vue');
 const JobsView = () => import('../views/JobsView.vue');
 const EmployerJobsView = () => import('../views/EmployerJobsView.vue');
 const EmployerApplicationsView = () => import('../views/EmployerApplicationsView.vue');
@@ -41,10 +39,10 @@ const routes = [
   { path: '/verify-email', name: 'verify-email', component: VerifyEmailView, meta: { requiresAuth: true } },
   { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true } },
   { path: '/help', name: 'help', component: HelpCenterView, meta: { requiresAuth: true } },
-  { path: '/cvs', name: 'cvs', component: CvDetailView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/cvs/new', name: 'cv-new', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/cvs/:id', name: 'cv-detail', component: CvDetailView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/cvs/:id/edit', name: 'cv-edit', component: CvFormView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/cvs', redirect: '/profile' },
+  { path: '/cvs/new', redirect: '/profile' },
+  { path: '/cvs/:id', redirect: '/profile' },
+  { path: '/cvs/:id/edit', redirect: '/profile' },
   { path: '/jobs', name: 'jobs', component: JobsView },
   { path: '/employer/jobs', name: 'employer-jobs', component: EmployerJobsView, meta: { requiresAuth: true, employer: true } },
   { path: '/employer/applications', name: 'employer-applications', component: EmployerApplicationsView, meta: { requiresAuth: true, employer: true } },
