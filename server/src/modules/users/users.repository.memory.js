@@ -1,8 +1,8 @@
 const store = new Map();
 
 function toPublicUser(user) {
-  const { passwordHash: _passwordHash, ...publicUser } = user;
-  return publicUser;
+  const { passwordHash, ...publicUser } = user;
+  return { ...publicUser, hasPassword: Boolean(passwordHash) };
 }
 
 async function findById(id) {
@@ -50,6 +50,14 @@ export const usersRepository = {
     const user = store.get(id);
     if (!user) return null;
     user.emailVerified = true;
+    user.updatedAt = new Date().toISOString();
+    return toPublicUser(user);
+  },
+
+  async updatePassword(id, passwordHash) {
+    const user = store.get(id);
+    if (!user) return null;
+    user.passwordHash = passwordHash;
     user.updatedAt = new Date().toISOString();
     return toPublicUser(user);
   },

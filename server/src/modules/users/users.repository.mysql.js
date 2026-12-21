@@ -17,6 +17,7 @@ function toPublicUser(row) {
     isActive: row.is_active !== 0,
     emailVerified: Boolean(row.email_verified_at),
     authProvider: row.auth_provider || 'password',
+    hasPassword: Boolean(row.password_hash),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -82,6 +83,15 @@ async function linkGoogleAccount(id) {
   return findById(id);
 }
 
+async function updatePassword(id, passwordHash) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  await pool.execute(
+    'UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?',
+    [passwordHash, timestamp, id]
+  );
+  return findById(id);
+}
+
 async function deleteAccount(id) {
   const connection = await pool.getConnection();
   try {
@@ -117,5 +127,6 @@ export const usersRepository = {
   findById,
   findByEmailWithPassword,
   linkGoogleAccount,
-  markEmailVerified
+  markEmailVerified,
+  updatePassword
 };

@@ -43,3 +43,36 @@ export async function sendVerificationCode({ to, code, expiresMinutes = 10 }) {
     throw new AppError('MAIL_SEND_FAILED', 'Doğrulama e-postası gönderilemedi', 502);
   }
 }
+
+export async function sendDataExportEmail({ to, name, pdfBuffer, filename = 'jobridge-verilerim.pdf' }) {
+  const subject = 'JoBridge kişisel veri raporunuz (PDF)';
+  const greeting = name ? `Merhaba ${name},` : 'Merhaba,';
+  const text = `${greeting}\n\nTalebiniz üzerine JoBridge hesabınıza ait veriler PDF olarak hazırlanıp ekte gönderilmiştir.\n\nİyi günler,\nJoBridge`;
+  const html = `<p>${greeting}</p><p>Talebiniz üzerine JoBridge hesabınıza ait veriler PDF olarak hazırlanıp ekte gönderilmiştir.</p><p>İyi günler,<br/>JoBridge</p>`;
+
+  if (config.mail.mode === 'console') {
+    console.log(`[mail:console] ${to} veri raporu PDF hazırlandı: ${filename} (${pdfBuffer.length} bytes)`);
+    return { sent: true, mode: 'console' };
+  }
+
+  const transport = getTransporter();
+  try {
+    await transport.sendMail({
+      from: config.mail.from,
+      to,
+      subject,
+      text,
+      html,
+      attachments: [
+        {
+          filename,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        }
+      ]
+    });
+    return { sent: true, mode: 'smtp' };
+  } catch (error) {
+    throw new AppError('MAIL_SEND_FAILED', 'Veri raporu e-postası gönderilemedi', 502);
+  }
+}
