@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { listApplications, withdrawApplication } from '../api';
-import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -73,20 +72,15 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="Başvurular"
-      lead="Başvuru durumun ve uyum skorların tek defterde. Kısa liste ve mülakat sinyallerini buradan oku."
-    >
-      <template #meta>
-        <div class="page-head__meta">
-          <span>{{ applications.length }} başvuru</span>
-          <span>{{ shortlistedCount }} olumlu</span>
-        </div>
-      </template>
-      <template #actions>
+    <div class="jobs-toolbar">
+      <div class="page-head__meta">
+        <span>{{ applications.length }} başvuru</span>
+        <span>{{ shortlistedCount }} olumlu</span>
+      </div>
+      <div class="jobs-toolbar__sources">
         <router-link to="/jobs" class="btn btn--primary">İlanlara git <span class="arrow">→</span></router-link>
-      </template>
-    </PageHeader>
+      </div>
+    </div>
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>
