@@ -8,6 +8,7 @@ import {
   deleteJob,
   getJob,
   getJobMatch,
+  getProfile,
   listApplications,
   previewJobAtsCv,
   recordJobView,
@@ -35,6 +36,7 @@ const matchError = ref('');
 const application = ref(null);
 const applying = ref(false);
 const matchLoading = ref(false);
+const profileComplete = ref(false);
 const tailoring = ref(false);
 const tailorApplying = ref(false);
 const tailorDialogVisible = ref(false);
@@ -89,8 +91,19 @@ async function loadCandidateState() {
 
   matchLoading.value = true;
   try {
-    const applications = await listApplications();
+    const [applications, profileData] = await Promise.all([
+      listApplications().catch(() => []),
+      getProfile().catch(() => null)
+    ]);
     application.value = applications.find((item) => item.jobId === job.value.id) ?? null;
+    profileComplete.value = Boolean(
+      profileData &&
+      (profileData.headline?.trim() ||
+        profileData.summary?.trim() ||
+        profileData.skills?.length ||
+        profileData.experiences?.length ||
+        profileData.educations?.length)
+    );
   } catch {
     application.value = null;
   }
@@ -351,9 +364,15 @@ onMounted(load);
             </template>
 
             <template v-else>
-              <p class="small" style="margin-top: 10px">{{ matchError || 'Uyum skoru için profil bilgilerinizi doldurun.' }}</p>
+              <p class="small" style="margin-top: 10px">
+                {{
+                  profileComplete
+                    ? (matchError || 'Uyum skoru hesaplanamadı.')
+                    : 'Uyum skoru için profil bilgilerinizi (özet, yetkinlik veya deneyim) tamamlayın.'
+                }}
+              </p>
               <router-link to="/profile" class="btn btn--sm btn--block" style="margin-top: 14px">
-                Profili düzenle
+                {{ profileComplete ? 'Profili görüntüle' : 'Profilini tamamla' }}
               </router-link>
             </template>
           </div>
