@@ -23,6 +23,7 @@ const AdminView = () => import('../views/AdminView.vue');
 const ApplicantsView = () => import('../views/ApplicantsView.vue');
 const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
+const EmployerProfileView = () => import('../views/EmployerProfileView.vue');
 const CompanyView = () => import('../views/CompanyView.vue');
 const ResearchView = () => import('../views/ResearchView.vue');
 const ResearchDetailView = () => import('../views/ResearchDetailView.vue');
@@ -66,6 +67,7 @@ const routes = [
   { path: '/research/:id', name: 'research-detail', component: ResearchDetailView, meta: { requiresAuth: true } },
   { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/employer/profile', name: 'employer-profile', component: EmployerProfileView, meta: { requiresAuth: true, employer: true } },
   { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } }
 ];
 

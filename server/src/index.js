@@ -29,6 +29,7 @@ const app = express();
 
 app.use(cors({ origin: config.corsOrigin }));
 app.use('/uploads/profile', express.static(path.resolve(here, '../uploads/profile')));
+app.use('/uploads/company', express.static(path.resolve(here, '../uploads/company')));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
 

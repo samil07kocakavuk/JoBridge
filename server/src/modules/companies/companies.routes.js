@@ -1,8 +1,11 @@
+import path from 'node:path';
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
+import { AppError } from '../../lib/errors.js';
 import { companyUpdateSchema } from './companies.schemas.js';
 import * as companiesService from './companies.service.js';
+import { companyLogoUpload, removeLogoFile } from './companies.storage.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -22,6 +25,34 @@ router.patch(
   asyncHandler(async (req, res) => {
     const patch = companyUpdateSchema.parse(req.body ?? {});
     const company = await companiesService.updateMyCompany(req.user.sub, patch);
+    res.json({ data: company });
+  })
+);
+
+router.post(
+  '/mine/logo',
+  requireRole('employer', 'admin'),
+  companyLogoUpload.single('logo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError('LOGO_REQUIRED', 'Logo dosyası gerekli (field: logo)', 400);
+    }
+    try {
+      const relPath = `uploads/company/${path.basename(req.file.path)}`;
+      const company = await companiesService.setCompanyLogo(req.user.sub, relPath);
+      res.status(201).json({ data: company });
+    } catch (error) {
+      await removeLogoFile(req.file);
+      throw error;
+    }
+  })
+);
+
+router.delete(
+  '/mine/logo',
+  requireRole('employer', 'admin'),
+  asyncHandler(async (req, res) => {
+    const company = await companiesService.deleteCompanyLogo(req.user.sub);
     res.json({ data: company });
   })
 );
