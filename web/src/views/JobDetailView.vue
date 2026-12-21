@@ -12,7 +12,8 @@ import {
   listApplications,
   previewJobAtsCv,
   recordJobView,
-  updateCv,
+  updateProfile,
+  updateProfileSkills,
   withdrawApplication
 } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -168,7 +169,7 @@ async function remove() {
 async function tailorCv() {
   tailoring.value = true;
   try {
-    tailored.value = await aiTailorCv(job.value.id, match.value?.cvId);
+    tailored.value = await aiTailorCv(job.value.id);
     tailorDialogVisible.value = true;
   } catch (error) {
     ElMessage.error(error.message);
@@ -181,12 +182,16 @@ async function applyTailoredCv() {
   if (!tailored.value) return;
   tailorApplying.value = true;
   try {
-    await updateCv(tailored.value.cvId, {
-      headline: tailored.value.suggestions?.headline || undefined,
-      summary: tailored.value.suggestions?.summary || undefined,
-      skills: tailored.value.suggestions?.skills?.length ? tailored.value.suggestions.skills : undefined
-    });
-    ElMessage.success('CV ilana göre güncellendi');
+    const ops = [];
+    const patch = {};
+    if (tailored.value.suggestions?.headline) patch.headline = tailored.value.suggestions.headline;
+    if (tailored.value.suggestions?.summary) patch.summary = tailored.value.suggestions.summary;
+    if (Object.keys(patch).length) ops.push(updateProfile(patch));
+    if (tailored.value.suggestions?.skills?.length) {
+      ops.push(updateProfileSkills(tailored.value.suggestions.skills));
+    }
+    await Promise.all(ops);
+    ElMessage.success('Profil ilana göre güncellendi');
     tailorDialogVisible.value = false;
     await loadCandidateState();
   } catch (error) {
@@ -340,7 +345,7 @@ onMounted(load);
                   :disabled="tailoring"
                   @click="tailorCv"
                 >
-                  {{ tailoring ? 'CV uyarlanıyor…' : "CV'mi Bu İlana Uyarla" }}
+                  {{ tailoring ? 'Profil uyarlanıyor…' : 'Profilimi Bu İlana Uyarla' }}
                 </button>
                 <button
                   v-if="!application && job.status === 'open'"
@@ -417,7 +422,7 @@ onMounted(load);
 
       <el-dialog
         v-model="tailorDialogVisible"
-        title="İlana Özel CV Adaptasyonu (Halüsinasyonsuz)"
+        title="İlana Özel Profil Adaptasyonu (Halüsinasyonsuz)"
         width="640px"
       >
         <div v-if="tailored" class="stack-sm">
@@ -453,7 +458,7 @@ onMounted(load);
             v-if="tailored.missingSkills?.length"
             :skills="tailored.missingSkills"
             variant="missing"
-            label="Eksik Yetkinlikler (CV'ye eklenmedi)"
+            label="Eksik Yetkinlikler (Profile eklenmedi)"
           />
         </div>
 
@@ -468,7 +473,7 @@ onMounted(load);
               :disabled="tailorApplying"
               @click="applyTailoredCv"
             >
-              {{ tailorApplying ? 'Uygulanıyor…' : "CV'me Uygula" }}
+              {{ tailorApplying ? 'Uygulanıyor…' : 'Profilime Uygula' }}
             </button>
           </div>
         </template>
