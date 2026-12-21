@@ -4,9 +4,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
 import en from 'element-plus/es/locale/lang/en';
+import zhCn from 'element-plus/es/locale/lang/zh-cn';
+import hi from 'element-plus/es/locale/lang/hi';
+import es from 'element-plus/es/locale/lang/es';
+import fr from 'element-plus/es/locale/lang/fr';
 import { useAuthStore } from './stores/auth';
 import { getProfile, getUnreadNotificationCount, updateProfile } from './api';
 import { useLocale } from './composables/useLocale';
+import { useTheme } from './composables/useTheme';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
@@ -18,7 +23,9 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const { locale, t } = useLocale();
-const elementLocale = computed(() => (locale.value === 'en' ? en : tr));
+const { theme, setTheme } = useTheme();
+const elementLocales = { tr, en, zh: zhCn, hi, es, fr };
+const elementLocale = computed(() => elementLocales[locale.value] || tr);
 const navOpen = ref(false);
 const sidebarCollapsed = ref(false);
 const isSeekingJob = ref(true);
@@ -102,7 +109,6 @@ const navItems = computed(() => {
   if (auth.isCandidate) {
     items.push(
       { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-applications', 'research-profile'] },
-      { to: '/cvs', icon: 'file', label: t('nav.cvs'), names: ['cvs', 'cv-new', 'cv-detail', 'cv-edit'] },
       { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
     );
@@ -292,14 +298,15 @@ onMounted(async () => {
 });
 
 watch(
-  () => auth.isAuthenticated,
-  (authenticated) => {
+  () => [auth.isAuthenticated, auth.user?.id, auth.user?.role],
+  ([authenticated]) => {
     if (authenticated) {
       startRealtime();
       refreshProfileAvatar();
     } else {
       stopRealtime();
       profilePhotoUrl.value = '';
+      isSeekingJob.value = true;
     }
     refreshUnread();
   }
@@ -435,8 +442,50 @@ onBeforeUnmount(() => {
                     <span></span>
                   </span>
                 </button>
-                <div class="user-popover__divider" aria-hidden="true"></div>
               </template>
+
+              <div class="user-popover__theme-seg" role="radiogroup" :aria-label="t('account.theme')">
+                <span
+                  class="user-popover__theme-thumb"
+                  :class="{ 'is-dark': theme === 'dark' }"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="theme === 'light'"
+                  class="user-popover__theme-opt"
+                  :class="{ 'is-active': theme === 'light' }"
+                  @click="setTheme('light')"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2" />
+                    <path d="M12 20v2" />
+                    <path d="m4.93 4.93 1.41 1.41" />
+                    <path d="m17.66 17.66 1.41 1.41" />
+                    <path d="M2 12h2" />
+                    <path d="M20 12h2" />
+                    <path d="m6.34 17.66-1.41 1.41" />
+                    <path d="m19.07 4.93-1.41 1.41" />
+                  </svg>
+                  <span>{{ t('account.light') }}</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="theme === 'dark'"
+                  class="user-popover__theme-opt"
+                  :class="{ 'is-active': theme === 'dark' }"
+                  @click="setTheme('dark')"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                  </svg>
+                  <span>{{ t('account.dark') }}</span>
+                </button>
+              </div>
+              <div class="user-popover__divider" aria-hidden="true"></div>
 
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu(profileRoute)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -532,11 +581,6 @@ onBeforeUnmount(() => {
             <main>
               <router-view />
             </main>
-
-            <footer class="app-footer">
-              <span>{{ t('footer.tagline') }}</span>
-              <span>{{ t('footer.subtitle') }}</span>
-            </footer>
           </div>
         </div>
       </div>
