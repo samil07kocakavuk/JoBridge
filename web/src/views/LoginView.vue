@@ -7,6 +7,8 @@ import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
+import PasswordRules from '../components/PasswordRules.vue';
+import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -110,13 +112,19 @@ function validate() {
     return false;
   }
 
-  if (form.password.length < 8) {
-    error.value = 'Şifre en az 8 karakter olmalıdır.';
-    return false;
-  }
+  if (isRegister.value) {
+    if (form.password.length < 10) {
+      error.value = 'Şifre en az 10 karakter olmalıdır.';
+      return false;
+    }
 
-  if (!/\p{L}/u.test(form.password) || !/\d/.test(form.password)) {
-    error.value = 'Şifre en az bir harf ve bir rakam içermelidir.';
+    if (!isPasswordStrong(form.password)) {
+      error.value =
+        'Şifre büyük harf, küçük harf, rakam ve özel karakter içermeli; boşluk içermemelidir.';
+      return false;
+    }
+  } else if (form.password.length < 8) {
+    error.value = 'Şifre en az 8 karakter olmalıdır.';
     return false;
   }
 
@@ -251,7 +259,7 @@ async function submit() {
               class="input input--lg"
               :type="passwordVisible"
               :autocomplete="isRegister ? 'new-password' : 'current-password'"
-              placeholder="En az 8 karakter"
+              :placeholder="isRegister ? 'En az 10 karakter' : 'En az 8 karakter'"
               required
             />
             <button
@@ -263,6 +271,8 @@ async function submit() {
             </button>
           </span>
         </label>
+
+        <PasswordRules v-if="isRegister" :password="form.password" />
 
         <label v-if="isRegister" class="field">
           <span class="field__label">Şifre tekrar</span>
@@ -301,10 +311,6 @@ async function submit() {
             </button>
           </div>
         </div>
-
-        <p v-if="isRegister" class="form-note">
-          Şifre en az 8 karakter olmalı; en az bir harf ve bir rakam içermelidir.
-        </p>
 
         <div v-if="isRegister" class="consent-group">
           <label class="consent-row">
