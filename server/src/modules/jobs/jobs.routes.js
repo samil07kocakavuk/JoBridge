@@ -13,6 +13,8 @@ import {
 import * as jobsService from './jobs.service.js';
 import { applySchema, matchQuerySchema } from '../applications/applications.schemas.js';
 import * as applicationsService from '../applications/applications.service.js';
+import * as jobActivitiesService from './job-activities.service.js';
+import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
 
 const router = Router();
 
@@ -81,6 +83,70 @@ router.get(
     const query = recommendedQuerySchema.parse(req.query);
     const result = await jobsService.listRecommendedJobs(req.user.sub, query);
     res.json({ data: result });
+  })
+);
+
+router.get(
+  '/activities',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const data = await jobActivitiesService.listActivities(req.user.sub);
+    res.json({ data });
+  })
+);
+
+router.post(
+  '/:id/view',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const data = await jobActivitiesService.recordView(req.user.sub, req.params.id);
+    res.json({ data });
+  })
+);
+
+router.post(
+  '/:id/save',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const data = await jobActivitiesService.setSaved(req.user.sub, req.params.id, true);
+    res.json({ data });
+  })
+);
+
+router.delete(
+  '/:id/save',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const data = await jobActivitiesService.setSaved(req.user.sub, req.params.id, false);
+    res.json({ data });
+  })
+);
+
+router.post(
+  '/:id/ats-cv/preview',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const data = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, req.body ?? {});
+    res.json({ data });
+  })
+);
+
+router.post(
+  '/:id/ats-cv/pdf',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const { atsCv, job } = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, req.body ?? {});
+    const pdf = await renderAtsCvPdfBuffer(atsCv);
+    const safeTitle = String(job.title || 'ilan').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="ats-cv-${safeTitle}.pdf"`);
+    res.send(pdf);
   })
 );
 

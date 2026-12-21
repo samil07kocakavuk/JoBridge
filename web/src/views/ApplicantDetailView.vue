@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { getApplicantDetail, getApplicationTestResult, updateApplicationMeta, updateApplicationStatus } from '../api';
+import { downloadApplicantCvPdf, getApplicantDetail, getApplicationTestResult, updateApplicationMeta, updateApplicationStatus } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -15,6 +15,28 @@ const technical = ref(null);
 const loading = ref(true);
 const savingMeta = ref(false);
 const updating = ref(false);
+const downloadingCv = ref(false);
+
+async function downloadApplicantCv() {
+  if (!application.value?.id || downloadingCv.value) return;
+  downloadingCv.value = true;
+  try {
+    const blob = await downloadApplicantCvPdf(application.value.id);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const safe = (application.value.candidateName || 'aday').replace(/[^a-zA-Z0-9_-]/g, '-');
+    link.download = `${safe}-ats-cv.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    downloadingCv.value = false;
+  }
+}
 const note = ref('');
 const rating = ref('');
 
@@ -174,6 +196,14 @@ onMounted(load);
           <section class="section">
             <div class="section__head">
               <h2 class="section__title"><span class="section__index">02</span> CV özeti</h2>
+              <button
+                type="button"
+                class="btn btn--sm"
+                :disabled="downloadingCv"
+                @click="downloadApplicantCv"
+              >
+                {{ downloadingCv ? 'PDF hazırlanıyor…' : 'ATS CV İndir (PDF)' }}
+              </button>
             </div>
             <p v-if="application.cv?.summary" class="detail-body">{{ application.cv.summary }}</p>
             <p v-else class="muted">CV özeti yok.</p>

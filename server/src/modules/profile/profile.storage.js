@@ -39,3 +39,59 @@ export function photoUrlFor(pathValue) {
   if (!pathValue) return '';
   return `/uploads/profile/${path.basename(pathValue)}`;
 }
+
+export function extractDriveFileId(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl ?? '').trim());
+  } catch {
+    throw new AppError('INVALID_DRIVE_URL', 'Geçerli bir Google Drive bağlantısı gir', 400);
+  }
+  if (parsed.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(parsed.hostname)) {
+    throw new AppError('INVALID_DRIVE_URL', 'Yalnızca drive.google.com bağlantıları desteklenir', 400);
+  }
+  const pathMatch = parsed.pathname.match(/\/(?:file\/d|uc)\/([a-zA-Z0-9_-]{10,120})/);
+  const id = pathMatch?.[1] || parsed.searchParams.get('id') || '';
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test(id)) {
+    throw new AppError('INVALID_DRIVE_URL', 'Google Drive dosya kimliği okunamadı', 400);
+  }
+  return id;
+}
+
+export async function savePhotoFromDrive(rawUrl) {
+  const fileId = extractDriveFileId(rawUrl);
+  const downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+  const response = await fetch(downloadUrl, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) {
+    throw new AppError('DRIVE_FETCH_FAILED', 'Google Drive dosyası indirilemedi', 502);
+  }
+  const contentType = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const ext = extensions[contentType];
+  if (!ext) {
+    throw new AppError(
+      'DRIVE_NOT_IMAGE',
+      'Dosya herkese açık bir JPG, PNG veya WEBP görseli değil (Drive paylaşımını "Bağlantıya sahip olan herkes" yapın)',
+      400
+    );
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  if (arrayBuffer.byteLength > 3 * 1024 * 1024) {
+    throw new AppError('PHOTO_TOO_LARGE', 'Fotoğraf en fazla 3 MB olabilir', 413);
+  }
+  const filename = `${crypto.randomUUID()}${ext}`;
+  fs.writeFileSync(path.join(uploadDir, filename), Buffer.from(arrayBuffer));
+  return `uploads/profile/${filename}`;
+}
+
+export function removePhotoFile(pathValue) {
+  if (!pathValue) return;
+  const target = path.join(uploadDir, path.basename(pathValue));
+  try {
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  } catch {
+    // Ignore file unlink errors if already removed.
+  }
+}

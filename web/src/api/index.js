@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, getToken } from './client';
 
 export function login(email, password) {
   return apiFetch('/auth/login', { method: 'POST', body: { email, password } });
@@ -24,6 +24,25 @@ export function deleteAccount(payload) {
   return apiFetch('/auth/account', { method: 'DELETE', body: payload });
 }
 
+export function changePassword(payload) {
+  return apiFetch('/auth/change-password', { method: 'POST', body: payload });
+}
+
+export async function downloadAccountDataPdf() {
+  const token = getToken();
+  const response = await fetch('/api/auth/export-data/pdf', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+  if (!response.ok) {
+    throw new Error('Veriler PDF olarak indirilemedi');
+  }
+  return response.blob();
+}
+
+export function requestAccountDataEmail() {
+  return apiFetch('/auth/export-data/email', { method: 'POST' });
+}
+
 export function verifyEmail(code) {
   return apiFetch('/auth/verify-email/confirm', { method: 'POST', body: { code } });
 }
@@ -40,10 +59,130 @@ export function updateProfile(data) {
   return apiFetch('/profile', { method: 'PATCH', body: data });
 }
 
-export function uploadProfilePhoto(file) {
+export function listLocationCountries() {
+  return apiFetch('/locations/countries');
+}
+
+export function listLocationRegions(country) {
+  return apiFetch(`/locations/regions?country=${encodeURIComponent(country)}`);
+}
+
+export function listLocationCities(country, region) {
+  return apiFetch(
+    `/locations/cities?country=${encodeURIComponent(country)}&region=${encodeURIComponent(region)}`
+  );
+}
+
+export function listLocationDistricts(country, city) {
+  return apiFetch(
+    `/locations/districts?country=${encodeURIComponent(country)}&city=${encodeURIComponent(city)}`
+  );
+}
+
+export function searchLocationCities(q = '') {
+  return apiFetch(`/locations/search-cities?q=${encodeURIComponent(q)}`);
+}
+
+export function uploadProfilePhoto(file, originalFile = null) {
   const form = new FormData();
   form.append('photo', file);
+  if (originalFile) form.append('original', originalFile);
   return apiFetch('/profile/photo', { method: 'POST', body: form });
+}
+
+export function importProfilePhotoFromDrive(url) {
+  return apiFetch('/profile/photo/drive', { method: 'POST', body: { url } });
+}
+
+export function deleteProfilePhoto() {
+  return apiFetch('/profile/photo', { method: 'DELETE' });
+}
+
+export function createProfileExperience(data) {
+  return apiFetch('/profile/experiences', { method: 'POST', body: data });
+}
+
+export function updateProfileExperience(expId, data) {
+  return apiFetch(`/profile/experiences/${expId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteProfileExperience(expId) {
+  return apiFetch(`/profile/experiences/${expId}`, { method: 'DELETE' });
+}
+
+export function createProfileEducation(data) {
+  return apiFetch('/profile/educations', { method: 'POST', body: data });
+}
+
+export function updateProfileEducation(eduId, data) {
+  return apiFetch(`/profile/educations/${eduId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteProfileEducation(eduId) {
+  return apiFetch(`/profile/educations/${eduId}`, { method: 'DELETE' });
+}
+
+export function updateProfileSkills(skills) {
+  return apiFetch('/profile/skills', { method: 'PUT', body: { skills } });
+}
+
+export function createProfileProject(data) {
+  return apiFetch('/profile/projects', { method: 'POST', body: data });
+}
+
+export function updateProfileProject(projectId, data) {
+  return apiFetch(`/profile/projects/${projectId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteProfileProject(projectId) {
+  return apiFetch(`/profile/projects/${projectId}`, { method: 'DELETE' });
+}
+
+export function createProfileCertificate(data) {
+  return apiFetch('/profile/certificates', { method: 'POST', body: data });
+}
+
+export function updateProfileCertificate(certId, data) {
+  return apiFetch(`/profile/certificates/${certId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteProfileCertificate(certId) {
+  return apiFetch(`/profile/certificates/${certId}`, { method: 'DELETE' });
+}
+
+export function createProfileLanguage(data) {
+  return apiFetch('/profile/languages', { method: 'POST', body: data });
+}
+
+export function updateProfileLanguage(langId, data) {
+  return apiFetch(`/profile/languages/${langId}`, { method: 'PATCH', body: data });
+}
+
+export function deleteProfileLanguage(langId) {
+  return apiFetch(`/profile/languages/${langId}`, { method: 'DELETE' });
+}
+
+export function getProfileCv() {
+  return apiFetch('/profile/cv');
+}
+
+async function fetchPdfBlob(url, options = {}) {
+  const token = getToken();
+  const headers = { ...(options.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(url, { ...options, headers });
+  if (!response.ok) {
+    throw new Error('PDF oluşturulamadı');
+  }
+  return response.blob();
+}
+
+export function downloadProfileCvPdf({ title, headline } = {}) {
+  const params = new URLSearchParams();
+  if (title) params.set('title', title);
+  if (headline !== undefined && headline !== null) params.set('headline', headline);
+  const qs = params.toString();
+  return fetchPdfBlob(`/api/profile/cv/pdf${qs ? `?${qs}` : ''}`);
 }
 
 export function getCompany(id) {
@@ -171,6 +310,34 @@ export function getJobMatch(id, cvId) {
   return apiFetch(`/jobs/${id}/match${query}`);
 }
 
+export function listJobActivities() {
+  return apiFetch('/jobs/activities');
+}
+
+export function recordJobView(id) {
+  return apiFetch(`/jobs/${id}/view`, { method: 'POST' });
+}
+
+export function saveJob(id) {
+  return apiFetch(`/jobs/${id}/save`, { method: 'POST' });
+}
+
+export function unsaveJob(id) {
+  return apiFetch(`/jobs/${id}/save`, { method: 'DELETE' });
+}
+
+export function previewJobAtsCv(id, overrides = {}) {
+  return apiFetch(`/jobs/${id}/ats-cv/preview`, { method: 'POST', body: overrides });
+}
+
+export function downloadJobAtsCvPdf(id, overrides = {}) {
+  return fetchPdfBlob(`/api/jobs/${id}/ats-cv/pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(overrides)
+  });
+}
+
 export function applyToJob(id, cvId) {
   return apiFetch(`/jobs/${id}/apply`, {
     method: 'POST',
@@ -180,6 +347,10 @@ export function applyToJob(id, cvId) {
 
 export function getApplicantDetail(id) {
   return apiFetch(`/applications/${id}/detail`);
+}
+
+export function downloadApplicantCvPdf(id) {
+  return fetchPdfBlob(`/api/applications/${id}/cv/pdf`);
 }
 
 export function updateApplicationMeta(id, data) {

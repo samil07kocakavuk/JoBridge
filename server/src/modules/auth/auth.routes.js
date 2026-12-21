@@ -7,6 +7,8 @@ import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 import { buildGoogleLoginUrl, issueAuthToken } from './google-auth.service.js';
+import { generateUserDataPdf } from './data-export.service.js';
+import { sendDataExportEmail } from '../../integrations/mail/mailer.js';
 
 const router = Router();
 
@@ -18,10 +20,15 @@ const emailSchema = z
 
 const passwordSchema = z
   .string()
-  .min(8, 'Şifre en az 8 karakter olmalı')
+  .min(10, 'Şifre en az 10 karakter olmalı')
   .max(72, 'Şifre en fazla 72 karakter olabilir')
-  .regex(/\p{L}/u, 'Şifre en az bir harf içermeli')
+  .regex(/\p{Lu}/u, 'Şifre en az bir büyük harf içermeli')
+  .regex(/\p{Ll}/u, 'Şifre en az bir küçük harf içermeli')
   .regex(/\d/, 'Şifre en az bir rakam içermeli')
+  .regex(/[^\p{L}\d\s]/u, 'Şifre en az bir özel karakter içermeli')
+  .refine((value) => !/\s/.test(value), {
+    message: 'Şifre boşluk içeremez'
+  })
   .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, {
     message: 'Şifre en fazla 72 bayt olabilir'
   });
@@ -51,7 +58,8 @@ function publicUser(user) {
     role: user.role,
     name: user.name,
     emailVerified: Boolean(user.emailVerified),
-    authProvider: user.authProvider || 'password'
+    authProvider: user.authProvider || 'password',
+    hasPassword: Boolean(user.hasPassword ?? user.passwordHash)
   };
 }
 
@@ -147,33 +155,80 @@ router.get('/me', requireAuth, async (req, res, next) => {
   }
 });
 
+router.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      currentPassword: z.string().max(72).optional(),
+      newPassword: passwordSchema
+    });
+    const input = schema.parse(req.body ?? {});
+    const user = await usersRepository.findByEmailWithPassword(req.user.email);
+    if (!user) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    if (user.passwordHash) {
+      const current = String(input.currentPassword ?? '');
+      if (!current) {
+        throw new AppError('CURRENT_PASSWORD_REQUIRED', 'Mevcut şifreni gir', 400);
+      }
+      if (!(await bcrypt.compare(current, user.passwordHash))) {
+        throw new AppError('INVALID_PASSWORD', 'Mevcut şifre hatalı', 401);
+      }
+      if (input.newPassword === current) {
+        throw new AppError('SAME_PASSWORD', 'Yeni şifre mevcut şifreyle aynı olamaz', 400);
+      }
+    }
+    const nextHash = await bcrypt.hash(input.newPassword, 12);
+    const updated = await usersRepository.updatePassword(user.id, nextHash);
+    res.json({ data: publicUser(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/export-data/pdf', requireAuth, async (req, res, next) => {
+  try {
+    const result = await generateUserDataPdf(req.user.sub);
+    if (!result) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="jobridge-verilerim.pdf"');
+    res.send(result.buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/export-data/email', requireAuth, async (req, res, next) => {
+  try {
+    const result = await generateUserDataPdf(req.user.sub);
+    if (!result) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    const mailResult = await sendDataExportEmail({
+      to: result.user.email,
+      name: result.user.name,
+      pdfBuffer: result.buffer,
+      filename: 'jobridge-verilerim.pdf'
+    });
+    res.json({
+      data: {
+        sent: mailResult.sent,
+        mode: mailResult.mode,
+        email: result.user.email
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.delete('/account', requireAuth, async (req, res, next) => {
   try {
     const user = await usersRepository.findByEmailWithPassword(req.user.email);
     if (!user) {
       throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
-    }
-
-    if (user.authProvider === 'google') {
-      const confirmEmail = String(req.body?.confirmEmail ?? '').trim().toLowerCase();
-      if (!confirmEmail) {
-        throw new AppError(
-          'EMAIL_CONFIRM_REQUIRED',
-          'Google ile giriş yaptın; hesabı silmek için e-posta adresini yaz',
-          400
-        );
-      }
-      if (confirmEmail !== String(user.email).toLowerCase()) {
-        throw new AppError('EMAIL_CONFIRM_MISMATCH', 'E-posta adresi hesabınla eşleşmiyor', 422);
-      }
-    } else {
-      const password = String(req.body?.password ?? '');
-      if (!password) {
-        throw new AppError('PASSWORD_REQUIRED', 'Hesabı silmek için şifreni gir', 400);
-      }
-      if (!user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
-        throw new AppError('INVALID_PASSWORD', 'Şifre hatalı', 401);
-      }
     }
 
     await usersRepository.deleteAccount(req.user.sub);
