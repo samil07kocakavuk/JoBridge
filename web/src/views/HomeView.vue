@@ -923,7 +923,7 @@ onBeforeUnmount(() => {
             <p class="rail-card__label">Hızlı İşlemler</p>
             <div class="rail-actions">
               <router-link to="/employer/applications" class="btn btn--sm btn--block">Başvuru havuzu</router-link>
-              <router-link to="/meet" class="btn btn--sm btn--ghost btn--block">Google Meet ayarları</router-link>
+              <router-link to="/meet" class="btn btn--sm btn--block">Google Meet ayarları</router-link>
             </div>
           </div>
         </aside>
