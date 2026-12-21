@@ -118,7 +118,7 @@ const employmentTypeLabels = {
 };
 
 const locationTypeLabels = {
-  on_site: 'Yerinde',
+  on_site: 'Ofis',
   hybrid: 'Hibrit',
   remote: 'Uzaktan'
 };
@@ -2793,7 +2793,7 @@ onBeforeUnmount(() => {
                 <label class="field">
                   <span class="field__label">Çalışma Modeli</span>
                   <select v-model="expForm.locationType" class="select">
-                    <option value="on_site">Yerinde</option>
+                    <option value="on_site">Ofis</option>
                     <option value="hybrid">Hibrit</option>
                     <option value="remote">Uzaktan</option>
                   </select>
@@ -4836,6 +4836,11 @@ onBeforeUnmount(() => {
   gap: 14px;
 }
 
+.exp-item {
+  position: relative;
+  min-width: 0;
+}
+
 .exp-item:not(.section-box) {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
@@ -4845,6 +4850,23 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   align-items: center;
+}
+
+.exp-item--row::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -64px;
+  width: 68px;
+}
+
+.exp-item--row .exp-item__body {
+  padding-right: 0;
+}
+
+.exp-item--row .exp-item__edit {
+  right: -59px;
 }
 
 .exp-item__body {
@@ -4870,17 +4892,19 @@ onBeforeUnmount(() => {
 
 .exp-item__edit {
   position: absolute;
-  right: 0;
+  right: 8px;
   top: 50%;
+  z-index: 2;
   flex-shrink: 0;
   opacity: 0;
   transform: translateY(-50%) translateX(4px) scale(0.9);
   pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+  transition: opacity 140ms ease, transform 140ms ease, color 140ms ease;
 }
 
 .exp-item:hover .exp-item__edit,
-.exp-item:focus-within .exp-item__edit {
+.exp-item:focus-within .exp-item__edit,
+.exp-item__edit:hover {
   opacity: 1;
   transform: translateY(-50%) translateX(0) scale(1);
   pointer-events: auto;
@@ -4934,6 +4958,8 @@ onBeforeUnmount(() => {
   font-size: 0.86rem;
   color: var(--ink-2);
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .card-swap-enter-active,
