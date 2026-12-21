@@ -6,6 +6,8 @@ import { jobsRepository } from '../jobs/jobs.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { profileService } from '../profile/profile.service.js';
+import { buildAtsCvFromProfile, syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
+import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
 import {
   createMeetMeeting,
   getInterviewByApplicationId,
@@ -35,9 +37,15 @@ async function resolveCv(candidateId, cvId) {
   }
 
   const cvs = await cvRepository.listByCandidate(candidateId);
-  const active = cvs.find((cv) => cv.isActive) ?? cvs[0];
+  let active = cvs.find((cv) => cv.isActive) ?? cvs[0];
   if (!active) {
-    throw new AppError('CV_REQUIRED', 'Başvuru için önce bir CV oluştur', 400);
+    const profile = await profileService.getProfile(candidateId);
+    if (profile) {
+      active = await syncProfileToDefaultCv(candidateId, profile);
+    }
+  }
+  if (!active) {
+    throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
   }
   return active;
 }
@@ -76,12 +84,22 @@ export async function previewMatch(candidateId, jobId, cvId) {
   const job = await getJobOrThrow(jobId);
   const cv = await resolveCv(candidateId, cvId);
   const match = computeMatch(cv, job);
+  const existingApps = await applicationsRepository.listByJob(jobId);
+  const totalApplicants = existingApps.length;
+  const mine = existingApps.find((app) => app.candidateId === candidateId);
+  const targetScore = mine ? Number(mine.matchScore ?? match.score) : match.score;
+  const rank = totalApplicants
+    ? existingApps.filter((app) => Number(app.matchScore ?? 0) > targetScore).length + 1
+    : 1;
 
   return {
     jobId: job.id,
     jobTitle: job.title,
     cvId: cv.id,
     cvTitle: cv.title,
+    totalApplicants,
+    rank,
+    isApplied: Boolean(mine),
     ...match
   };
 }
@@ -98,8 +116,12 @@ export async function applyToJob(user, jobId, cvId) {
     throw new AppError('ALREADY_APPLIED', 'Bu ilana zaten başvurdunuz', 409);
   }
 
-  const cv = await resolveCv(user.sub, cvId);
+  const [cv, profile] = await Promise.all([
+    resolveCv(user.sub, cvId),
+    profileService.getProfile(user.sub)
+  ]);
   const match = computeMatch(cv, job);
+  const cvSnapshot = profile ? buildAtsCvFromProfile(profile) : null;
   const timestamp = now();
 
   const application = {
@@ -115,6 +137,7 @@ export async function applyToJob(user, jobId, cvId) {
     matchedSkills: match.matchedSkills,
     missingSkills: match.missingSkills,
     modelVersion: match.modelVersion,
+    cvSnapshot,
     appliedAt: timestamp,
     updatedAt: timestamp
   };
@@ -337,8 +360,15 @@ export async function getApplicantDetail(employerId, id) {
     profileService.getPhotoMap([application.candidateId])
   ]);
 
+  let cvSnapshot = application.cvSnapshot ?? null;
+  if (!cvSnapshot) {
+    const profile = await profileService.getProfile(application.candidateId);
+    if (profile) cvSnapshot = buildAtsCvFromProfile(profile);
+  }
+
   return {
     ...application,
+    cvSnapshot,
     candidatePhotoUrl: photoMap.get(application.candidateId) ?? '',
     interview,
     job: jobSummary(job),
@@ -358,6 +388,26 @@ export async function getApplicantDetail(employerId, id) {
       : null,
     history
   };
+}
+
+export async function getApplicantCvPdf(employerId, id) {
+  const detail = await getApplicantDetail(employerId, id);
+  const atsCv = detail.cvSnapshot ?? {
+    name: detail.candidateName || detail.candidateEmail || 'Aday',
+    title: detail.cv?.title || 'ATS CV',
+    headline: detail.cv?.headline || '',
+    summary: detail.cv?.summary || '',
+    contact: { email: detail.candidateEmail || '' },
+    skills: detail.cv?.skills ?? [],
+    experiences: detail.cv?.experiences ?? [],
+    education: detail.cv?.education ?? [],
+    projects: detail.cv?.projects ?? [],
+    certificates: [],
+    languages: []
+  };
+  const buffer = await renderAtsCvPdfBuffer(atsCv);
+  const safeName = (detail.candidateName || 'aday').replace(/[^a-zA-Z0-9_-]/g, '-');
+  return { buffer, filename: `${safeName}-ats-cv.pdf` };
 }
 
 export async function updateApplicationMeta(employerId, id, patch) {
