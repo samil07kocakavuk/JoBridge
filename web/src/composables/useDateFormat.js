@@ -106,17 +106,105 @@ export function useDateFormat() {
     return applyFormat(parts, overrideFormat);
   }
 
+  function formatTime(value) {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return new Intl.DateTimeFormat(INTL_LOCALES[locale.value] || 'tr-TR', {
+      timeZone: timezone.value,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).format(parsed);
+  }
+
   function formatDateTime(value) {
     if (!value) return '—';
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) return String(value);
     const datePart = formatDate(parsed);
-    const timePart = new Intl.DateTimeFormat(INTL_LOCALES[locale.value] || 'tr-TR', {
-      timeZone: timezone.value,
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(parsed);
+    const timePart = formatTime(parsed);
     return `${datePart} ${timePart}`;
+  }
+
+  function getMessageDayKey(value) {
+    if (!value) return '';
+    const intlLocale = INTL_LOCALES[locale.value] || 'tr-TR';
+    const parts = extractDateParts(value, timezone.value, intlLocale);
+    return parts ? `${parts.yyyy}-${parts.mm}-${parts.dd}` : '';
+  }
+
+  function formatMessageDayDivider(value) {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '';
+
+    const tz = timezone.value;
+    const intlLocale = INTL_LOCALES[locale.value] || 'tr-TR';
+    const targetParts = extractDateParts(parsed, tz, intlLocale);
+    const todayParts = extractDateParts(new Date(), tz, intlLocale);
+    if (!targetParts || !todayParts) return formatDate(parsed);
+
+    const targetKey = `${targetParts.yyyy}-${targetParts.mm}-${targetParts.dd}`;
+    const todayKey = `${todayParts.yyyy}-${todayParts.mm}-${todayParts.dd}`;
+    const rtf = new Intl.RelativeTimeFormat(intlLocale, { numeric: 'auto' });
+
+    if (targetKey === todayKey) {
+      const label = rtf.format(0, 'day');
+      return label.charAt(0).toLocaleUpperCase(intlLocale) + label.slice(1);
+    }
+
+    const yesterdayUtc = new Date(
+      Date.UTC(Number(todayParts.yyyy), Number(todayParts.mm) - 1, Number(todayParts.dd) - 1, 12, 0, 0)
+    );
+    const yesterdayKey = yesterdayUtc.toISOString().slice(0, 10);
+    if (targetKey === yesterdayKey) {
+      const label = rtf.format(-1, 'day');
+      return label.charAt(0).toLocaleUpperCase(intlLocale) + label.slice(1);
+    }
+
+    const weekday = new Intl.DateTimeFormat(intlLocale, {
+      timeZone: tz,
+      weekday: 'long'
+    }).format(parsed);
+    const weekdayCap = weekday.charAt(0).toLocaleUpperCase(intlLocale) + weekday.slice(1);
+    const longDate = new Intl.DateTimeFormat(intlLocale, {
+      timeZone: tz,
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }).format(parsed);
+    return `${weekdayCap} ${longDate}`;
+  }
+
+  function formatConversationDate(value) {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '';
+
+    const tz = timezone.value;
+    const intlLocale = INTL_LOCALES[locale.value] || 'tr-TR';
+    const targetParts = extractDateParts(parsed, tz, intlLocale);
+    const todayParts = extractDateParts(new Date(), tz, intlLocale);
+    if (!targetParts || !todayParts) return formatDate(parsed);
+
+    const targetKey = `${targetParts.yyyy}-${targetParts.mm}-${targetParts.dd}`;
+    const todayKey = `${todayParts.yyyy}-${todayParts.mm}-${todayParts.dd}`;
+    if (targetKey === todayKey) {
+      return formatTime(parsed);
+    }
+
+    const yesterdayUtc = new Date(
+      Date.UTC(Number(todayParts.yyyy), Number(todayParts.mm) - 1, Number(todayParts.dd) - 1, 12, 0, 0)
+    );
+    const yesterdayKey = yesterdayUtc.toISOString().slice(0, 10);
+    if (targetKey === yesterdayKey) {
+      const rtf = new Intl.RelativeTimeFormat(intlLocale, { numeric: 'auto' });
+      const label = rtf.format(-1, 'day');
+      return label.charAt(0).toLocaleUpperCase(intlLocale) + label.slice(1);
+    }
+
+    return formatDate(parsed);
   }
 
   const dateFormatOptions = computed(() => {
@@ -151,7 +239,11 @@ export function useDateFormat() {
     setDateFormat,
     dateFormatOptions,
     formatDate,
-    formatDateTime
+    formatDateTime,
+    formatTime,
+    getMessageDayKey,
+    formatMessageDayDivider,
+    formatConversationDate
   };
 }
 

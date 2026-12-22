@@ -1,33 +1,246 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
+  deleteMessage as deleteMessageRequest,
   listConversations,
   listMessages,
   markConversationRead,
+  previewConversationTarget,
   sendMessage,
   startConversation
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useDateFormat } from '../composables/useDateFormat';
 import { subscribeRealtime } from '../realtime';
 
 const auth = useAuthStore();
 const route = useRoute();
+const router = useRouter();
+const {
+  formatDateTime,
+  formatTime,
+  getMessageDayKey,
+  formatMessageDayDivider,
+  formatConversationDate
+} = useDateFormat();
+
+const MAX_MESSAGE_LENGTH = 2000;
+const MIN_COMPOSER_HEIGHT = 32;
+const MAX_COMPOSER_HEIGHT = 104;
 
 const conversations = ref([]);
+const draftConversation = ref(null);
 const selectedId = ref('');
 const searchQuery = ref('');
 const messages = ref([]);
 const body = ref('');
 const loading = ref(true);
 const threadLoading = ref(false);
+const threadAnimating = ref(true);
 const sending = ref(false);
+const composerHeight = ref(MIN_COMPOSER_HEIGHT);
+const composerScrollable = ref(false);
+const composerExpanded = ref(false);
+const actionsReservePx = ref(100);
+const mirrorRef = ref(null);
+const inlineRulerRef = ref(null);
+const composerBoxRef = ref(null);
+const composerFieldRef = ref(null);
+const actionsRef = ref(null);
+const scrollBoxRef = ref(null);
+const threadHeadRef = ref(null);
+const headOverlayHeight = ref(78);
+const composeBarRef = ref(null);
+const composeOverlayHeight = ref(64);
+const copiedMessageId = ref('');
+const deletingMessageIds = ref(new Set());
+const multilineIds = ref(new Set());
+const bubbleEls = new Map();
+let copyTimer = null;
+let composeResizeObserver = null;
 let poll = null;
 let offRealtime = null;
 
-const selected = computed(
-  () => conversations.value.find((conversation) => conversation.id === selectedId.value) ?? null
+function scrollThreadToBottom() {
+  nextTick(() => {
+    if (scrollBoxRef.value) {
+      scrollBoxRef.value.scrollTop = scrollBoxRef.value.scrollHeight;
+    }
+  });
+}
+
+const selected = computed(() => {
+  if (selectedId.value === '__draft__' && draftConversation.value) {
+    return draftConversation.value;
+  }
+  return conversations.value.find((conversation) => conversation.id === selectedId.value) ?? null;
+});
+
+function syncComposerHeight() {
+  const mirror = mirrorRef.value;
+  if (!mirror) return;
+  const measured = mirror.scrollHeight;
+  const clamped = Math.min(MAX_COMPOSER_HEIGHT, Math.max(MIN_COMPOSER_HEIGHT, measured));
+  composerHeight.value = clamped;
+  composerScrollable.value = measured > MAX_COMPOSER_HEIGHT;
+  nextTick(() => measureOverlayHeight(composeBarRef, composeOverlayHeight));
+}
+
+function syncComposerLayout() {
+  const actionsEl = actionsRef.value;
+  const actionsW = actionsEl ? Math.ceil(actionsEl.offsetWidth) : 90;
+  actionsReservePx.value = actionsW + 10;
+
+  const text = body.value;
+  if (!text) {
+    composerExpanded.value = false;
+  } else if (text.includes('\n')) {
+    composerExpanded.value = true;
+  } else {
+    const boxEl = composerBoxRef.value;
+    const rulerEl = inlineRulerRef.value;
+    const boxInner = boxEl ? boxEl.clientWidth - 22 : 440;
+    const singleLineBudget = Math.max(120, boxInner - actionsReservePx.value - 8);
+    const rulerW = rulerEl ? rulerEl.offsetWidth : 0;
+    if (!composerExpanded.value && rulerW >= singleLineBudget) {
+      composerExpanded.value = true;
+    } else if (composerExpanded.value && rulerW <= singleLineBudget - 18) {
+      composerExpanded.value = false;
+    }
+  }
+
+  nextTick(syncComposerHeight);
+}
+
+function measureOverlayHeight(elRef, heightRef) {
+  const el = elRef.value;
+  if (!el) return;
+  const nextHeight = Math.ceil(el.offsetHeight);
+  if (!nextHeight || nextHeight === heightRef.value) return;
+  const scrollEl = scrollBoxRef.value;
+  const wasAtBottom = scrollEl
+    ? scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 56
+    : false;
+  heightRef.value = nextHeight;
+  if (wasAtBottom) {
+    scrollThreadToBottom();
+  }
+}
+
+function measureOverlayHeights() {
+  measureOverlayHeight(composeBarRef, composeOverlayHeight);
+  measureOverlayHeight(threadHeadRef, headOverlayHeight);
+}
+
+function setBubbleRef(id, el) {
+  if (el) {
+    bubbleEls.set(id, el);
+  } else {
+    bubbleEls.delete(id);
+  }
+}
+
+function isBubbleMultiline(el) {
+  if (!el) return false;
+  const cs = window.getComputedStyle(el);
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  const bodyEl = el.querySelector('.message__body');
+  const bodyCs = bodyEl ? window.getComputedStyle(bodyEl) : cs;
+  const lineHeight = parseFloat(bodyCs.lineHeight) || (parseFloat(bodyCs.fontSize) || 14.7) * 1.44;
+  return el.offsetHeight > padY + borderY + lineHeight * 1.5;
+}
+
+function syncMultilineStates() {
+  const next = new Set();
+  for (const [id, el] of bubbleEls.entries()) {
+    if (isBubbleMultiline(el)) next.add(id);
+  }
+  const prev = multilineIds.value;
+  if (next.size === prev.size && [...next].every((id) => prev.has(id))) {
+    return;
+  }
+  multilineIds.value = next;
+}
+
+function bindComposeObserver() {
+  if (composeResizeObserver) {
+    composeResizeObserver.disconnect();
+    composeResizeObserver = null;
+  }
+  const composeEl = composeBarRef.value;
+  const headEl = threadHeadRef.value;
+  const scrollEl = scrollBoxRef.value;
+  if (!composeEl && !headEl && !scrollEl) return;
+  if (typeof ResizeObserver === 'function') {
+    composeResizeObserver = new ResizeObserver(() => {
+      syncComposerHeight();
+      measureOverlayHeights();
+      syncMultilineStates();
+    });
+    if (composeEl) {
+      composeResizeObserver.observe(composeEl);
+    }
+    if (composerFieldRef.value) {
+      composeResizeObserver.observe(composerFieldRef.value);
+    }
+    if (headEl) {
+      composeResizeObserver.observe(headEl);
+    }
+    if (scrollEl) {
+      composeResizeObserver.observe(scrollEl);
+    }
+  }
+  measureOverlayHeights();
+  nextTick(syncMultilineStates);
+}
+
+watch(
+  body,
+  () => {
+    syncComposerLayout();
+  },
+  { flush: 'post' }
+);
+
+watch(
+  composerExpanded,
+  () => {
+    nextTick(syncComposerHeight);
+  },
+  { flush: 'post' }
+);
+
+watch(
+  () => Boolean(selected.value),
+  () => {
+    nextTick(() => {
+      syncComposerLayout();
+      bindComposeObserver();
+    });
+  },
+  { flush: 'post' }
+);
+
+watch(
+  selectedId,
+  () => {
+    nextTick(() => {
+      syncComposerLayout();
+      bindComposeObserver();
+    });
+  },
+  { flush: 'post' }
+);
+
+watch(
+  () => [messages.value, searchQuery.value, threadLoading.value],
+  () => {
+    nextTick(syncMultilineStates);
+  },
+  { flush: 'post' }
 );
 
 const filteredConversations = computed(() => {
@@ -62,22 +275,64 @@ const visibleMessages = computed(() => {
   return matched.length ? matched : messages.value;
 });
 
+const timelineItems = computed(() => {
+  const raw = [];
+  let lastDayKey = '';
+  for (const message of visibleMessages.value) {
+    const dayKey = getMessageDayKey(message.createdAt) || 'unknown';
+    if (dayKey !== lastDayKey) {
+      raw.push({
+        kind: 'day',
+        key: `day:${dayKey}`,
+        label: formatMessageDayDivider(message.createdAt)
+      });
+      lastDayKey = dayKey;
+    }
+    raw.push({
+      kind: 'message',
+      key: message.id,
+      message
+    });
+  }
+
+  return raw.map((entry, idx) => {
+    if (entry.kind !== 'message') return entry;
+    const prev = raw[idx - 1];
+    const next = raw[idx + 1];
+    const sender = entry.message.senderId;
+    const prevSame = Boolean(prev?.kind === 'message' && prev.message.senderId === sender);
+    const nextSame = Boolean(next?.kind === 'message' && next.message.senderId === sender);
+    return {
+      ...entry,
+      prevSame,
+      nextSame,
+      groupStart: !prevSame && prev?.kind === 'message'
+    };
+  });
+});
+
 function otherName(conversation) {
   return auth.isEmployer ? conversation.candidateName || conversation.candidateEmail : conversation.employerName || conversation.employerEmail;
 }
 
-function otherLabel(conversation) {
-  return auth.isEmployer ? 'Aday' : 'İşveren';
+function otherRole(conversation) {
+  if (auth.isEmployer) {
+    return conversation.candidateHeadline?.trim() || 'Aday';
+  }
+  return 'İşveren';
+}
+
+function companyLabel(conversation) {
+  return conversation.companyName || conversation.jobCompany || '';
+}
+
+function isLastMessageMine(conversation) {
+  return Boolean(conversation?.lastMessage && conversation.lastMessageSenderId === auth.user?.id);
 }
 
 function formatDate(value) {
   if (!value) return '';
-  return new Date(value).toLocaleDateString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  return formatDateTime(value);
 }
 
 function isMine(message) {
@@ -87,6 +342,7 @@ function isMine(message) {
 async function loadConversations() {
   const data = await listConversations();
   conversations.value = data;
+  if (selectedId.value === '__draft__' && draftConversation.value) return;
   if (selectedId.value && !data.some((conversation) => conversation.id === selectedId.value)) {
     selectedId.value = data[0]?.id ?? '';
   }
@@ -96,13 +352,16 @@ async function loadConversations() {
 }
 
 async function loadThread() {
-  if (!selectedId.value) {
+  if (!selectedId.value || selectedId.value === '__draft__') {
     messages.value = [];
+    threadAnimating.value = true;
     return;
   }
+  threadAnimating.value = false;
   threadLoading.value = true;
   try {
     messages.value = await listMessages(selectedId.value);
+    scrollThreadToBottom();
     await markConversationRead(selectedId.value);
     const current = conversations.value.find((item) => item.id === selectedId.value);
     if (current) current.unread = 0;
@@ -110,11 +369,19 @@ async function loadThread() {
     ElMessage.error(error.message);
   } finally {
     threadLoading.value = false;
+    await nextTick();
+    requestAnimationFrame(() => {
+      threadAnimating.value = true;
+    });
   }
 }
 
 async function selectConversation(id) {
+  draftConversation.value = null;
   selectedId.value = id;
+  if (route.query.jobId || route.query.applicationId) {
+    router.replace({ query: { conversationId: id } }).catch(() => {});
+  }
   await loadThread();
   await loadConversations();
 }
@@ -125,10 +392,17 @@ async function ensureConversation() {
       const target = route.query.applicationId
         ? { applicationId: String(route.query.applicationId) }
         : { jobId: String(route.query.jobId) };
-      const conversation = await startConversation(target);
-      await loadConversations();
-      selectedId.value = conversation.id;
-      await loadThread();
+      const preview = await previewConversationTarget(target);
+      if (preview.existingId) {
+        draftConversation.value = null;
+        await loadConversations();
+        selectedId.value = preview.existingId;
+        await loadThread();
+      } else if (preview.draft) {
+        draftConversation.value = preview.draft;
+        selectedId.value = '__draft__';
+        messages.value = [];
+      }
     } catch (error) {
       ElMessage.error(error.message);
     }
@@ -136,7 +410,10 @@ async function ensureConversation() {
   }
 
   if (route.query.conversationId) {
-    selectedId.value = route.query.conversationId;
+    const nextId = String(route.query.conversationId);
+    if (nextId === selectedId.value && messages.value.length) return;
+    draftConversation.value = null;
+    selectedId.value = nextId;
     await loadThread();
   }
 }
@@ -144,12 +421,33 @@ async function ensureConversation() {
 async function send() {
   const text = body.value.trim();
   if (!text || !selectedId.value) return;
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    ElMessage.warning(`Mesaj en fazla ${MAX_MESSAGE_LENGTH} karakter olabilir`);
+    return;
+  }
 
   sending.value = true;
   try {
-    await sendMessage(selectedId.value, text);
+    let targetId = selectedId.value;
+    if (targetId === '__draft__' && draftConversation.value) {
+      const draft = draftConversation.value;
+      const created = await startConversation(
+        draft.applicationId ? { applicationId: draft.applicationId } : { jobId: draft.jobId }
+      );
+      targetId = created.id;
+      draftConversation.value = null;
+      selectedId.value = targetId;
+      router.replace({ query: { conversationId: targetId } }).catch(() => {});
+    }
+    threadAnimating.value = true;
+    const sentMsg = await sendMessage(targetId, text);
     body.value = '';
-    await loadThread();
+    await nextTick();
+    syncComposerLayout();
+    if (!messages.value.some((item) => item.id === sentMsg.id)) {
+      messages.value = [...messages.value, sentMsg];
+    }
+    scrollThreadToBottom();
     await loadConversations();
   } catch (error) {
     ElMessage.error(error.message);
@@ -178,11 +476,91 @@ watch(
   }
 );
 
+async function copyMessage(message) {
+  const text = String(message?.body ?? '');
+  if (!text) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    copiedMessageId.value = message.id;
+    if (copyTimer) window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => {
+      copiedMessageId.value = '';
+    }, 1500);
+    ElMessage.success({ message: 'Mesaj kopyalandı', duration: 1400 });
+  } catch {
+    ElMessage.error('Mesaj kopyalanamadı');
+  }
+}
+
+async function applyMessageRemoval(messageId, conversationId) {
+  if (!messageId || conversationId !== selectedId.value) {
+    await loadConversations().catch(() => {});
+    return;
+  }
+  const currentConv = selected.value;
+  threadAnimating.value = true;
+  messages.value = messages.value.filter((item) => item.id !== messageId);
+  await loadConversations().catch(() => {});
+  if (
+    !messages.value.length &&
+    currentConv &&
+    !conversations.value.some((c) => c.id === currentConv.id)
+  ) {
+    draftConversation.value = {
+      ...currentConv,
+      id: '__draft__',
+      isDraft: true,
+      lastMessage: null,
+      lastMessageSenderId: null,
+      lastMessageAt: null,
+      unread: 0
+    };
+    selectedId.value = '__draft__';
+  }
+}
+
+async function removeMessage(message) {
+  if (!message?.id || !selectedId.value || selectedId.value === '__draft__') return;
+  if (deletingMessageIds.value.has(message.id)) return;
+  const conversationId = selectedId.value;
+  deletingMessageIds.value = new Set([...deletingMessageIds.value, message.id]);
+  try {
+    await deleteMessageRequest(conversationId, message.id);
+    await applyMessageRemoval(message.id, conversationId);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    const next = new Set(deletingMessageIds.value);
+    next.delete(message.id);
+    deletingMessageIds.value = next;
+  }
+}
+
 function handleRealtime({ event, data }) {
+  if (event === 'message.deleted' && data?.messageId) {
+    applyMessageRemoval(data.messageId, data.conversationId);
+    return;
+  }
   if (event !== 'message.created' || !data?.message) return;
   const message = data.message;
   if (message.conversationId === selectedId.value) {
-    if (!messages.value.some((item) => item.id === message.id)) messages.value.push(message);
+    threadAnimating.value = true;
+    if (!messages.value.some((item) => item.id === message.id)) {
+      messages.value = [...messages.value, message];
+      scrollThreadToBottom();
+    }
     if (message.senderId !== auth.user?.id) {
       markConversationRead(selectedId.value).catch(() => {});
       const current = conversations.value.find((item) => item.id === selectedId.value);
@@ -194,12 +572,28 @@ function handleRealtime({ event, data }) {
 
 onMounted(async () => {
   await init();
+  await nextTick();
+  syncComposerLayout();
+  bindComposeObserver();
+  window.addEventListener('resize', syncComposerLayout);
   offRealtime = subscribeRealtime(handleRealtime);
   poll = window.setInterval(async () => {
     try {
       await loadConversations();
-      if (selectedId.value) {
-        messages.value = await listMessages(selectedId.value);
+      if (selectedId.value && selectedId.value !== '__draft__') {
+        const latest = await listMessages(selectedId.value);
+        const known = new Set(messages.value.map((item) => item.id));
+        const latestIds = new Set(latest.map((item) => item.id));
+        const added = latest.filter((item) => !known.has(item.id));
+        const removed = messages.value.some((item) => !latestIds.has(item.id));
+        if (added.length || removed) {
+          threadAnimating.value = true;
+          const wasAtBottom = scrollBoxRef.value
+            ? scrollBoxRef.value.scrollHeight - scrollBoxRef.value.scrollTop - scrollBoxRef.value.clientHeight <= 56
+            : false;
+          messages.value = latest;
+          if (added.length || wasAtBottom) scrollThreadToBottom();
+        }
         const current = conversations.value.find((item) => item.id === selectedId.value);
         if (current?.unread) {
           await markConversationRead(selectedId.value);
@@ -213,8 +607,12 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncComposerLayout);
+  if (composeResizeObserver) composeResizeObserver.disconnect();
   if (poll) window.clearInterval(poll);
+  if (copyTimer) window.clearTimeout(copyTimer);
   if (offRealtime) offRealtime();
+  bubbleEls.clear();
 });
 </script>
 
@@ -247,8 +645,13 @@ onBeforeUnmount(() => {
           <p class="muted small">{{ conversations.length ? 'Sonuç bulunamadı.' : 'Hiç mesaj yok.' }}</p>
         </div>
 
-        <button
-          v-for="conversation in filteredConversations"
+        <div
+          v-else
+          v-sliding-menu="{ selector: '.conversation-item', activeSelector: '.is-active', radius: '12px' }"
+          class="conversation-list__items"
+        >
+          <button
+            v-for="conversation in filteredConversations"
           :key="conversation.id"
           type="button"
           class="conversation-item"
@@ -263,27 +666,77 @@ onBeforeUnmount(() => {
                 alt="Aday fotoğrafı"
                 class="person-avatar person-avatar--xs"
               />
-              <strong>{{ otherName(conversation) }}</strong>
+              <strong class="conversation-item__name">{{ otherName(conversation) }}</strong>
+              <span class="conversation-item__role">{{ otherRole(conversation) }}</span>
+            </span>
+            <span
+              v-if="conversation.lastMessageAt"
+              class="conversation-item__date"
+              :title="formatDate(conversation.lastMessageAt)"
+            >
+              {{ formatConversationDate(conversation.lastMessageAt) }}
+            </span>
+          </span>
+          <span class="conversation-item__job">
+            <template v-if="!auth.isEmployer">
+              <img
+                v-if="conversation.companyLogoUrl"
+                :src="conversation.companyLogoUrl"
+                :alt="companyLabel(conversation)"
+                class="conversation-item__company-icon"
+              />
+              <span v-if="companyLabel(conversation)">{{ companyLabel(conversation) }}</span>
+              <template v-if="companyLabel(conversation) && conversation.jobTitle"> · </template>
+            </template>
+            <span>{{ conversation.jobTitle }}</span>
+          </span>
+          <span v-if="conversation.lastMessage || conversation.unread" class="conversation-item__bottom">
+            <span v-if="conversation.lastMessage" class="conversation-item__preview">
+              <strong v-if="isLastMessageMine(conversation)" class="conversation-item__me">Ben: </strong>{{ conversation.lastMessage }}
             </span>
             <span v-if="conversation.unread" class="conversation-item__unread">{{ conversation.unread }}</span>
           </span>
-          <span class="conversation-item__job">{{ otherLabel(conversation) }} · {{ conversation.jobTitle }}</span>
-          <span class="conversation-item__preview">{{ conversation.lastMessage || 'Henüz mesaj yok' }}</span>
-          <span class="conversation-item__date">{{ formatDate(conversation.lastMessageAt) }}</span>
         </button>
+        </div>
       </aside>
 
       <section class="message-thread">
         <template v-if="selected">
-          <header class="message-thread__head">
-            <div>
-              <h2 class="message-thread__title">{{ otherName(selected) }}</h2>
-              <p class="mono small muted">{{ otherLabel(selected) }} · {{ selected.jobTitle }}</p>
+          <header ref="threadHeadRef" class="message-thread__head">
+            <div class="message-thread__person">
+              <img
+                v-if="auth.isEmployer && selected.candidatePhotoUrl"
+                :src="selected.candidatePhotoUrl"
+                alt="Aday fotoğrafı"
+                class="person-avatar person-avatar--sm"
+              />
+              <div class="message-thread__person-copy">
+                <div class="message-thread__title-row">
+                  <h2 class="message-thread__title">{{ otherName(selected) }}</h2>
+                  <span class="message-thread__role">{{ otherRole(selected) }}</span>
+                </div>
+                <div v-if="(!auth.isEmployer && companyLabel(selected)) || selected.jobTitle" class="message-thread__company-row">
+                  <template v-if="!auth.isEmployer">
+                    <img
+                      v-if="selected.companyLogoUrl"
+                      :src="selected.companyLogoUrl"
+                      :alt="companyLabel(selected)"
+                      class="message-thread__company-logo"
+                    />
+                    <span v-if="companyLabel(selected)" class="message-thread__company-name">{{ companyLabel(selected) }}</span>
+                    <span v-if="companyLabel(selected) && selected.jobTitle" class="muted">·</span>
+                  </template>
+                  <span v-if="selected.jobTitle" class="muted">{{ selected.jobTitle }}</span>
+                </div>
+              </div>
             </div>
-            <span class="mono small muted">{{ selected.jobCompany }}</span>
           </header>
 
-          <div class="message-scroll">
+          <div
+            ref="scrollBoxRef"
+            class="message-scroll"
+            :style="selected ? { paddingTop: `${headOverlayHeight + 16}px`, paddingBottom: `${composeOverlayHeight + 12}px` } : undefined"
+          >
             <div v-if="threadLoading" class="messages-empty">
               <p class="muted small">Yükleniyor…</p>
             </div>
@@ -291,30 +744,140 @@ onBeforeUnmount(() => {
               <p class="muted small">Hiç mesaj yok.</p>
             </div>
 
-            <div
-              v-for="message in visibleMessages"
-              :key="message.id"
-              class="message"
-              :class="{ 'is-mine': isMine(message) }"
+            <TransitionGroup
+              v-else
+              name="msg-bubble"
+              tag="div"
+              class="message-thread-items"
+              :class="{ 'is-animated': threadAnimating }"
             >
-              <div class="message__body">{{ message.body }}</div>
-              <div class="message__meta">
-                {{ isMine(message) ? 'Sen' : otherName(selected) }} · {{ formatDate(message.createdAt) }}
+              <div
+                v-for="entry in timelineItems"
+                :key="entry.key"
+                :class="
+                  entry.kind === 'day'
+                    ? 'message-day-divider'
+                    : [
+                        'message-row',
+                        {
+                          'is-mine': isMine(entry.message),
+                          'is-group-start': entry.groupStart
+                        }
+                      ]
+                "
+              >
+                <span v-if="entry.kind === 'day'">{{ entry.label }}</span>
+                <div
+                  v-else
+                  class="message-cluster"
+                  :class="{
+                    'is-mine': isMine(entry.message),
+                    'is-multiline': multilineIds.has(entry.message.id),
+                    'is-deleting': deletingMessageIds.has(entry.message.id)
+                  }"
+                >
+                  <div class="message-actions" aria-label="Mesaj işlemleri">
+                    <div class="message-actions__tray">
+                      <button
+                        v-if="isMine(entry.message)"
+                        type="button"
+                        class="message-action-btn message-action-btn--delete"
+                        :disabled="deletingMessageIds.has(entry.message.id)"
+                        title="Mesajı sil"
+                        aria-label="Mesajı sil"
+                        @mousedown.prevent
+                        @click="removeMessage(entry.message)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="message-action-btn message-action-btn--copy"
+                        :class="{ 'is-copied': copiedMessageId === entry.message.id }"
+                        :title="copiedMessageId === entry.message.id ? 'Kopyalandı' : 'Kopyala'"
+                        :aria-label="copiedMessageId === entry.message.id ? 'Kopyalandı' : 'Kopyala'"
+                        @mousedown.prevent
+                        @click="copyMessage(entry.message)"
+                      >
+                        <svg v-if="copiedMessageId === entry.message.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    :ref="(el) => setBubbleRef(entry.message.id, el)"
+                    class="message"
+                    :class="{
+                      'is-mine': isMine(entry.message),
+                      'is-prev-same': entry.prevSame,
+                      'is-next-same': entry.nextSame
+                    }"
+                  >
+                    <span class="message__body">{{ entry.message.body }}</span>
+                    <span class="message__meta">{{ formatTime(entry.message.createdAt) }}</span>
+                  </div>
+                </div>
               </div>
-            </div>
+            </TransitionGroup>
           </div>
 
-          <form class="message-compose" @submit.prevent="send">
-            <textarea
-              v-model="body"
-              class="textarea"
-              rows="2"
-              placeholder="Mesajını yaz…"
-              @keydown.enter.exact.prevent="send"
-            ></textarea>
-            <button type="submit" class="btn btn--accent" :disabled="sending || !body.trim()">
-              {{ sending ? 'Gönderiliyor…' : 'Gönder' }}
-            </button>
+          <form ref="composeBarRef" class="message-compose" @submit.prevent="send">
+            <div ref="composerBoxRef" class="composer-box" :class="{ 'is-expanded': composerExpanded }">
+              <div class="composer-ruler-clip" aria-hidden="true">
+                <div ref="inlineRulerRef" class="composer-inline-ruler">{{ body || ' ' }}</div>
+              </div>
+              <div
+                ref="composerFieldRef"
+                class="composer-field"
+                :style="{ marginRight: composerExpanded ? '0px' : `${actionsReservePx}px` }"
+              >
+                <div ref="mirrorRef" class="composer-mirror" aria-hidden="true">{{ `${body || ' '}${body.endsWith('\n') ? '\n ' : ''}` }}</div>
+                <textarea
+                  v-model="body"
+                  class="composer-input"
+                  :maxlength="MAX_MESSAGE_LENGTH"
+                  :style="{ height: `${composerHeight}px`, overflowY: composerScrollable ? 'auto' : 'hidden' }"
+                  placeholder="Mesajını yaz…"
+                  @keydown.enter.exact.prevent="send"
+                ></textarea>
+              </div>
+              <span
+                v-if="composerExpanded && body.length > 0"
+                class="composer-counter mono"
+                :class="{
+                  'is-warn': body.length >= MAX_MESSAGE_LENGTH * 0.85,
+                  'is-limit': body.length >= MAX_MESSAGE_LENGTH
+                }"
+              >
+                {{ body.length }}/{{ MAX_MESSAGE_LENGTH }}
+              </span>
+              <div ref="actionsRef" class="composer-bar-actions">
+                <button
+                  type="submit"
+                  class="composer-send-btn"
+                  :disabled="sending || !body.trim()"
+                  :aria-label="sending ? 'Gönderiliyor…' : 'Gönder'"
+                >
+                  <span>{{ sending ? 'Gönderiliyor…' : 'Gönder' }}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 2 11 13" />
+                    <path d="m22 2-7 20-4-9-9-4Z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </form>
         </template>
 
@@ -333,7 +896,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 0 10px;
   height: 36px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--muted);
