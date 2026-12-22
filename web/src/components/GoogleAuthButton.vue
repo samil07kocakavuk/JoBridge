@@ -193,16 +193,16 @@ onMounted(() => {
   justify-content: center;
   gap: 10px;
   padding: 11px 22px;
-  min-height: 44px;
+  min-height: 48px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: #ffffff;
-  color: #0f172a;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-elevated);
+  color: var(--ink);
   font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 10px 24px -8px rgba(7, 11, 20, 0.45);
-  transition: background 150ms var(--ease), transform 120ms var(--ease), box-shadow 150ms var(--ease);
+  box-shadow: var(--shadow-md);
+  transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 120ms var(--ease), box-shadow 150ms var(--ease);
 }
 
 .google-auth-btn--hero.is-personalized {
@@ -211,7 +211,7 @@ onMounted(() => {
 }
 
 .google-auth-btn--hero:hover:not(:disabled) {
-  background: #f1f5f9;
+  background: var(--surface-2);
   transform: translateY(-1px);
 }
 
@@ -293,10 +293,10 @@ onMounted(() => {
 }
 
 .google-auth-wrap--hero .google-auth-switch {
-  color: rgba(248, 250, 252, 0.78);
+  color: var(--hero-ink-muted);
 }
 
 .google-auth-wrap--hero .google-auth-switch:hover:not(:disabled) {
-  color: #ffffff;
+  color: var(--hero-ink);
 }
 </style>
