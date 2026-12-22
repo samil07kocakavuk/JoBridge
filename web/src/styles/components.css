@@ -20,11 +20,13 @@
   line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: var(--shadow-xs);
   transition: background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease), transform 120ms var(--ease);
 }
 
 .btn:active:not(:disabled) {
   transform: scale(0.98);
+  box-shadow: none;
 }
 
 @media (hover: hover) {
@@ -44,7 +46,7 @@
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.28), 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .btn--primary:hover:not(:disabled),
@@ -52,12 +54,14 @@
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-ink);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
 }
 
 .btn--ghost {
   background: transparent;
   border-color: transparent;
   color: var(--ink-2);
+  box-shadow: none;
 }
 
 .btn--ghost:hover:not(:disabled) {
@@ -462,6 +466,7 @@ textarea.input {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
 }
 
 .data-table {
@@ -547,6 +552,7 @@ textarea.input {
   border-radius: var(--radius-md);
   border: 1px dashed var(--line-strong);
   background: var(--surface);
+  box-shadow: var(--shadow-xs);
 }
 
 .empty__icon {
@@ -972,6 +978,7 @@ textarea.input {
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
   color: var(--ink);
 }
 

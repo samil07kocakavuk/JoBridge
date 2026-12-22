@@ -138,6 +138,17 @@ kbd,
   line-height: 1.6;
 }
 
+.el-dialog {
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+}
+
+.el-popper.is-light,
+.el-select-dropdown {
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-md);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

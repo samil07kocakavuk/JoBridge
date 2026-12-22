@@ -250,6 +250,7 @@
   padding-right: 10px;
   border-color: var(--line);
   background: var(--surface-2);
+  box-shadow: var(--shadow-xs);
 }
 
 @media (hover: hover) {
@@ -1092,6 +1093,7 @@ main {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-xs);
   overflow: hidden;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
 }
 
 .page > .panel + .panel {
@@ -1152,7 +1154,7 @@ main {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 18px 20px;
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
 }
 
 .rail-card--dark {

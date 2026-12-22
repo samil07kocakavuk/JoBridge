@@ -193,6 +193,7 @@ async function handleDownload() {
   border: 1px solid var(--line-strong);
   background: #ffffff;
   color: #0f172a;
+  box-shadow: var(--shadow-sm);
   font-size: 0.88rem;
   line-height: 1.5;
   max-height: 46vh;
