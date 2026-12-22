@@ -9,6 +9,7 @@ import LegalModal from '../components/LegalModal.vue';
 import PasswordRules from '../components/PasswordRules.vue';
 import GoogleAuthButton from '../components/GoogleAuthButton.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
+import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -31,8 +32,9 @@ function openLegal(key) {
 }
 
 function validate() {
-  if (form.name.trim().length < 2) {
-    error.value = 'Ad soyad en az 2 karakter olmalıdır.';
+  const normalizedName = normalizeFullName(form.name);
+  if (normalizedName.length < 2 || !hasFirstAndLastName(normalizedName)) {
+    error.value = 'Lütfen ad ve soyadınızı en az iki kelime olarak girin.';
     return false;
   }
   if (!form.email.trim()) {
@@ -61,7 +63,7 @@ async function submit() {
   loading.value = true;
   try {
     await auth.register({
-      name: form.name.trim(),
+      name: normalizeFullName(form.name),
       email: form.email.trim().toLowerCase(),
       password: form.password,
       role: 'employer'
