@@ -19,7 +19,7 @@ router.post(
   '/',
   asyncHandler(async (req, res) => {
     const input = startConversationSchema.parse(req.body ?? {});
-    const conversation = await messagesService.startConversation(req.user, input.applicationId);
+    const conversation = await messagesService.startConversation(req.user, input);
     res.status(conversation.created ? 201 : 200).json({ data: conversation });
   })
 );

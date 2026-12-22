@@ -80,6 +80,18 @@ export async function recordCvGenerated(userId, jobId) {
   );
 }
 
+export async function recordCvGeneratedOnApply(userId, jobId) {
+  const ts = nowSql();
+  await pool.execute(
+    `INSERT INTO candidate_job_activities (user_id, job_id, is_saved, cv_generated_at, updated_at)
+     VALUES (?, ?, 0, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       cv_generated_at = VALUES(cv_generated_at),
+       updated_at = VALUES(updated_at)`,
+    [userId, jobId, ts, ts]
+  );
+}
+
 export async function buildTailoredAtsCv(userId, jobId, overrides = {}) {
   const [profile, job] = await Promise.all([
     profileService.getProfile(userId),

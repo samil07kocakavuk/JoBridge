@@ -60,22 +60,59 @@ async function getConversationForUser(conversationId, userId) {
   return conversation;
 }
 
-export async function startConversation(user, applicationId) {
-  const { application, job } = await getContext(applicationId, user);
+export async function startConversation(user, target) {
+  const input = typeof target === 'string' ? { applicationId: target } : (target ?? {});
+  if (input.applicationId) {
+    const { application, job } = await getContext(input.applicationId, user);
 
-  const [existing] = await pool.execute(
-    'SELECT id FROM conversations WHERE application_id = ? LIMIT 1',
-    [applicationId]
+    const [existing] = await pool.execute(
+      'SELECT id FROM conversations WHERE application_id = ? LIMIT 1',
+      [input.applicationId]
+    );
+    if (existing[0]) return { id: existing[0].id, created: false };
+
+    const id = crypto.randomUUID();
+    const timestamp = toSqlDate(new Date());
+    await pool.execute(
+      `INSERT INTO conversations
+         (id, application_id, job_id, candidate_id, employer_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, input.applicationId, job.id, application.candidateId, job.employerId, timestamp, timestamp]
+    );
+    return { id, created: true };
+  }
+
+  const jobId = input.jobId;
+  if (!jobId) {
+    throw new AppError('VALIDATION_ERROR', 'Başvuru veya ilan gerekli', 400);
+  }
+  if (user.role !== 'candidate') {
+    throw new AppError('FORBIDDEN', 'İlan üzerinden mesajlaşmayı aday başlatabilir', 403);
+  }
+
+  const existingApp = await applicationsRepository.findByCandidateJob(user.sub, jobId);
+  if (existingApp) {
+    return startConversation(user, { applicationId: existingApp.id });
+  }
+
+  const job = await jobsRepository.findById(jobId);
+  if (!job || job.source !== 'internal' || !job.employerId) {
+    throw new AppError('MESSAGING_UNAVAILABLE', 'Bu ilan için mesajlaşma yok', 400);
+  }
+
+  const [existingByJob] = await pool.execute(
+    'SELECT id FROM conversations WHERE job_id = ? AND candidate_id = ? LIMIT 1',
+    [jobId, user.sub]
   );
-  if (existing[0]) return { id: existing[0].id, created: false };
+  if (existingByJob[0]) return { id: existingByJob[0].id, created: false };
 
   const id = crypto.randomUUID();
   const timestamp = toSqlDate(new Date());
   await pool.execute(
     `INSERT INTO conversations
-       (id, application_id, candidate_id, employer_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, applicationId, application.candidateId, job.employerId, timestamp, timestamp]
+       (id, application_id, job_id, candidate_id, employer_id, created_at, updated_at)
+     VALUES (?, NULL, ?, ?, ?, ?, ?)`,
+    [id, jobId, user.sub, job.employerId, timestamp, timestamp]
   );
   return { id, created: true };
 }
@@ -84,6 +121,7 @@ export async function listConversations(userId) {
   const [rows] = await pool.execute(
     `SELECT
        c.*,
+       COALESCE(c.job_id, a.job_id) AS resolved_job_id,
        j.title AS job_title,
        j.company AS job_company,
        uc.name AS candidate_name,
@@ -96,8 +134,8 @@ export async function listConversations(userId) {
        (SELECT COUNT(*) FROM messages m
           WHERE m.conversation_id = c.id AND m.sender_id <> ? AND m.read_at IS NULL) AS unread
      FROM conversations c
-     JOIN applications a ON a.id = c.application_id
-     JOIN job_postings j ON j.id = a.job_id
+     LEFT JOIN applications a ON a.id = c.application_id
+     LEFT JOIN job_postings j ON j.id = COALESCE(c.job_id, a.job_id)
      LEFT JOIN users uc ON uc.id = c.candidate_id
      LEFT JOIN candidate_profiles ucp ON ucp.user_id = c.candidate_id
      LEFT JOIN users ue ON ue.id = c.employer_id
@@ -109,6 +147,7 @@ export async function listConversations(userId) {
   return rows.map((row) => ({
     id: row.id,
     applicationId: row.application_id,
+    jobId: row.resolved_job_id ?? null,
     candidateId: row.candidate_id,
     employerId: row.employer_id,
     jobTitle: row.job_title,
