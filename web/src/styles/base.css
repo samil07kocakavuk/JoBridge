@@ -127,7 +127,7 @@ kbd,
 }
 
 .eyebrow--paper {
-  color: rgba(248, 250, 252, 0.78);
+  color: var(--hero-ink-soft);
 }
 
 .lede {
@@ -139,14 +139,35 @@ kbd,
 }
 
 .el-dialog {
+  border-radius: var(--radius-surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .el-popper.is-light,
 .el-select-dropdown {
+  border-radius: var(--radius-surface);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-md);
+}
+
+.el-select-dropdown__list,
+.el-vl__window {
+  position: relative;
+}
+
+.el-select-dropdown__item {
+  position: relative;
+  z-index: 1;
+  transition: color 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .el-select-dropdown__item.is-hovering,
+  .el-select-dropdown__item:hover {
+    background-color: transparent !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -158,4 +179,40 @@ kbd,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.is-theme-switching,
+html.is-theme-switching body,
+html.is-theme-switching .workspace-island,
+html.is-theme-switching .sidebar,
+html.is-theme-switching .topbar,
+html.is-theme-switching .landing__header,
+html.is-theme-switching .landing__hero-band,
+html.is-theme-switching .landing__closing,
+html.is-theme-switching .employer-start__hero,
+html.is-theme-switching .panel,
+html.is-theme-switching .rail-card,
+html.is-theme-switching .rail-card--dark,
+html.is-theme-switching .job-card,
+html.is-theme-switching .jobs-detail-card,
+html.is-theme-switching .conversation-list,
+html.is-theme-switching .message-thread,
+html.is-theme-switching .login__aside,
+html.is-theme-switching .login__form,
+html.is-theme-switching .google-auth-btn--hero {
+  transition: background-color 280ms var(--ease), background 280ms var(--ease), color 280ms var(--ease), border-color 280ms var(--ease);
 }

@@ -177,7 +177,7 @@ async function handleDownload() {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
@@ -189,7 +189,7 @@ async function handleDownload() {
 
 .ats-sheet {
   padding: 20px 22px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   border: 1px solid var(--line-strong);
   background: #ffffff;
   color: #0f172a;
