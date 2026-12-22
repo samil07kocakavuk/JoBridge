@@ -1274,7 +1274,9 @@ onMounted(load);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
   padding: 14px 16px;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 
 .address-hero__preview {
