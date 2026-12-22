@@ -11,7 +11,6 @@ import {
   listApplications,
   listJobActivities,
   listJobs,
-  previewJobAtsCv,
   recordJobView,
   saveJob,
   unsaveJob
@@ -20,8 +19,8 @@ import { useAuthStore } from '../stores/auth';
 import { useLocale } from '../composables/useLocale';
 import { useUnitSystem } from '../composables/useUnitSystem';
 import { useViewedJobs } from '../composables/useViewedJobs';
+import { formatRelativeDate } from '../composables/useDateFormat';
 import { coordsForCity, distanceKm } from '../utils/geo';
-import AtsCvPreviewModal from '../components/AtsCvPreviewModal.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -91,10 +90,7 @@ function applySearchSuggestion(query) {
 
 const selectedMatch = ref(null);
 const matchLoading = ref(false);
-
-const atsModalOpen = ref(false);
-const atsModalLoading = ref(false);
-const atsModalData = ref(null);
+const detailPanelRef = ref(null);
 
 function isViewed(jobId) {
   return dbViewedJobIds.value.has(jobId) || isJobViewed(jobId);
@@ -123,10 +119,15 @@ async function loadActivities() {
 async function selectJobCard(job) {
   if (!job?.id) return;
   selectedJobId.value = job.id;
+  syncUrlQuery();
   markJobViewed(job.id);
   if (auth.isCandidate) {
     dbViewedJobIds.value = new Set([...dbViewedJobIds.value, job.id]);
     recordJobView(job.id).then(applyActivitySnapshot).catch(() => {});
+  }
+  if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+    await nextTick();
+    detailPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
 
@@ -143,36 +144,13 @@ async function toggleSaveJob(job) {
   }
 }
 
-async function openAtsPreview(job) {
-  if (!job?.id || !auth.isCandidate) return;
-  atsModalData.value = { atsCv: null, match: null, job };
-  atsModalOpen.value = true;
-  atsModalLoading.value = true;
-  try {
-    const res = await previewJobAtsCv(job.id);
-    atsModalData.value = res;
-    savedJobIds.value = new Set([...savedJobIds.value, job.id]);
-    cvGeneratedJobIds.value = new Set([...cvGeneratedJobIds.value, job.id]);
-  } catch (error) {
-    ElMessage.error(error.message);
-    atsModalOpen.value = false;
-  } finally {
-    atsModalLoading.value = false;
-  }
-}
-
-function onAtsDownloaded(jobId) {
-  savedJobIds.value = new Set([...savedJobIds.value, jobId]);
-  cvGeneratedJobIds.value = new Set([...cvGeneratedJobIds.value, jobId]);
-}
-
 const jobs = ref([]);
 const applications = ref([]);
 const loading = ref(false);
 const applyingId = ref('');
 const visibleCount = ref(15);
 const quickFilter = ref('all');
-const selectedJobId = ref('');
+const selectedJobId = ref(typeof route.query.job === 'string' ? route.query.job : '');
 const sortKey = ref('newest');
 const sortMenuOpen = ref(false);
 const sortMenuRef = ref(null);
@@ -626,10 +604,21 @@ const hasActiveFilters = computed(
 );
 
 watch(
+  () => route.query.job,
+  (jobId) => {
+    if (typeof jobId === 'string' && jobId) {
+      selectedJobId.value = jobId;
+    }
+  }
+);
+
+watch(
   sortedJobs,
   (list) => {
     if (!list.length) {
-      selectedJobId.value = '';
+      if (!loading.value && !jobs.value.length) {
+        selectedJobId.value = '';
+      }
       return;
     }
     if (!list.some((item) => item.id === selectedJobId.value)) {
@@ -643,6 +632,7 @@ function syncUrlQuery() {
   const nextQuery = {};
   if (filters.q.trim()) nextQuery.q = filters.q.trim();
   if (filters.city.trim()) nextQuery.city = filters.city.trim();
+  if (selectedJobId.value) nextQuery.job = selectedJobId.value;
   router.replace({ query: nextQuery }).catch(() => {});
 }
 
@@ -654,31 +644,92 @@ function isOwner(job) {
   return auth.isEmployer && job.source === 'internal' && job.employerId === auth.user?.id;
 }
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
+function relativeDate(value) {
+  return formatRelativeDate(value, locale.value || 'tr');
 }
 
-function formatRelativeDate(value) {
-  if (!value) return '—';
-  const ts = new Date(value).getTime();
-  if (Number.isNaN(ts)) return '—';
+function formatScoreOutOfTen(score) {
+  const num = Math.max(0, Math.min(100, Number(score) || 0)) / 10;
+  return num.toFixed(1).replace(/\.0$/, '');
+}
 
-  const diffSeconds = Math.round((ts - Date.now()) / 1000);
-  const absSeconds = Math.abs(diffSeconds);
-  const rtf = new Intl.RelativeTimeFormat(locale.value || 'tr', { numeric: 'auto' });
+function scoreNumberStyle(score) {
+  const ratio = Math.max(0, Math.min(100, Number(score) || 0)) / 100;
+  return { '--score-hue': String(Math.round(ratio * 138)) };
+}
 
-  if (absSeconds < 60) return rtf.format(0, 'second');
-  const diffMinutes = Math.round(diffSeconds / 60);
-  if (Math.abs(diffMinutes) < 60) return rtf.format(diffMinutes, 'minute');
-  const diffHours = Math.round(diffMinutes / 60);
-  if (Math.abs(diffHours) < 24) return rtf.format(diffHours, 'hour');
-  const diffDays = Math.round(diffHours / 24);
-  if (Math.abs(diffDays) < 30) return rtf.format(diffDays, 'day');
-  const diffMonths = Math.round(diffDays / 30);
-  if (Math.abs(diffMonths) < 12) return rtf.format(diffMonths, 'month');
-  const diffYears = Math.round(diffDays / 365);
-  return rtf.format(diffYears, 'year');
+const EMPLOYMENT_LABELS = {
+  FULL_TIME: 'Tam Zamanlı',
+  FULLTIME: 'Tam Zamanlı',
+  PART_TIME: 'Yarı Zamanlı',
+  PARTTIME: 'Yarı Zamanlı',
+  INTERN: 'Staj',
+  INTERNSHIP: 'Staj',
+  CONTRACT: 'Sözleşmeli',
+  CONTRACTOR: 'Sözleşmeli',
+  FREELANCE: 'Freelance',
+  TEMPORARY: 'Geçici'
+};
+
+function employmentTypeLabel(job) {
+  const raw = String(job?.employmentType ?? '').trim();
+  if (!raw) return '';
+  const upper = raw.toUpperCase().replace(/[\s-]+/g, '_');
+  if (EMPLOYMENT_LABELS[upper]) return EMPLOYMENT_LABELS[upper];
+  return raw;
+}
+
+function experienceLevelLabel(job) {
+  const raw = String(job?.experienceLevel ?? '').trim();
+  if (raw) return raw;
+  const hay = `${job?.title ?? ''} ${job?.description ?? ''}`.toLowerCase();
+  if (hay.includes('staff') || hay.includes('principal') || hay.includes('lead') || hay.includes('müdür') || hay.includes('manager')) {
+    return 'Lider / Yönetici';
+  }
+  if (hay.includes('senior') || hay.includes('kıdemli') || hay.includes('sr.')) return 'Senior';
+  if (hay.includes('junior') || hay.includes('jr.') || hay.includes('yeni mezun') || isInternshipJob(job)) return 'Başlangıç / Junior';
+  return '';
+}
+
+function applicantCountValue(job, matchObj) {
+  if (matchObj && typeof matchObj.totalApplicants === 'number') return matchObj.totalApplicants;
+  return Number(job?.applicantCount ?? 0);
+}
+
+function applicantCountText(job, matchObj) {
+  const count = applicantCountValue(job, matchObj);
+  return count === 0 ? 'Henüz başvuru yok' : `${count} başvuru`;
+}
+
+async function copyJobLink(job) {
+  if (!job?.id) return;
+  const resolved = router.resolve({ name: 'jobs', query: { job: job.id } });
+  const url = `${window.location.origin}${resolved.href}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    ElMessage.success('İlan bağlantısı kopyalandı');
+  } catch {
+    const input = document.createElement('input');
+    input.value = url;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    input.remove();
+    ElMessage.success('İlan bağlantısı kopyalandı');
+  }
+}
+
+function messageEmployer(job) {
+  if (!job?.id) return;
+  if (!auth.isAuthenticated) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  const existing = applicationFor(job.id);
+  router.push({
+    name: 'messages',
+    query: existing ? { applicationId: existing.id } : { jobId: job.id }
+  });
 }
 
 function workModeLabel(job) {
@@ -880,10 +931,18 @@ async function apply(job) {
   try {
     const application = await applyToJob(job.id);
     applications.value = [...applications.value, application];
-    ElMessage.success('Başvurunuz iletildi');
+    cvGeneratedJobIds.value = new Set([...cvGeneratedJobIds.value, job.id]);
+    if (selectedJob.value?.id === job.id) {
+      getJobMatch(job.id)
+        .then((res) => {
+          selectedMatch.value = res;
+        })
+        .catch(() => {});
+    }
+    ElMessage.success('Başvurunuz alındı ve bu ilana özel CV’niz otomatik oluşturuldu');
   } catch (error) {
     if (error.payload?.error?.code === 'CV_REQUIRED') {
-      ElMessage.warning('Başvuru yapmak için önce profilinizi tamamlayın');
+      ElMessage.warning('Başvuru yapabilmek için önce profilinizde CV bilgilerinizi oluşturun');
     } else {
       ElMessage.error(error.message);
     }
@@ -947,7 +1006,7 @@ onBeforeUnmount(() => {
 <template>
   <div :class="{ 'public-shell': !auth.isAuthenticated }">
     <PublicHeader v-if="!auth.isAuthenticated" :redirect="route.fullPath" />
-    <div class="page" :class="{ 'public-shell__main': !auth.isAuthenticated }">
+    <div class="page page--jobs" :class="{ 'public-shell__main': !auth.isAuthenticated }">
     <div ref="searchCapsuleRef" class="search-capsule-wrap">
       <form class="search-capsule search-capsule--single" role="search" @submit.prevent="runSearch">
         <label class="search-capsule__field">
@@ -1435,23 +1494,24 @@ onBeforeUnmount(() => {
           @keydown.enter="selectJobCard(job)"
         >
           <div class="job-card__top">
-            <div class="job-card__heading">
-              <router-link
-                :to="{ name: 'job-detail', params: { id: job.id } }"
-                class="job-card__title"
-                @click.stop="markJobViewed(job.id)"
-              >
-                {{ job.title }}
-              </router-link>
-              <p class="job-card__company">{{ job.company }}</p>
-              <p class="job-card__meta">{{ locationAndWorkMode(job) }}</p>
+            <div class="job-card__lead">
+              <img
+                v-if="job.companyLogoUrl"
+                :src="job.companyLogoUrl"
+                :alt="job.company"
+                class="job-card__logo"
+                loading="lazy"
+              />
+              <div class="job-card__heading">
+                <h3 class="job-card__title">{{ job.title }}</h3>
+                <p class="job-card__company">{{ job.company }}</p>
+                <p class="job-card__meta">{{ locationAndWorkMode(job) }}</p>
+              </div>
             </div>
 
-            <div v-if="job.match" class="job-card__badges">
-              <span class="pill mono" :class="job.match.score >= 75 ? 'pill--success' : 'pill--info'">
-                %{{ job.match.score }} uyum
-              </span>
-            </div>
+            <span v-if="job.match" class="job-card__score">
+              <span class="job-card__score-num" :style="scoreNumberStyle(job.match.score)">{{ formatScoreOutOfTen(job.match.score) }}</span><span class="job-card__score-suffix">/10 uyum</span>
+            </span>
           </div>
 
           <div v-if="(job.skills ?? []).length" class="skills" style="margin-top: 10px">
@@ -1461,24 +1521,23 @@ onBeforeUnmount(() => {
 
           <div class="job-card__foot">
             <span class="small muted">
-              {{ formatRelativeDate(job.postedAt) }}
+              {{ relativeDate(job.postedAt) }}
               <template v-if="job.salary"> · {{ job.salary }}</template>
               <template v-if="distanceLabel(job)"> · {{ distanceLabel(job) }}</template>
             </span>
-            <span
-              v-if="isViewed(job.id)"
-              class="job-card__viewed"
-              title="Görüntülendi"
-              aria-label="Görüntülendi"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </span>
-            <router-link :to="{ name: 'job-detail', params: { id: job.id } }" class="job-card__mobile-link text-link small" @click.stop="markJobViewed(job.id)">
-              İlanı aç
-            </router-link>
+            <Transition name="viewed-eye">
+              <span
+                v-if="isViewed(job.id)"
+                class="job-card__viewed"
+                title="Görüntülendi"
+                aria-label="Görüntülendi"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </span>
+            </Transition>
           </div>
         </article>
 
@@ -1489,140 +1548,161 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <aside v-if="selectedJob" class="jobs-split__detail" aria-label="Seçili ilan önizlemesi">
-        <div class="jobs-detail-card">
-          <div class="jobs-detail-card__head">
-            <div v-if="distanceLabel(selectedJob)" class="cluster" style="margin-bottom: 8px">
-              <span class="pill pill--muted">{{ distanceLabel(selectedJob) }}</span>
-            </div>
-            <h2>{{ selectedJob.title }}</h2>
-            <p class="jobs-detail-card__sub">
-              {{ selectedJob.company }} · {{ selectedJob.city || 'Uzaktan' }} · {{ formatDate(selectedJob.postedAt) }}
-              <template v-if="selectedJob.salary"> · {{ selectedJob.salary }}</template>
-            </p>
+      <aside
+        v-if="selectedJob"
+        ref="detailPanelRef"
+        class="jobs-split__detail"
+        aria-label="Seçili ilan önizlemesi"
+      >
+        <Transition name="detail-swap" mode="out-in">
+          <div :key="selectedJob.id" class="jobs-detail-card">
+            <div class="jobs-detail-card__head">
+              <div class="jobs-detail-card__top-meta">
+                <h2>{{ selectedJob.title }}</h2>
+                <div class="jobs-detail-card__date-block">
+                  <span class="jobs-detail-card__date">
+                    {{ relativeDate(selectedJob.postedAt) }}
+                    <template v-if="distanceLabel(selectedJob)"> · {{ distanceLabel(selectedJob) }}</template>
+                  </span>
+                  <span
+                    class="jobs-detail-card__applicants"
+                    :class="applicantCountValue(selectedJob, selectedMatch) === 0 ? 'is-empty' : 'has-applicants'"
+                  >
+                    {{ applicantCountText(selectedJob, selectedMatch) }}
+                  </span>
+                </div>
+              </div>
 
-            <div class="jobs-detail-card__actions">
-              <button
-                v-if="auth.isCandidate && !applicationFor(selectedJob.id) && selectedJob.status === 'open'"
-                type="button"
-                class="btn btn--primary"
-                :disabled="applyingId === selectedJob.id"
-                @click="apply(selectedJob)"
-              >
-                {{ applyingId === selectedJob.id ? 'Gönderiliyor…' : 'Hemen Başvur' }}
-              </button>
-              <router-link
-                v-else-if="!auth.isAuthenticated && selectedJob.status === 'open'"
-                :to="{ name: 'login', query: { redirect: route.fullPath } }"
-                class="btn btn--primary"
-              >
-                Başvurmak için giriş yap
-              </router-link>
-              <button
-                v-if="auth.isCandidate"
-                type="button"
-                class="btn"
-                @click="openAtsPreview(selectedJob)"
-              >
-                CV Oluştur
-              </button>
-              <button
-                v-if="auth.isCandidate"
-                type="button"
-                class="btn btn--ghost btn--icon-only"
-                :class="{ 'is-saved': isSaved(selectedJob.id) }"
-                :disabled="savingJobId === selectedJob.id"
-                :title="isSaved(selectedJob.id) ? 'Kaydedildi' : 'Kaydet'"
-                :aria-label="isSaved(selectedJob.id) ? 'Kaydedildi' : 'Kaydet'"
-                @click="toggleSaveJob(selectedJob)"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" :fill="isSaved(selectedJob.id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-                </svg>
-              </button>
-              <router-link
-                :to="{ name: 'job-detail', params: { id: selectedJob.id } }"
-                class="btn btn--ghost btn--icon-only"
-                title="Tam Sayfa"
-                aria-label="Tam Sayfa"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M15 3h6v6" />
-                  <path d="M10 14 21 3" />
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                </svg>
-              </router-link>
-              <router-link
-                v-if="isOwner(selectedJob)"
-                :to="{ name: 'job-applicants', params: { id: selectedJob.id } }"
-                class="btn btn--ghost"
-              >
-                Başvuranlar
-              </router-link>
-            </div>
-          </div>
+              <div class="jobs-detail-card__brand">
+                <img
+                  v-if="selectedJob.companyLogoUrl"
+                  :src="selectedJob.companyLogoUrl"
+                  :alt="selectedJob.company"
+                  class="jobs-detail-card__logo"
+                />
+                <div class="jobs-detail-card__brand-copy">
+                  <p class="jobs-detail-card__company">{{ selectedJob.company }}</p>
+                  <p class="jobs-detail-card__location">{{ locationAndWorkMode(selectedJob) }}</p>
+                </div>
+              </div>
 
-          <div v-if="auth.isCandidate && (selectedMatch || selectedJob.match)" class="jobs-detail-card__score stack-sm">
-            <ScoreMeter
-              :score="(selectedMatch || selectedJob.match).score"
-              :components="(selectedMatch || selectedJob.match).components"
-              tone="olive"
-            />
-            <div v-if="selectedMatch" class="jobs-rank-line">
-              <span class="pill pill--info mono">
-                {{
-                  selectedMatch.totalApplicants === 0
-                    ? 'Henüz başvuru yok — ilk başvuran sen olabilirsin'
-                    : `${selectedMatch.totalApplicants} başvuru arasında #${selectedMatch.rank}`
-                }}
-              </span>
-            </div>
-            <div v-if="(selectedMatch || selectedJob.match).missingSkills?.length" class="jobs-missing-skills">
-              <span class="small muted">Eksik yetkinlikler:</span>
-              <div class="skills" style="margin-top: 6px">
-                <span
-                  v-for="skill in (selectedMatch || selectedJob.match).missingSkills"
-                  :key="skill"
-                  class="skill skill--missing"
-                >
-                  {{ skill }}
+              <div
+                v-if="employmentTypeLabel(selectedJob) || experienceLevelLabel(selectedJob) || selectedJob.salary"
+                class="jobs-detail-card__highlights"
+              >
+                <span v-if="employmentTypeLabel(selectedJob)" class="jobs-meta-tag">
+                  {{ employmentTypeLabel(selectedJob) }}
                 </span>
+                <span v-if="experienceLevelLabel(selectedJob)" class="jobs-meta-tag">
+                  {{ experienceLevelLabel(selectedJob) }}
+                </span>
+                <span v-if="selectedJob.salary" class="jobs-meta-tag">
+                  {{ selectedJob.salary }}
+                </span>
+              </div>
+
+              <div class="jobs-detail-card__actions">
+                <button
+                  v-if="auth.isCandidate && !applicationFor(selectedJob.id) && selectedJob.status === 'open'"
+                  type="button"
+                  class="btn btn--primary"
+                  :disabled="applyingId === selectedJob.id"
+                  @click="apply(selectedJob)"
+                >
+                  {{ applyingId === selectedJob.id ? 'Gönderiliyor…' : 'Hemen Başvur' }}
+                </button>
+                <span
+                  v-else-if="auth.isCandidate && applicationFor(selectedJob.id)"
+                  class="pill pill--success"
+                >
+                  Başvuruldu
+                </span>
+                <router-link
+                  v-else-if="!auth.isAuthenticated && selectedJob.status === 'open'"
+                  :to="{ name: 'login', query: { redirect: route.fullPath } }"
+                  class="btn btn--primary"
+                >
+                  Başvurmak için giriş yap
+                </router-link>
+                <button
+                  v-if="auth.isCandidate || !auth.isAuthenticated"
+                  type="button"
+                  class="btn btn--ghost"
+                  @click="messageEmployer(selectedJob)"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg>
+                  Mesaj Gönder
+                </button>
+                <button
+                  v-if="auth.isCandidate"
+                  type="button"
+                  class="btn btn--ghost btn--icon-only"
+                  :class="{ 'is-saved': isSaved(selectedJob.id) }"
+                  :disabled="savingJobId === selectedJob.id"
+                  :title="isSaved(selectedJob.id) ? 'Kaydedildi' : 'Kaydet'"
+                  :aria-label="isSaved(selectedJob.id) ? 'Kaydedildi' : 'Kaydet'"
+                  @click="toggleSaveJob(selectedJob)"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" :fill="isSaved(selectedJob.id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--icon-only"
+                  title="Bağlantıyı kopyala"
+                  aria-label="Bağlantıyı kopyala"
+                  @click="copyJobLink(selectedJob)"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                </button>
+                <router-link
+                  v-if="isOwner(selectedJob)"
+                  :to="{ name: 'job-applicants', params: { id: selectedJob.id } }"
+                  class="btn btn--ghost"
+                >
+                  Başvuranlar
+                </router-link>
+              </div>
+            </div>
+
+            <div v-if="auth.isCandidate && (selectedMatch || selectedJob.match)" class="jobs-detail-card__score stack-sm">
+              <ScoreMeter
+                :score="(selectedMatch || selectedJob.match).score"
+                :components="(selectedMatch || selectedJob.match).components"
+                tone="olive"
+              />
+            </div>
+            <div v-else-if="auth.isCandidate && matchLoading" class="jobs-detail-card__score">
+              <div class="skeleton skeleton--line" style="width: 60%"></div>
+            </div>
+
+            <div class="jobs-detail-card__body stack">
+              <SkillList
+                v-if="(selectedJob.skills ?? []).length"
+                :skills="selectedJob.skills"
+                :missing-skills="auth.isCandidate ? (selectedMatch || selectedJob.match)?.missingSkills ?? [] : []"
+                label="Aranan Yetkinlikler"
+              />
+
+              <div>
+                <p class="skill-list-label">İlan Açıklaması</p>
+                <p v-if="selectedJob.description" class="detail-body" style="white-space: pre-line">
+                  {{ selectedJob.description }}
+                </p>
+                <p v-else class="muted small">Bu ilan için detaylı metin girilmemiş.</p>
               </div>
             </div>
           </div>
-          <div v-else-if="auth.isCandidate && matchLoading" class="jobs-detail-card__score">
-            <div class="skeleton skeleton--line" style="width: 60%"></div>
-          </div>
-
-          <div class="jobs-detail-card__body stack">
-            <SkillList
-              v-if="(selectedJob.skills ?? []).length"
-              :skills="selectedJob.skills"
-              label="Aranan Yetkinlikler"
-            />
-
-            <div>
-              <p class="skill-list-label">İlan Açıklaması</p>
-              <p v-if="selectedJob.description" class="detail-body" style="white-space: pre-line">
-                {{ selectedJob.description }}
-              </p>
-              <p v-else class="muted small">Bu ilan için detaylı metin girilmemiş.</p>
-            </div>
-          </div>
-        </div>
+        </Transition>
       </aside>
     </div>
     </div>
-
-    <AtsCvPreviewModal
-      :open="atsModalOpen"
-      :loading="atsModalLoading"
-      :ats-cv="atsModalData?.atsCv"
-      :match="atsModalData?.match"
-      :job="atsModalData?.job"
-      @close="atsModalOpen = false"
-      @downloaded="onAtsDownloaded"
-    />
 
     <el-dialog
       v-model="filtersModalOpen"
@@ -1868,6 +1948,7 @@ onBeforeUnmount(() => {
   border-color: transparent;
   background: transparent;
   color: var(--ink);
+  box-shadow: none;
 }
 
 .jobs-chip__chevron {
@@ -2196,7 +2277,8 @@ onBeforeUnmount(() => {
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .jobs-activity-tab:hover {
@@ -2208,20 +2290,6 @@ onBeforeUnmount(() => {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-.jobs-rank-line {
-  margin-top: 8px;
-}
-
-.jobs-missing-skills {
-  margin-top: 10px;
-}
-
-.skill--missing {
-  border-color: rgba(239, 68, 68, 0.35);
-  color: var(--danger, #dc2626);
-  background: rgba(239, 68, 68, 0.08);
 }
 
 .clear-chip-enter-active,

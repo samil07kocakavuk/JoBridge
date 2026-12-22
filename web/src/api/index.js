@@ -8,12 +8,24 @@ export function register(data) {
   return apiFetch('/auth/register', { method: 'POST', body: data });
 }
 
-export function getGoogleAuthUrl({ role = 'candidate', redirect = '' } = {}) {
+export function getGoogleAuthConfig() {
+  return apiFetch('/auth/google/config');
+}
+
+export function getGoogleAuthUrl({ role = 'candidate', redirect = '', loginHint = '' } = {}) {
   const params = new URLSearchParams();
   if (role) params.set('role', role);
   if (typeof window !== 'undefined') params.set('origin', window.location.origin);
   if (redirect) params.set('redirect', redirect);
+  if (loginHint) params.set('loginHint', loginHint);
   return apiFetch(`/auth/google/url?${params.toString()}`);
+}
+
+export function loginWithGoogleToken({ credential, role = 'candidate' }) {
+  return apiFetch('/auth/google/token', {
+    method: 'POST',
+    body: { credential, role }
+  });
 }
 
 export function me() {
@@ -385,8 +397,9 @@ export function listConversations() {
   return apiFetch('/conversations');
 }
 
-export function startConversation(applicationId) {
-  return apiFetch('/conversations', { method: 'POST', body: { applicationId } });
+export function startConversation(target) {
+  const body = typeof target === 'string' ? { applicationId: target } : target;
+  return apiFetch('/conversations', { method: 'POST', body });
 }
 
 export function listMessages(conversationId) {

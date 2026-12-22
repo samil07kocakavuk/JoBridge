@@ -9,7 +9,6 @@ const EmployerJobsView = () => import('../views/EmployerJobsView.vue');
 const EmployerApplicationsView = () => import('../views/EmployerApplicationsView.vue');
 const EmployerJobDetailView = () => import('../views/EmployerJobDetailView.vue');
 const JobFormView = () => import('../views/JobFormView.vue');
-const JobDetailView = () => import('../views/JobDetailView.vue');
 const ApplicationsView = () => import('../views/ApplicationsView.vue');
 const ProfileView = () => import('../views/ProfileView.vue');
 const GapReportView = () => import('../views/GapReportView.vue');
@@ -48,7 +47,7 @@ const routes = [
   { path: '/employer/applications', name: 'employer-applications', component: EmployerApplicationsView, meta: { requiresAuth: true, employer: true } },
   { path: '/employer/jobs/:id', name: 'employer-job-detail', component: EmployerJobDetailView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/new', name: 'job-new', component: JobFormView, meta: { requiresAuth: true, employer: true } },
-  { path: '/jobs/:id', name: 'job-detail', component: JobDetailView },
+  { path: '/jobs/:id', name: 'job-detail', component: JobsView },
   { path: '/jobs/:id/applicants', name: 'job-applicants', component: ApplicantsView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id/gap', name: 'job-gap', component: GapReportView, meta: { requiresAuth: true, candidate: true } },
   { path: '/jobs/:jobId/applicants/:applicationId', name: 'applicant-detail', component: ApplicantDetailView, meta: { requiresAuth: true, employer: true } },
@@ -97,8 +96,11 @@ router.beforeEach((to) => {
     return { name: 'employer-jobs' };
   }
 
-  if (to.name === 'job-detail' && auth.isEmployer) {
-    return { name: 'employer-job-detail', params: { id: to.params.id } };
+  if (to.name === 'job-detail') {
+    if (auth.isEmployer) {
+      return { name: 'employer-job-detail', params: { id: to.params.id } };
+    }
+    return { name: 'jobs', query: { job: to.params.id }, replace: true };
   }
 
   if (to.name === 'home' && auth.isAuthenticated) {
