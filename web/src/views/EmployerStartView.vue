@@ -7,6 +7,7 @@ import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
 import PasswordRules from '../components/PasswordRules.vue';
+import GoogleAuthButton from '../components/GoogleAuthButton.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
@@ -134,6 +135,16 @@ async function submit() {
           <button type="submit" class="btn btn--primary btn--block" :disabled="loading">
             {{ loading ? 'Hesap oluşturuluyor…' : 'Hemen katıl ve ilan aç' }}
           </button>
+
+          <div class="login__divider"><span>veya</span></div>
+
+          <GoogleAuthButton
+            role="employer"
+            redirect="/jobs/new"
+            :disabled="loading"
+            @error="error = $event"
+            @loading="loading = $event"
+          />
 
           <p class="employer-start__switch">
             Zaten hesabın var mı?

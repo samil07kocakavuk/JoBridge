@@ -86,6 +86,40 @@ export async function savePhotoFromDrive(rawUrl) {
   return `uploads/profile/${filename}`;
 }
 
+export async function savePhotoFromUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl ?? '').trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+
+  try {
+    const response = await fetch(parsed.toString(), {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return null;
+
+    const contentType = String(response.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    const ext = extensions[contentType] || '.jpg';
+    const arrayBuffer = await response.arrayBuffer();
+    if (!arrayBuffer.byteLength || arrayBuffer.byteLength > 3 * 1024 * 1024) {
+      return null;
+    }
+
+    const filename = `${crypto.randomUUID()}${ext}`;
+    fs.writeFileSync(path.join(uploadDir, filename), Buffer.from(arrayBuffer));
+    return `uploads/profile/${filename}`;
+  } catch {
+    return null;
+  }
+}
+
 export function removePhotoFile(pathValue) {
   if (!pathValue) return;
   const target = path.join(uploadDir, path.basename(pathValue));
