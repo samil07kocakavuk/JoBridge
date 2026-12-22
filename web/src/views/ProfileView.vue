@@ -1730,6 +1730,20 @@ async function saveSkills() {
   }
 }
 
+function parseYearMonth(ym) {
+  if (ym && /^\d{4}-\d{2}$/.test(ym)) {
+    const [year, monthNum] = ym.split('-');
+    return { year, monthNum };
+  }
+  return { year: '', monthNum: '' };
+}
+
+function buildYearMonth(year, monthNum) {
+  if (!year && !monthNum) return '';
+  if (!year || !monthNum) return null;
+  return `${year}-${monthNum}`;
+}
+
 // --- Projeler (Projects) ---
 const projectsCardRef = ref(null);
 const editingProjectId = ref('');
@@ -1739,7 +1753,11 @@ const projectForm = reactive({
   url: '',
   technologiesText: '',
   startMonth: '',
+  startMonthNum: '',
+  startYear: '',
   endMonth: '',
+  endMonthNum: '',
+  endYear: '',
   isCurrent: false,
   description: ''
 });
@@ -1750,7 +1768,11 @@ function startAddProject() {
   projectForm.url = '';
   projectForm.technologiesText = '';
   projectForm.startMonth = '';
+  projectForm.startMonthNum = '';
+  projectForm.startYear = '';
   projectForm.endMonth = '';
+  projectForm.endMonthNum = '';
+  projectForm.endYear = '';
   projectForm.isCurrent = false;
   projectForm.description = '';
   editingCard.value = 'projects';
@@ -1762,7 +1784,13 @@ function startEditProject(proj) {
   projectForm.url = proj.url || '';
   projectForm.technologiesText = (proj.technologies ?? []).join(', ');
   projectForm.startMonth = proj.startMonth || '';
+  const start = parseYearMonth(proj.startMonth);
+  projectForm.startYear = start.year;
+  projectForm.startMonthNum = start.monthNum;
   projectForm.endMonth = proj.endMonth || '';
+  const end = parseYearMonth(proj.endMonth);
+  projectForm.endYear = end.year;
+  projectForm.endMonthNum = end.monthNum;
   projectForm.isCurrent = Boolean(proj.isCurrent);
   projectForm.description = proj.description || '';
   editingCard.value = 'projects';
@@ -1774,6 +1802,16 @@ async function saveProject() {
     ElMessage.warning('Proje adı gereklidir');
     return;
   }
+  const startMonth = buildYearMonth(projectForm.startYear, projectForm.startMonthNum);
+  if (startMonth === null) {
+    ElMessage.warning('Başlangıç için ay ve yılı birlikte seçin');
+    return;
+  }
+  const endMonth = projectForm.isCurrent ? null : buildYearMonth(projectForm.endYear, projectForm.endMonthNum);
+  if (!projectForm.isCurrent && endMonth === null) {
+    ElMessage.warning('Bitiş için ay ve yılı birlikte seçin');
+    return;
+  }
   savingProject.value = true;
   try {
     const payload = {
@@ -1783,8 +1821,8 @@ async function saveProject() {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      startMonth: projectForm.startMonth,
-      endMonth: projectForm.isCurrent ? null : projectForm.endMonth,
+      startMonth,
+      endMonth,
       isCurrent: projectForm.isCurrent,
       description: projectForm.description.trim()
     };
@@ -1824,6 +1862,8 @@ const certForm = reactive({
   name: '',
   issuer: '',
   issueMonth: '',
+  issueMonthNum: '',
+  issueYear: '',
   credentialId: '',
   credentialUrl: ''
 });
@@ -1833,6 +1873,8 @@ function startAddCertificate() {
   certForm.name = '';
   certForm.issuer = '';
   certForm.issueMonth = '';
+  certForm.issueMonthNum = '';
+  certForm.issueYear = '';
   certForm.credentialId = '';
   certForm.credentialUrl = '';
   editingCard.value = 'certificates';
@@ -1843,6 +1885,9 @@ function startEditCertificate(cert) {
   certForm.name = cert.name || '';
   certForm.issuer = cert.issuer || '';
   certForm.issueMonth = cert.issueMonth || '';
+  const issue = parseYearMonth(cert.issueMonth);
+  certForm.issueYear = issue.year;
+  certForm.issueMonthNum = issue.monthNum;
   certForm.credentialId = cert.credentialId || '';
   certForm.credentialUrl = cert.credentialUrl || '';
   editingCard.value = 'certificates';
@@ -1854,12 +1899,17 @@ async function saveCertificate() {
     ElMessage.warning('Sertifika adı ve veren kurum gereklidir');
     return;
   }
+  const issueMonth = buildYearMonth(certForm.issueYear, certForm.issueMonthNum);
+  if (issueMonth === null) {
+    ElMessage.warning('Tarih için ay ve yılı birlikte seçin');
+    return;
+  }
   savingCertificate.value = true;
   try {
     const payload = {
       name: certForm.name.trim(),
       issuer: certForm.issuer.trim(),
-      issueMonth: certForm.issueMonth,
+      issueMonth,
       credentialId: certForm.credentialId.trim(),
       credentialUrl: certForm.credentialUrl.trim()
     };
@@ -3201,7 +3251,7 @@ onBeforeUnmount(() => {
             </svg>
           </button>
           <button
-            v-else
+            v-else-if="profile?.skills?.length"
             type="button"
             class="panel__edit-btn identity-hero__edit"
             aria-label="Yetkinlikleri düzenle"
@@ -3211,6 +3261,19 @@ onBeforeUnmount(() => {
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20h9" />
               <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="panel__edit-btn identity-hero__edit"
+            aria-label="Yetkinlik ekle"
+            title="Yetkinlik ekle"
+            @click="startEditingSkills"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
             </svg>
           </button>
 
@@ -3293,22 +3356,66 @@ onBeforeUnmount(() => {
                     <span class="field__label">Proje bağlantısı</span>
                     <input v-model="projectForm.url" class="input" type="url" maxlength="500" placeholder="https://github.com/..." />
                   </label>
-                  <label class="field">
-                    <span class="field__label">Teknolojiler (virgülle ayır)</span>
-                    <input v-model="projectForm.technologiesText" class="input" placeholder="Vue.js, Node.js, MySQL" />
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Başlangıç (YYYY-AA)</span>
-                    <input v-model="projectForm.startMonth" class="input" type="month" />
-                  </label>
-                  <label v-if="!projectForm.isCurrent" class="field">
-                    <span class="field__label">Bitiş (YYYY-AA)</span>
-                    <input v-model="projectForm.endMonth" class="input" type="month" />
-                  </label>
+                  <div class="field">
+                    <span class="field__label">Başlangıç</span>
+                    <div class="month-year-grid">
+                      <el-select-v2
+                        v-model="projectForm.startMonthNum"
+                        :options="monthOptions"
+                        filterable
+                        clearable
+                        placeholder="Ay"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                      <el-select-v2
+                        v-model="projectForm.startYear"
+                        :options="experienceYearOptions"
+                        filterable
+                        clearable
+                        placeholder="Yıl"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                    </div>
+                  </div>
+                  <div class="end-date-slot">
+                    <div class="end-date-collapse" :class="{ 'is-collapsed': projectForm.isCurrent }">
+                      <div class="end-date-collapse__inner">
+                        <div class="field">
+                          <span class="field__label">Bitiş</span>
+                          <div class="month-year-grid">
+                            <el-select-v2
+                              v-model="projectForm.endMonthNum"
+                              :options="monthOptions"
+                              filterable
+                              clearable
+                              placeholder="Ay"
+                              no-match-text="Bulunamadı"
+                              style="width: 100%"
+                            />
+                            <el-select-v2
+                              v-model="projectForm.endYear"
+                              :options="experienceYearOptions"
+                              filterable
+                              clearable
+                              placeholder="Yıl"
+                              no-match-text="Bulunamadı"
+                              style="width: 100%"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <label class="exp-current-check">
+                      <input v-model="projectForm.isCurrent" type="checkbox" />
+                      <span>Halen devam ediyorum</span>
+                    </label>
+                  </div>
                 </div>
-                <label class="consent-row">
-                  <input v-model="projectForm.isCurrent" type="checkbox" />
-                  <span>Halen devam ediyor</span>
+                <label class="field">
+                  <span class="field__label">Teknolojiler (virgülle ayır)</span>
+                  <input v-model="projectForm.technologiesText" class="input" placeholder="Vue.js, Node.js, MySQL" />
                 </label>
                 <label class="field">
                   <span class="field__label">Açıklama</span>
@@ -3319,6 +3426,7 @@ onBeforeUnmount(() => {
                     v-if="editingProjectId"
                     type="button"
                     class="btn btn--sm btn--danger"
+                    style="margin-right: auto"
                     :disabled="savingProject"
                     @click="removeProject(editingProjectId)"
                   >
@@ -3330,18 +3438,16 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.projects?.length" class="exp-list">
-                <div v-for="proj in profile.projects" :key="proj.id" class="section-box exp-item exp-item--hoverable">
+              <div v-else-if="profile?.projects?.length" class="section-box exp-list">
+                <article v-for="proj in profile.projects" :key="proj.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
-                    <div class="exp-item__head">
-                      <div>
-                        <div class="exp-item__title">{{ proj.name }}</div>
-                        <a v-if="proj.url" :href="proj.url" target="_blank" rel="noopener noreferrer" class="text-link small">{{ proj.url }}</a>
-                      </div>
-                      <span v-if="proj.startMonth" class="exp-item__dates">
-                        {{ proj.startMonth }} - {{ proj.isCurrent ? 'Devam' : proj.endMonth || '' }}
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">{{ proj.name }}</h3>
+                      <span v-if="formatExperienceRange(proj)" class="exp-item__dates">
+                        {{ formatExperienceRange(proj) }}
                       </span>
                     </div>
+                    <a v-if="proj.url" :href="proj.url" target="_blank" rel="noopener noreferrer" class="text-link small">{{ proj.url }}</a>
                     <div v-if="proj.technologies?.length" class="skills" style="margin-top: 8px">
                       <span v-for="tech in proj.technologies" :key="tech" class="skill">{{ tech }}</span>
                     </div>
@@ -3359,7 +3465,7 @@ onBeforeUnmount(() => {
                       <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
                   </button>
-                </div>
+                </article>
               </div>
               <div v-else class="section-box">
                 <p class="muted small" style="margin: 0">Henüz proje eklenmedi.</p>
@@ -3410,17 +3516,29 @@ onBeforeUnmount(() => {
                     <span class="field__label">Veren kurum</span>
                     <input v-model="certForm.issuer" class="input" maxlength="160" placeholder="Amazon Web Services" required />
                   </label>
-                  <label class="field">
+                  <div class="field">
                     <span class="field__label">Tarih</span>
-                    <el-date-picker
-                      v-model="certForm.issueMonth"
-                      type="month"
-                      value-format="YYYY-MM"
-                      format="MM.YYYY"
-                      placeholder="Tarih seç"
-                      style="width: 100%"
-                    />
-                  </label>
+                    <div class="month-year-grid">
+                      <el-select-v2
+                        v-model="certForm.issueMonthNum"
+                        :options="monthOptions"
+                        filterable
+                        clearable
+                        placeholder="Ay"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                      <el-select-v2
+                        v-model="certForm.issueYear"
+                        :options="experienceYearOptions"
+                        filterable
+                        clearable
+                        placeholder="Yıl"
+                        no-match-text="Bulunamadı"
+                        style="width: 100%"
+                      />
+                    </div>
+                  </div>
                   <label class="field">
                     <span class="field__label">Yeterlilik kimliği (isteğe bağlı)</span>
                     <input v-model="certForm.credentialId" class="input" maxlength="120" placeholder="ABC-12345" />
@@ -3435,6 +3553,7 @@ onBeforeUnmount(() => {
                     v-if="editingCertificateId"
                     type="button"
                     class="btn btn--sm btn--danger"
+                    style="margin-right: auto"
                     :disabled="savingCertificate"
                     @click="removeCertificate(editingCertificateId)"
                   >
@@ -3446,22 +3565,27 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.certificates?.length" class="exp-list">
-                <div v-for="cert in profile.certificates" :key="cert.id" class="section-box exp-item exp-item--hoverable">
+              <div v-else-if="profile?.certificates?.length" class="section-box exp-list">
+                <article v-for="cert in profile.certificates" :key="cert.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
-                    <div class="exp-item__head">
-                      <div>
-                        <div class="exp-item__title cert-item__title">
-                          <span>{{ cert.name }}</span>
-                          <span v-if="!cert.credentialUrl" class="cert-badge cert-badge--unverified">Doğrulanmadı</span>
-                        </div>
-                        <div class="exp-item__sub">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></div>
-                        <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
+                    <div class="exp-item__top">
+                      <div class="cert-item__title">
+                        <h3 class="exp-item__title">{{ cert.name }}</h3>
+                        <span v-if="!cert.credentialUrl" class="cert-status--unverified">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="12" y1="8" x2="12" y2="12" />
+                            <line x1="12" y1="16" x2="12.01" y2="16" />
+                          </svg>
+                          <span>Doğrulanmadı</span>
+                        </span>
                       </div>
                       <span v-if="cert.issueMonth" class="exp-item__dates">
-                        {{ cert.issueMonth }}
+                        {{ formatMonthName(cert.issueMonth) }}
                       </span>
                     </div>
+                    <p class="exp-item__meta">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></p>
+                    <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
                   </div>
                   <button
                     type="button"
@@ -3475,7 +3599,7 @@ onBeforeUnmount(() => {
                       <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
                   </button>
-                </div>
+                </article>
               </div>
               <div v-else class="section-box">
                 <p class="muted small" style="margin: 0">Henüz sertifika eklenmedi.</p>
@@ -3538,6 +3662,7 @@ onBeforeUnmount(() => {
                     v-if="editingLanguageId"
                     type="button"
                     class="btn btn--sm btn--danger"
+                    style="margin-right: auto"
                     :disabled="savingLanguage"
                     @click="removeLanguage(editingLanguageId)"
                   >
@@ -3549,11 +3674,11 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.languages?.length" class="exp-list">
-                <div v-for="lang in profile.languages" :key="lang.id" class="section-box exp-item exp-item--hoverable">
+              <div v-else-if="profile?.languages?.length" class="section-box exp-list">
+                <article v-for="lang in profile.languages" :key="lang.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
-                    <div class="exp-item__head">
-                      <div class="exp-item__title">{{ lang.language }}</div>
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">{{ lang.language }}</h3>
                       <span class="exp-item__dates">{{ LANGUAGE_PROFICIENCY_LABELS[lang.proficiency] ?? lang.proficiency }}</span>
                     </div>
                   </div>
@@ -3569,7 +3694,7 @@ onBeforeUnmount(() => {
                       <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
                   </button>
-                </div>
+                </article>
               </div>
               <div v-else class="section-box">
                 <p class="muted small" style="margin: 0">Henüz dil bilgisi eklenmedi.</p>
@@ -3929,7 +4054,7 @@ onBeforeUnmount(() => {
 .identity-hero--editing {
   background: var(--surface);
   border-color: var(--line);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
 }
 
 .identity-hero__close {
@@ -4238,7 +4363,9 @@ onBeforeUnmount(() => {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
   padding: 14px 16px;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 
 .address-hero__preview {
@@ -4852,26 +4979,14 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-.exp-item--row::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: -64px;
-  width: 68px;
-}
-
-.exp-item--row .exp-item__body {
-  padding-right: 0;
-}
-
-.exp-item--row .exp-item__edit {
-  right: -59px;
-}
-
 .exp-item__body {
   flex: 1;
   min-width: 0;
+  transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.exp-item:hover .exp-item__body,
+.exp-item:focus-within .exp-item__body {
   padding-right: 36px;
 }
 
@@ -4892,19 +5007,22 @@ onBeforeUnmount(() => {
 
 .exp-item__edit {
   position: absolute;
-  right: 8px;
+  right: 0;
   top: 50%;
   z-index: 2;
   flex-shrink: 0;
   opacity: 0;
   transform: translateY(-50%) translateX(4px) scale(0.9);
   pointer-events: none;
-  transition: opacity 140ms ease, transform 140ms ease, color 140ms ease;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+
+.exp-item:not(.section-box):not(:last-child) .exp-item__edit {
+  top: calc(50% - 7px);
 }
 
 .exp-item:hover .exp-item__edit,
-.exp-item:focus-within .exp-item__edit,
-.exp-item__edit:hover {
+.exp-item:focus-within .exp-item__edit {
   opacity: 1;
   transform: translateY(-50%) translateX(0) scale(1);
   pointer-events: auto;
@@ -5034,20 +5152,13 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-.cert-badge {
+.cert-status--unverified {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  line-height: 1.3;
-}
-
-.cert-badge--unverified {
-  background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
-  border: 1px solid rgba(217, 119, 6, 0.28);
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--warning);
 }
 
 .profile-cv-bar {
