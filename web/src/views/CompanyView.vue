@@ -75,7 +75,7 @@ onMounted(load);
             <span class="mono small muted">{{ company.jobs.length }} ilan</span>
           </div>
           <div class="panel__body">
-            <div v-if="company.jobs.length" class="stack-sm">
+            <div v-if="company.jobs.length" v-sliding-menu="{ selector: '.recent-row', radius: '12px' }" class="stack-sm">
               <router-link
                 v-for="job in company.jobs"
                 :key="job.id"

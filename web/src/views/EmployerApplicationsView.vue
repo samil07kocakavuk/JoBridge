@@ -6,6 +6,7 @@ import { listEmployerApplications } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 import StatusPill from '../components/StatusPill.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
 
 const router = useRouter();
 const applications = ref([]);
@@ -13,6 +14,20 @@ const loading = ref(true);
 const status = ref('');
 const search = ref('');
 const jobFilter = ref('');
+
+const statusFilterOptions = [
+  { label: 'Tümü', value: '' },
+  { label: 'Başvurdu', value: 'applied' },
+  { label: 'Kısa liste', value: 'shortlisted' },
+  { label: 'Mülakat', value: 'interview' },
+  { label: 'Reddedildi', value: 'rejected' },
+  { label: 'Geri çekildi', value: 'withdrawn' }
+];
+
+const jobFilterSelectOptions = computed(() => [
+  { label: 'Tüm ilanlar', value: '' },
+  ...jobOptions.value.map((item) => ({ label: item.label, value: item.id }))
+]);
 
 const jobOptions = computed(() => {
   const map = new Map();
@@ -106,24 +121,14 @@ onMounted(load);
           <span class="field__label">Ara</span>
           <input v-model="search" class="input" placeholder="Aday, e-posta veya ilan" />
         </label>
-        <label class="field">
+        <div class="field">
           <span class="field__label">İlan</span>
-          <select v-model="jobFilter" class="select">
-            <option value="">Tüm ilanlar</option>
-            <option v-for="item in jobOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
-          </select>
-        </label>
-        <label class="field">
+          <SlidingSelect v-model="jobFilter" :options="jobFilterSelectOptions" aria-label="İlan" />
+        </div>
+        <div class="field">
           <span class="field__label">Durum</span>
-          <select v-model="status" class="select">
-            <option value="">Tümü</option>
-            <option value="applied">Başvurdu</option>
-            <option value="shortlisted">Kısa liste</option>
-            <option value="interview">Mülakat</option>
-            <option value="rejected">Reddedildi</option>
-            <option value="withdrawn">Geri çekildi</option>
-          </select>
-        </label>
+          <SlidingSelect v-model="status" :options="statusFilterOptions" aria-label="Durum" />
+        </div>
       </div>
 
       <EmptyState

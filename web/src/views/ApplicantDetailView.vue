@@ -7,6 +7,16 @@ import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
 import StatusPill from '../components/StatusPill.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const ratingSelectOptions = [
+  { label: 'Puan yok', value: '' },
+  { label: '5 — Çok güçlü', value: '5' },
+  { label: '4 — Güçlü', value: '4' },
+  { label: '3 — Uygun', value: '3' },
+  { label: '2 — Zayıf', value: '2' },
+  { label: '1 — Uygun değil', value: '1' }
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -312,17 +322,10 @@ onMounted(load);
                 ></textarea>
               </label>
               <div class="field-grid">
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Puan</span>
-                  <select v-model="rating" class="select">
-                    <option value="">Puan yok</option>
-                    <option value="5">5 — Çok güçlü</option>
-                    <option value="4">4 — Güçlü</option>
-                    <option value="3">3 — Uygun</option>
-                    <option value="2">2 — Zayıf</option>
-                    <option value="1">1 — Uygun değil</option>
-                  </select>
-                </label>
+                  <SlidingSelect v-model="rating" :options="ratingSelectOptions" aria-label="Puan" />
+                </div>
                 <div class="field" style="align-content: end">
                   <span class="field__label">&nbsp;</span>
                   <button type="button" class="btn btn--primary" :disabled="savingMeta" @click="saveMeta">
