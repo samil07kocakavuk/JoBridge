@@ -1,6 +1,32 @@
 import crypto from 'node:crypto';
 import { cvRepository } from './cv.repository.js';
 
+export function hasProfileContent(profile) {
+  if (!profile) return false;
+  return Boolean(
+    profile.headline?.trim() ||
+    profile.summary?.trim() ||
+    profile.skills?.length ||
+    profile.experiences?.length ||
+    profile.educations?.length ||
+    profile.projects?.length
+  );
+}
+
+export function hasCvContent(cv) {
+  if (!cv) return false;
+  return Boolean(
+    cv.rawText?.trim() ||
+    cv.file?.filename ||
+    cv.headline?.trim() ||
+    cv.summary?.trim() ||
+    cv.skills?.length ||
+    cv.experiences?.length ||
+    cv.education?.length ||
+    cv.projects?.length
+  );
+}
+
 export function buildAtsCvFromProfile(profile, options = {}) {
   const name = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.name || 'Aday';
   const locationParts = [profile.district, profile.city, profile.country].filter(Boolean);

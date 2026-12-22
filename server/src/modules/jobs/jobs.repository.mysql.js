@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { pool } from '../../db.js';
 import { normalizeSkill } from '../../lib/skills.js';
 
@@ -31,6 +32,8 @@ function rowToJob(row) {
     externalId: row.external_id,
     employerId: row.employer_id,
     companyId: row.company_id ?? null,
+    companyLogoUrl: row.company_logo_path ? `/uploads/company/${path.basename(row.company_logo_path)}` : '',
+    applicantCount: Number(row.applicant_count ?? 0),
     title: row.title,
     company: row.company,
     city: row.city,
@@ -141,8 +144,17 @@ async function create(job) {
   return job;
 }
 
+const JOB_SELECT_SQL = `
+  SELECT
+    j.*,
+    c.logo_path AS company_logo_path,
+    (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS applicant_count
+  FROM job_postings j
+  LEFT JOIN companies c ON c.id = j.company_id
+`;
+
 async function findById(id) {
-  const [rows] = await pool.execute('SELECT * FROM job_postings WHERE id = ? LIMIT 1', [id]);
+  const [rows] = await pool.execute(`${JOB_SELECT_SQL} WHERE j.id = ? LIMIT 1`, [id]);
   return rows[0] ? rowToJob(rows[0]) : null;
 }
 
@@ -150,14 +162,14 @@ async function findByExternal(source, externalId) {
   if (!externalId) return null;
 
   const [rows] = await pool.execute(
-    'SELECT * FROM job_postings WHERE source = ? AND external_id = ? LIMIT 1',
+    `${JOB_SELECT_SQL} WHERE j.source = ? AND j.external_id = ? LIMIT 1`,
     [source, externalId]
   );
   return rows[0] ? rowToJob(rows[0]) : null;
 }
 
 async function list({ q, city, source, includeDemo = false } = {}) {
-  const where = ['is_demo = 0'];
+  const where = ['j.is_demo = 0'];
   const values = [];
 
   if (includeDemo) {
@@ -165,24 +177,24 @@ async function list({ q, city, source, includeDemo = false } = {}) {
   }
 
   if (source) {
-    where.push('source = ?');
+    where.push('j.source = ?');
     values.push(source);
   }
 
   if (city) {
-    where.push('city LIKE ?');
+    where.push('j.city LIKE ?');
     values.push(`%${city}%`);
   }
 
   if (q) {
-    where.push('(title LIKE ? OR company LIKE ? OR description LIKE ?)');
+    where.push('(j.title LIKE ? OR j.company LIKE ? OR j.description LIKE ?)');
     const needle = `%${q}%`;
     values.push(needle, needle, needle);
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const [rows] = await pool.execute(
-    `SELECT * FROM job_postings ${whereSql} ORDER BY posted_at DESC`,
+    `${JOB_SELECT_SQL} ${whereSql} ORDER BY j.posted_at DESC`,
     values
   );
   return rows.map(rowToJob);

@@ -6,8 +6,15 @@ import { jobsRepository } from '../jobs/jobs.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { profileService } from '../profile/profile.service.js';
-import { buildAtsCvFromProfile, syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
+import {
+  buildAtsCvFromProfile,
+  hasCvContent,
+  hasProfileContent,
+  syncProfileToDefaultCv
+} from '../cv/cv.profile-sync.js';
 import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
+import { recordCvGeneratedOnApply } from '../jobs/job-activities.service.js';
+import { skillKey } from '../../lib/skills.js';
 import {
   createMeetMeeting,
   getInterviewByApplicationId,
@@ -27,25 +34,28 @@ async function getJobOrThrow(jobId) {
   return job;
 }
 
-async function resolveCv(candidateId, cvId) {
+async function resolveCv(candidateId, cvId, { requireContent = false } = {}) {
   if (cvId) {
     const cv = await cvRepository.findById(cvId);
     if (!cv || cv.candidateId !== candidateId) {
       throw new AppError('CV_NOT_FOUND', 'CV not found', 404);
     }
+    if (requireContent && !hasCvContent(cv)) {
+      throw new AppError('CV_REQUIRED', 'Başvuru yapmadan önce profil bilgilerinizi doldurarak CV oluşturun', 400);
+    }
     return cv;
   }
 
   const profile = await profileService.getProfile(candidateId);
-  if (profile) {
+  if (profile && (!requireContent || hasProfileContent(profile))) {
     const synced = await syncProfileToDefaultCv(candidateId, profile);
     if (synced) return synced;
   }
 
   const cvs = await cvRepository.listByCandidate(candidateId);
   const active = cvs.find((cv) => cv.isActive) ?? cvs[0];
-  if (!active) {
-    throw new AppError('CV_REQUIRED', 'Profil bilgisi bulunamadı', 400);
+  if (!active || (requireContent && !hasCvContent(active))) {
+    throw new AppError('CV_REQUIRED', 'Başvuru yapmadan önce profil bilgilerinizi doldurarak CV oluşturun', 400);
   }
   return active;
 }
@@ -117,10 +127,32 @@ export async function applyToJob(user, jobId, cvId) {
   }
 
   const [cv, profile] = await Promise.all([
-    resolveCv(user.sub, cvId),
+    resolveCv(user.sub, cvId, { requireContent: true }),
     profileService.getProfile(user.sub)
   ]);
-  const cvSnapshot = profile ? buildAtsCvFromProfile(profile) : null;
+  const baseSnapshot = hasProfileContent(profile)
+    ? buildAtsCvFromProfile(profile)
+    : buildAtsCvFromProfile({
+        name: user.name || user.email || 'Aday',
+        email: user.email || '',
+        headline: cv.headline || '',
+        summary: cv.summary || '',
+        skills: cv.skills ?? [],
+        experiences: [],
+        educations: []
+      });
+  const preMatch = computeMatch(baseSnapshot, job);
+  const matchedSet = new Set((preMatch.matchedSkills ?? []).map(skillKey));
+  const prioritizedSkills = [
+    ...(baseSnapshot.skills ?? []).filter((skill) => matchedSet.has(skillKey(skill))),
+    ...(baseSnapshot.skills ?? []).filter((skill) => !matchedSet.has(skillKey(skill)))
+  ];
+  const cvSnapshot = {
+    ...baseSnapshot,
+    title: `${baseSnapshot.name} — ${job.title} (${job.company})`,
+    headline: baseSnapshot.headline || job.title,
+    skills: prioritizedSkills
+  };
   const match = computeMatch(cvSnapshot ?? cv, job);
   const timestamp = now();
 
@@ -143,6 +175,7 @@ export async function applyToJob(user, jobId, cvId) {
   };
 
   const created = await applicationsRepository.create(application);
+  await recordCvGeneratedOnApply(user.sub, job.id).catch(() => {});
 
   if (job.source === 'internal' && job.employerId) {
     await createNotification({
