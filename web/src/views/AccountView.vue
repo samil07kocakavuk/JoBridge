@@ -772,10 +772,10 @@ async function confirmDeleteAccount() {
             <p class="form-note">{{ t('account.themeNote') }}</p>
           </div>
           <div class="mode" role="radiogroup" aria-label="Theme">
-            <button type="button" :class="{ 'is-active': theme === 'light' }" @click="setTheme('light')">
+            <button type="button" :class="{ 'is-active': theme === 'light' }" @click="setTheme('light', $event)">
               {{ t('account.light') }}
             </button>
-            <button type="button" :class="{ 'is-active': theme === 'dark' }" @click="setTheme('dark')">
+            <button type="button" :class="{ 'is-active': theme === 'dark' }" @click="setTheme('dark', $event)">
               {{ t('account.dark') }}
             </button>
           </div>
@@ -1033,7 +1033,7 @@ async function confirmDeleteAccount() {
 .section-box {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
 }
@@ -1062,7 +1062,7 @@ async function confirmDeleteAccount() {
 .account-embedded :deep(.panel__body) {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
 }
@@ -1209,7 +1209,7 @@ async function confirmDeleteAccount() {
   transform: translateX(-50%) translateY(4px);
   width: min(260px, 76vw);
   padding: 9px 11px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: var(--surface);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-sm);
@@ -1239,7 +1239,7 @@ async function confirmDeleteAccount() {
 
 .delete-btn {
   padding: 10px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   border: 0;
   font-size: 0.88rem;
   font-weight: 600;

@@ -13,6 +13,35 @@ import {
   updateAdminUser
 } from '../api';
 import PageHeader from '../components/PageHeader.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const userRoleFilterOptions = [
+  { label: 'Tümü', value: '' },
+  { label: 'Aday', value: 'candidate' },
+  { label: 'İşveren', value: 'employer' },
+  { label: 'Admin', value: 'admin' }
+];
+
+const userRoleRowOptions = [
+  { label: 'Aday', value: 'candidate' },
+  { label: 'İşveren', value: 'employer' },
+  { label: 'Admin', value: 'admin' }
+];
+
+const jobStatusFilterOptions = [
+  { label: 'Tümü', value: '' },
+  { label: 'Açık', value: 'open' },
+  { label: 'Kapalı', value: 'closed' }
+];
+
+const appStatusFilterOptions = [
+  { label: 'Tümü', value: '' },
+  { label: 'Başvurdu', value: 'applied' },
+  { label: 'Kısa liste', value: 'shortlisted' },
+  { label: 'Mülakat', value: 'interview' },
+  { label: 'Red', value: 'rejected' },
+  { label: 'Geri çekildi', value: 'withdrawn' }
+];
 
 const loading = ref(true);
 const activeTab = ref('users');
@@ -92,7 +121,7 @@ async function loadAll() {
 }
 
 async function changeRole(user, event) {
-  const nextRole = event.target.value;
+  const nextRole = typeof event === 'string' ? event : event?.target?.value;
   if (nextRole === user.role) return;
   busyId.value = user.id;
   try {
@@ -212,7 +241,7 @@ onMounted(loadAll);
         </div>
       </section>
 
-      <div class="admin-tabs" role="tablist" aria-label="Admin bölümleri">
+      <div v-sliding-menu="{ selector: '.admin-tab', activeSelector: '.is-active', radius: '10px' }" class="admin-tabs" role="tablist" aria-label="Admin bölümleri">
         <button
           v-for="tab in tabs"
           :key="tab.id"
@@ -235,15 +264,10 @@ onMounted(loadAll);
             <span class="field__label">Ara</span>
             <input v-model="filters.userQ" class="input" placeholder="E-posta, ad veya id" @keyup.enter="loadUsers" />
           </label>
-          <label class="field">
+          <div class="field">
             <span class="field__label">Rol</span>
-            <select v-model="filters.userRole" class="select" @change="loadUsers">
-              <option value="">Tümü</option>
-              <option value="candidate">Aday</option>
-              <option value="employer">İşveren</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
+            <SlidingSelect v-model="filters.userRole" :options="userRoleFilterOptions" aria-label="Rol" @change="loadUsers" />
+          </div>
           <button type="button" class="btn btn--ghost" @click="loadUsers">Filtrele</button>
         </div>
         <div class="data-table-wrap">
@@ -258,16 +282,14 @@ onMounted(loadAll);
                   <span class="table-sub">{{ user.email }}</span>
                 </td>
                 <td>
-                  <select
-                    class="select select--sm"
-                    :value="user.role"
+                  <SlidingSelect
+                    compact
+                    :model-value="user.role"
+                    :options="userRoleRowOptions"
                     :disabled="busyId === user.id"
+                    aria-label="Kullanıcı rolü"
                     @change="changeRole(user, $event)"
-                  >
-                    <option value="candidate">Aday</option>
-                    <option value="employer">İşveren</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                  />
                 </td>
                 <td>
                   <span class="tag" :class="user.isActive ? 'tag--success' : 'tag--muted'">
@@ -304,14 +326,10 @@ onMounted(loadAll);
             <span class="field__label">Ara</span>
             <input v-model="filters.jobQ" class="input" placeholder="Başlık, şirket, şehir" @keyup.enter="loadJobs" />
           </label>
-          <label class="field">
+          <div class="field">
             <span class="field__label">Durum</span>
-            <select v-model="filters.jobStatus" class="select" @change="loadJobs">
-              <option value="">Tümü</option>
-              <option value="open">Açık</option>
-              <option value="closed">Kapalı</option>
-            </select>
-          </label>
+            <SlidingSelect v-model="filters.jobStatus" :options="jobStatusFilterOptions" aria-label="İlan durumu" @change="loadJobs" />
+          </div>
           <button type="button" class="btn btn--ghost" @click="loadJobs">Filtrele</button>
         </div>
         <div class="data-table-wrap">
@@ -351,17 +369,10 @@ onMounted(loadAll);
             <span class="field__label">Ara</span>
             <input v-model="filters.applicationQ" class="input" placeholder="Aday veya ilan" @keyup.enter="loadApplications" />
           </label>
-          <label class="field">
+          <div class="field">
             <span class="field__label">Durum</span>
-            <select v-model="filters.applicationStatus" class="select" @change="loadApplications">
-              <option value="">Tümü</option>
-              <option value="applied">Başvurdu</option>
-              <option value="shortlisted">Kısa liste</option>
-              <option value="interview">Mülakat</option>
-              <option value="rejected">Red</option>
-              <option value="withdrawn">Geri çekildi</option>
-            </select>
-          </label>
+            <SlidingSelect v-model="filters.applicationStatus" :options="appStatusFilterOptions" aria-label="Başvuru durumu" @change="loadApplications" />
+          </div>
           <button type="button" class="btn btn--ghost" @click="loadApplications">Filtrele</button>
         </div>
         <div class="data-table-wrap">

@@ -3,6 +3,12 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { deleteCompanyLogo, getMyCompany, updateMyCompany, uploadCompanyLogo } from '../api';
 import PageHeader from '../components/PageHeader.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const companySizeSelectOptions = computed(() => [
+  { label: 'Seçiniz', value: '' },
+  ...COMPANY_SIZE_OPTIONS.map((opt) => ({ label: opt, value: opt }))
+]);
 
 const loading = ref(true);
 const company = ref(null);
@@ -602,13 +608,10 @@ onMounted(load);
                   <span class="field__label">Sektör</span>
                   <input v-model="form.industry" class="input" maxlength="120" placeholder="Yazılım, Fintech, E-ticaret..." />
                 </label>
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Şirket Büyüklüğü</span>
-                  <select v-model="form.companySize" class="select">
-                    <option value="">Seçiniz</option>
-                    <option v-for="opt in COMPANY_SIZE_OPTIONS" :key="opt" :value="opt">{{ opt }}</option>
-                  </select>
-                </label>
+                  <SlidingSelect v-model="form.companySize" :options="companySizeSelectOptions" aria-label="Şirket Büyüklüğü" />
+                </div>
                 <label class="field">
                   <span class="field__label">Kuruluş Yılı</span>
                   <input v-model="form.foundedYear" class="input" type="number" min="1800" max="2100" placeholder="2018" />
@@ -703,7 +706,7 @@ onMounted(load);
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'location'" class="address-hero__view">
-              <span class="field__label">Konum &amp; Merkez Ofis</span>
+              <span class="field__label">Konum &amp; İş Yeri Adresi</span>
               <div class="section-box">
                 <dl v-if="hasLocationInfo" class="profile-kv-grid">
                   <div v-if="company.city" class="profile-kv">
@@ -719,7 +722,7 @@ onMounted(load);
               </div>
             </div>
             <form v-else class="stack" @submit.prevent="saveCard('location')">
-              <span class="field__label">Konum &amp; Merkez Ofis</span>
+              <span class="field__label">Konum &amp; İş Yeri Adresi</span>
               <div class="field-grid">
                 <label class="field">
                   <span class="field__label">Şehir</span>
@@ -928,7 +931,7 @@ onMounted(load);
           <div class="profile-todo-bar" aria-hidden="true">
             <span :style="{ width: `${completionPct}%` }"></span>
           </div>
-          <div class="profile-todo-list">
+          <div v-sliding-menu="{ selector: '.profile-todo-item', radius: '10px' }" class="profile-todo-list">
             <button
               v-for="item in checklist"
               :key="item.key"
@@ -956,7 +959,7 @@ onMounted(load);
   position: relative;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: none;
   padding: 10px 20px;
   transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
@@ -1035,7 +1038,7 @@ onMounted(load);
   min-width: 0;
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
@@ -1107,7 +1110,7 @@ onMounted(load);
   display: grid;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -1273,7 +1276,7 @@ onMounted(load);
 .section-box {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
@@ -1334,14 +1337,14 @@ onMounted(load);
   padding: 2px 8px;
   font-size: 0.74rem;
   line-height: 1.2;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .slug-input-wrap {
   display: flex;
   align-items: center;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-control);
   background: var(--surface);
   overflow: hidden;
 }
@@ -1472,7 +1475,7 @@ onMounted(load);
   width: 100%;
   height: 520px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: #ffffff;
 }
 
@@ -1589,13 +1592,15 @@ onMounted(load);
 }
 
 .profile-todo-item {
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--ink-2);
   font-size: 0.84rem;
@@ -1604,8 +1609,12 @@ onMounted(load);
   transition: background 140ms ease, color 140ms ease;
 }
 
-.profile-todo-item:hover {
+.profile-todo-list:not(.sliding-menu-host) .profile-todo-item:hover {
   background: var(--surface-2);
+  color: var(--ink);
+}
+
+.profile-todo-list.sliding-menu-host .profile-todo-item:hover {
   color: var(--ink);
 }
 
@@ -1710,9 +1719,9 @@ onMounted(load);
 .photo-editor__stage {
   position: relative;
   min-height: 240px;
-  border-radius: 12px;
+  border-radius: var(--radius-surface);
   border: 1.5px dashed var(--line-strong);
-  background: #0b1220;
+  background: var(--surface-2);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -1721,7 +1730,7 @@ onMounted(load);
 
 .photo-editor__stage.is-drag-over {
   border-color: var(--accent);
-  background: #0f1b33;
+  background: var(--accent-soft);
 }
 
 .photo-editor__canvas-wrap {
@@ -1775,7 +1784,7 @@ onMounted(load);
   min-height: 240px;
   border: 0;
   background: transparent;
-  color: rgba(248, 250, 252, 0.86);
+  color: var(--ink-2);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1787,7 +1796,7 @@ onMounted(load);
 }
 
 .photo-editor__empty small {
-  color: rgba(248, 250, 252, 0.56);
+  color: var(--muted);
 }
 
 .photo-editor__controls {
@@ -2057,9 +2066,9 @@ onMounted(load);
 }
 
 .cert-badge--unverified {
-  background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
-  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
 }
 
 .profile-cv-bar {

@@ -662,7 +662,7 @@ onBeforeUnmount(() => {
               <router-link to="/applications" class="text-link small">Tümünü gör</router-link>
             </div>
 
-            <div v-if="recentApplications.length" class="ledger">
+            <div v-if="recentApplications.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
               <div
                 v-for="application in recentApplications"
                 :key="application.id"
@@ -719,7 +719,7 @@ onBeforeUnmount(() => {
               <router-link to="/jobs" class="text-link small">Tüm ilanlar</router-link>
             </div>
 
-            <div v-if="latestJobs.length" class="ledger">
+            <div v-if="latestJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
               <router-link
                 v-for="(job, index) in latestJobs"
                 :key="job.id"
@@ -856,7 +856,7 @@ onBeforeUnmount(() => {
               <router-link to="/jobs/new" class="text-link small">Yeni ilan</router-link>
             </div>
 
-            <div v-if="ownJobs.length" class="ledger">
+            <div v-if="ownJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
               <router-link
                 v-for="job in ownJobs"
                 :key="job.id"

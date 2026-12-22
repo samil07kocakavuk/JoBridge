@@ -117,7 +117,11 @@ onBeforeUnmount(() => {
         <p>{{ t('notifications.emptyText') }}</p>
       </div>
 
-      <div v-else class="notification-list notifications-popover__list">
+      <div
+        v-else
+        v-sliding-menu="{ selector: '.notification-row', radius: '12px', insetX: 6, insetY: 2 }"
+        class="notification-list notifications-popover__list"
+      >
         <button
           v-for="notification in notifications"
           :key="notification.id"

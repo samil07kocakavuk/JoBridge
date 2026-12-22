@@ -113,12 +113,23 @@ const navItems = computed(() => {
     to: auth.isEmployer ? '/employer/jobs' : '/jobs',
     icon: 'briefcase',
     label: auth.isEmployer ? t('nav.myJobs') : t('nav.jobs'),
-    names: ['jobs', 'employer-jobs', 'employer-job-detail', 'job-detail', 'job-edit', 'job-applicants']
+    names: [
+      'jobs',
+      'employer-jobs',
+      'employer-job-detail',
+      'job-detail',
+      'job-edit',
+      'job-applicants',
+      'research',
+      'research-detail',
+      'research-applications',
+      'research-profile',
+      'research-new'
+    ]
   });
 
   if (auth.isCandidate) {
     items.push(
-      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-applications', 'research-profile'] },
       { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
     );
@@ -126,7 +137,6 @@ const navItems = computed(() => {
 
   if (auth.isEmployer) {
     items.push(
-      { to: '/research', icon: 'layers', label: t('nav.research'), names: ['research', 'research-detail', 'research-new'] },
       { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
       { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
@@ -288,11 +298,15 @@ function handleKeydown(event) {
 
 watch(
   () => route.fullPath,
-  () => {
+  (nextFull, prevFull) => {
     navOpen.value = false;
     userMenuOpen.value = false;
     notificationsOpen.value = false;
-    if (islandRef.value) islandRef.value.scrollTop = 0;
+    const nextPath = String(nextFull || '').split('?')[0];
+    const prevPath = String(prevFull || '').split('?')[0];
+    if (nextPath !== prevPath && islandRef.value) {
+      islandRef.value.scrollTop = 0;
+    }
     updateNavIndicator();
   }
 );
@@ -431,7 +445,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="sidebar__section">
-          <nav class="sidebar__nav" :aria-label="t('menu.main')">
+          <nav v-sliding-menu="{ selector: '.sidebar__link', activeSelector: '.is-active', radius: '12px' }" class="sidebar__nav" :aria-label="t('menu.main')">
             <span class="sidebar__nav-indicator" :style="navIndicatorStyle" aria-hidden="true"></span>
             <router-link
               v-for="(item, index) in navItems"
@@ -458,7 +472,7 @@ onBeforeUnmount(() => {
 
         <div ref="userMenuRef" class="sidebar__footer">
           <Transition name="user-popover">
-            <div v-if="userMenuOpen" class="user-popover" role="menu" :aria-label="t('menu.user')">
+            <div v-if="userMenuOpen" v-sliding-menu="{ selector: '.user-popover__status, .user-popover__item', radius: '10px' }" class="user-popover" role="menu" :aria-label="t('menu.user')">
               <template v-if="auth.isCandidate">
                 <button
                   type="button"
@@ -490,7 +504,7 @@ onBeforeUnmount(() => {
                   :aria-checked="theme === 'light'"
                   class="user-popover__theme-opt"
                   :class="{ 'is-active': theme === 'light' }"
-                  @click="setTheme('light')"
+                  @click="setTheme('light', $event)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="4" />
@@ -511,7 +525,7 @@ onBeforeUnmount(() => {
                   :aria-checked="theme === 'dark'"
                   class="user-popover__theme-opt"
                   :class="{ 'is-active': theme === 'dark' }"
-                  @click="setTheme('dark')"
+                  @click="setTheme('dark', $event)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
@@ -548,7 +562,7 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.help') }}</span>
               </button>
 
-              <button type="button" class="user-popover__item user-popover__item--danger" role="menuitem" @click="logout">
+              <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                   <polyline points="16 17 21 12 16 7" />

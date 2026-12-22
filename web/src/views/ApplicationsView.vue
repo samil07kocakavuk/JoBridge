@@ -121,7 +121,7 @@ onMounted(load);
         </div>
       </div>
 
-      <div class="ledger">
+      <div v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
         <article v-for="(application, index) in applications" :key="application.id" class="ledger__row">
           <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
 
@@ -154,11 +154,12 @@ onMounted(load);
               style="
                 margin-top: 12px;
                 padding: 10px 12px;
-                border: 1px solid var(--olive);
-                background: rgba(86, 102, 65, 0.06);
+                border-radius: var(--radius-control);
+                border: 1px solid color-mix(in srgb, var(--success) 32%, var(--line));
+                background: var(--success-soft);
               "
             >
-              <p class="mono small" style="color: var(--olive)">
+              <p class="mono small" style="color: var(--success)">
                 İŞVEREN MÜLAKAT DAVETİ · {{ formatDateTime(application.interview.startAt) }}
                 <template v-if="application.interview.joinStatus === 'pending'"> · KATILIM ONAYI BEKLİYOR</template>
                 <template v-else-if="application.interview.joinStatus === 'rejected'"> · KATILIM REDDEDİLDİ</template>

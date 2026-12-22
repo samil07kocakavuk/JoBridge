@@ -405,11 +405,12 @@ onMounted(async () => {
                 style="
                   margin-top: 14px;
                   padding: 10px 12px;
-                  border: 1px solid var(--olive);
-                  background: rgba(86, 102, 65, 0.06);
+                  border-radius: var(--radius-control);
+                  border: 1px solid color-mix(in srgb, var(--success) 32%, var(--line));
+                  background: var(--success-soft);
                 "
               >
-                <p class="mono small" style="color: var(--olive)">
+                <p class="mono small" style="color: var(--success)">
                   GOOGLE MEET PLANLANDI · {{ formatDateTime(applicant.interview.startAt) }}
                   <template v-if="applicant.interview.joinStatus === 'pending'"> · KATILIM ONAYI BEKLİYOR</template>
                   <template v-else-if="applicant.interview.joinStatus === 'rejected'"> · KATILIM REDDEDİLDİ</template>

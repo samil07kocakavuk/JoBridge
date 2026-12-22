@@ -2,6 +2,52 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const privacySelectOptions = [
+  { label: 'Sadece ben', value: 'only_me' },
+  { label: 'İşverenler', value: 'employers' },
+  { label: 'Herkes', value: 'everyone' }
+];
+
+const phoneTypeSelectOptions = [
+  { label: 'Mobil', value: 'mobile' },
+  { label: 'Ev', value: 'home' },
+  { label: 'İş', value: 'work' }
+];
+
+const websiteTypeSelectOptions = [
+  { label: 'Blog', value: 'blog' },
+  { label: 'Şirket', value: 'company' },
+  { label: 'Diğer', value: 'other' },
+  { label: 'Kişisel', value: 'personal' },
+  { label: 'Portfolyo', value: 'portfolio' }
+];
+
+const employmentTypeSelectOptions = [
+  { label: 'Tam zamanlı', value: 'full_time' },
+  { label: 'Yarı zamanlı', value: 'part_time' },
+  { label: 'Serbest çalışan', value: 'self_employed' },
+  { label: 'Freelance', value: 'freelance' },
+  { label: 'Sözleşmeli', value: 'contract' },
+  { label: 'Staj', value: 'internship' },
+  { label: 'Çıraklık', value: 'apprenticeship' },
+  { label: 'Mevsimlik', value: 'seasonal' }
+];
+
+const locationTypeSelectOptions = [
+  { label: 'İş yerinde', value: 'on_site' },
+  { label: 'Hibrit', value: 'hybrid' },
+  { label: 'Uzaktan', value: 'remote' }
+];
+
+const proficiencySelectOptions = [
+  { label: 'Ana dil', value: 'native' },
+  { label: 'Akıcı', value: 'fluent' },
+  { label: 'İleri', value: 'advanced' },
+  { label: 'Orta', value: 'intermediate' },
+  { label: 'Başlangıç', value: 'beginner' }
+];
 import { AsYouType, getExampleNumber, validatePhoneNumberLength } from 'libphonenumber-js';
 import phoneExamples from 'libphonenumber-js/examples.mobile.json';
 import {
@@ -118,7 +164,7 @@ const employmentTypeLabels = {
 };
 
 const locationTypeLabels = {
-  on_site: 'Ofis',
+  on_site: 'İş yerinde',
   hybrid: 'Hibrit',
   remote: 'Uzaktan'
 };
@@ -2493,11 +2539,9 @@ onBeforeUnmount(() => {
               <div data-flip-id="addr-street" class="sensitive-field">
                 <div class="sensitive-field__head">
                   <span class="field__label">Açık Adres</span>
-                  <select v-model="form.privacy.address" class="select select--compact" aria-label="Adres görünürlüğü">
-                    <option value="only_me">Sadece ben</option>
-                    <option value="employers">İşverenler</option>
-                    <option value="everyone">Herkes</option>
-                  </select>
+                  <div class="privacy-select-wrap">
+                    <SlidingSelect v-model="form.privacy.address" compact :options="privacySelectOptions" aria-label="Adres görünürlüğü" />
+                  </div>
                 </div>
                 <div class="textarea-counter-wrap">
                   <textarea
@@ -2627,11 +2671,9 @@ onBeforeUnmount(() => {
               <div data-flip-id="ct-email" class="sensitive-field">
                 <div class="sensitive-field__head">
                   <span class="field__label">E-posta</span>
-                  <select v-model="form.privacy.email" class="select select--compact" aria-label="E-posta görünürlüğü">
-                    <option value="only_me">Sadece ben</option>
-                    <option value="employers">İşverenler</option>
-                    <option value="everyone">Herkes</option>
-                  </select>
+                  <div class="privacy-select-wrap">
+                    <SlidingSelect v-model="form.privacy.email" compact :options="privacySelectOptions" aria-label="E-posta görünürlüğü" />
+                  </div>
                 </div>
                 <div class="contact-row__value-wrap">
                   <span class="contact-row__value">{{ profile?.email || auth.user?.email || '—' }}</span>
@@ -2649,11 +2691,9 @@ onBeforeUnmount(() => {
               <div data-flip-id="ct-phone" class="sensitive-field">
                 <div class="sensitive-field__head">
                   <span class="field__label">Telefon</span>
-                  <select v-model="form.privacy.phone" class="select select--compact" aria-label="Telefon görünürlüğü">
-                    <option value="only_me">Sadece ben</option>
-                    <option value="employers">İşverenler</option>
-                    <option value="everyone">Herkes</option>
-                  </select>
+                  <div class="privacy-select-wrap">
+                    <SlidingSelect v-model="form.privacy.phone" compact :options="privacySelectOptions" aria-label="Telefon görünürlüğü" />
+                  </div>
                 </div>
                 <div class="field-grid">
                   <div class="phone-input-group">
@@ -2691,22 +2731,16 @@ onBeforeUnmount(() => {
                       @input="onPhoneInput"
                     />
                   </div>
-                  <select v-model="form.phoneType" class="select" aria-label="Telefon türü">
-                    <option value="mobile">Mobil</option>
-                    <option value="home">Ev</option>
-                    <option value="work">İş</option>
-                  </select>
+                  <SlidingSelect v-model="form.phoneType" :options="phoneTypeSelectOptions" aria-label="Telefon türü" />
                 </div>
               </div>
 
               <div data-flip-id="ct-bday" class="sensitive-field">
                 <div class="sensitive-field__head">
                   <span class="field__label">Doğum Tarihi</span>
-                  <select v-model="form.privacy.birthday" class="select select--compact" aria-label="Doğum tarihi görünürlüğü">
-                    <option value="only_me">Sadece ben</option>
-                    <option value="employers">İşverenler</option>
-                    <option value="everyone">Herkes</option>
-                  </select>
+                  <div class="privacy-select-wrap">
+                    <SlidingSelect v-model="form.privacy.birthday" compact :options="privacySelectOptions" aria-label="Doğum tarihi görünürlüğü" />
+                  </div>
                 </div>
                 <div class="birthday-grid">
                   <el-select-v2
@@ -2746,16 +2780,10 @@ onBeforeUnmount(() => {
                   <span class="field__label">Kişisel Web Sitesi</span>
                   <input v-model="form.portfolioUrl" class="input" type="url" maxlength="500" placeholder="https://..." />
                 </label>
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Web Sitesi Türü</span>
-                  <select v-model="form.websiteType" class="select">
-                    <option value="blog">Blog</option>
-                    <option value="company">Şirket</option>
-                    <option value="other">Diğer</option>
-                    <option value="personal">Kişisel</option>
-                    <option value="portfolio">Portfolyo</option>
-                  </select>
-                </label>
+                  <SlidingSelect v-model="form.websiteType" :options="websiteTypeSelectOptions" aria-label="Web Sitesi Türü" />
+                </div>
               </div>
 
               <label data-flip-id="ct-slug" class="field">
@@ -2823,31 +2851,18 @@ onBeforeUnmount(() => {
                   <span class="field__label">Pozisyon / Unvan</span>
                   <input v-model="expForm.title" class="input" maxlength="120" placeholder="Örn. Backend Developer" required />
                 </label>
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Çalışma Şekli</span>
-                  <select v-model="expForm.employmentType" class="select">
-                    <option value="full_time">Tam zamanlı</option>
-                    <option value="part_time">Yarı zamanlı</option>
-                    <option value="self_employed">Serbest çalışan</option>
-                    <option value="freelance">Freelance</option>
-                    <option value="contract">Sözleşmeli</option>
-                    <option value="internship">Staj</option>
-                    <option value="apprenticeship">Çıraklık</option>
-                    <option value="seasonal">Mevsimlik</option>
-                  </select>
-                </label>
+                  <SlidingSelect v-model="expForm.employmentType" :options="employmentTypeSelectOptions" aria-label="Çalışma Şekli" />
+                </div>
                 <label class="field">
                   <span class="field__label">Şirket</span>
                   <input v-model="expForm.company" class="input" maxlength="120" placeholder="Örn. JoBridge" required />
                 </label>
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Çalışma Modeli</span>
-                  <select v-model="expForm.locationType" class="select">
-                    <option value="on_site">Ofis</option>
-                    <option value="hybrid">Hibrit</option>
-                    <option value="remote">Uzaktan</option>
-                  </select>
-                </label>
+                  <SlidingSelect v-model="expForm.locationType" :options="locationTypeSelectOptions" aria-label="Çalışma Modeli" />
+                </div>
                 <div v-if="expForm.locationType !== 'remote'" class="field">
                   <span class="field__label">Konum</span>
                   <el-select-v2
@@ -3646,16 +3661,10 @@ onBeforeUnmount(() => {
                     <span class="field__label">Dil</span>
                     <input v-model="langForm.language" class="input" maxlength="100" placeholder="İngilizce" required />
                   </label>
-                  <label class="field">
+                  <div class="field">
                     <span class="field__label">Seviye</span>
-                    <select v-model="langForm.proficiency" class="input">
-                      <option value="native">Ana dil</option>
-                      <option value="fluent">Akıcı</option>
-                      <option value="advanced">İleri</option>
-                      <option value="intermediate">Orta</option>
-                      <option value="beginner">Başlangıç</option>
-                    </select>
-                  </label>
+                    <SlidingSelect v-model="langForm.proficiency" :options="proficiencySelectOptions" aria-label="Seviye" />
+                  </div>
                 </div>
                 <div class="card-edit-actions">
                   <button
@@ -3918,7 +3927,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="cvPreviewLoading" class="skeleton" style="height: 460px; border-radius: 10px"></div>
+          <div v-if="cvPreviewLoading" class="skeleton" style="height: 460px; border-radius: var(--radius-surface)"></div>
           <iframe v-else-if="cvPdfBlobUrl" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
         </div>
       </aside>
@@ -3934,7 +3943,7 @@ onBeforeUnmount(() => {
             <span :style="{ width: `${completionPercent}%` }"></span>
           </div>
 
-          <ul class="profile-todo-list">
+          <ul v-sliding-menu="{ selector: '.profile-todo-item', radius: '10px' }" class="profile-todo-list">
             <li v-for="item in todoItems" :key="item.key">
               <button
                 type="button"
@@ -4045,7 +4054,7 @@ onBeforeUnmount(() => {
   position: relative;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: none;
   padding: 10px 20px;
   transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
@@ -4124,7 +4133,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
@@ -4196,7 +4205,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -4362,7 +4371,7 @@ onBeforeUnmount(() => {
 .section-box {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
@@ -4415,22 +4424,16 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
-.select--compact {
-  width: auto;
-  min-width: 0;
-  min-height: 26px;
-  height: 26px;
-  padding: 2px 8px;
-  font-size: 0.74rem;
-  line-height: 1.2;
-  border-radius: 6px;
+.privacy-select-wrap {
+  flex-shrink: 0;
+  min-width: 112px;
 }
 
 .slug-input-wrap {
   display: flex;
   align-items: center;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-control);
   background: var(--surface);
   overflow: hidden;
 }
@@ -4561,7 +4564,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 520px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: #ffffff;
 }
 
@@ -4678,13 +4681,15 @@ onBeforeUnmount(() => {
 }
 
 .profile-todo-item {
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--ink-2);
   font-size: 0.84rem;
@@ -4693,8 +4698,12 @@ onBeforeUnmount(() => {
   transition: background 140ms ease, color 140ms ease;
 }
 
-.profile-todo-item:hover {
+.profile-todo-list:not(.sliding-menu-host) .profile-todo-item:hover {
   background: var(--surface-2);
+  color: var(--ink);
+}
+
+.profile-todo-list.sliding-menu-host .profile-todo-item:hover {
   color: var(--ink);
 }
 
@@ -4799,9 +4808,9 @@ onBeforeUnmount(() => {
 .photo-editor__stage {
   position: relative;
   min-height: 240px;
-  border-radius: 12px;
+  border-radius: var(--radius-surface);
   border: 1.5px dashed var(--line-strong);
-  background: #0b1220;
+  background: var(--surface-2);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -4810,7 +4819,7 @@ onBeforeUnmount(() => {
 
 .photo-editor__stage.is-drag-over {
   border-color: var(--accent);
-  background: #0f1b33;
+  background: var(--accent-soft);
 }
 
 .photo-editor__canvas-wrap {
@@ -4864,7 +4873,7 @@ onBeforeUnmount(() => {
   min-height: 240px;
   border: 0;
   background: transparent;
-  color: rgba(248, 250, 252, 0.86);
+  color: var(--ink-2);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4876,7 +4885,7 @@ onBeforeUnmount(() => {
 }
 
 .photo-editor__empty small {
-  color: rgba(248, 250, 252, 0.56);
+  color: var(--muted);
 }
 
 .photo-editor__controls {
