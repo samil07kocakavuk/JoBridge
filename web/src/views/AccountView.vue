@@ -1,8 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { changePassword, deleteAccount, getGoogleAuthUrl, requestAccountDataEmail } from '../api';
+import { changePassword, deleteAccount, getGoogleAuthUrl, getMyCompany, requestAccountDataEmail } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useTheme } from '../composables/useTheme';
 import { useLocale } from '../composables/useLocale';
@@ -16,6 +16,17 @@ import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
 const router = useRouter();
+const companyName = ref('');
+
+onMounted(async () => {
+  if (!auth.isEmployer) return;
+  try {
+    const company = await getMyCompany();
+    companyName.value = company?.name || '';
+  } catch {
+    companyName.value = '';
+  }
+});
 const { theme, setTheme } = useTheme();
 const { locale, setLocale, t, localeOptions } = useLocale();
 const LOCALE_FLAGS = {
@@ -675,6 +686,22 @@ async function confirmDeleteAccount() {
 <template>
   <div class="page page--form">
     <div class="stack account-cards-stack">
+      <section v-if="auth.isEmployer" class="account-section">
+        <div class="section-header">
+          <h2 class="panel__title">Hesap Bilgileri</h2>
+        </div>
+        <div class="section-box stack-sm">
+          <div>
+            <span class="field__label">Ad soyad</span>
+            <p class="small" style="margin: 4px 0 0">{{ auth.user?.name || '—' }}</p>
+          </div>
+          <div>
+            <span class="field__label">Şirket adı</span>
+            <p class="small" style="margin: 4px 0 0">{{ companyName || '—' }}</p>
+          </div>
+        </div>
+      </section>
+
       <section class="account-section">
         <div class="section-header">
           <h2 class="panel__title">{{ securityCopy.connectionsTitle }}</h2>
