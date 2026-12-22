@@ -28,6 +28,7 @@ const { theme, setTheme } = useTheme();
 const elementLocales = { tr, en, zh: zhCn, hi, es, fr };
 const elementLocale = computed(() => elementLocales[locale.value] || tr);
 const navOpen = ref(false);
+const loggingOut = ref(false);
 const sidebarCollapsed = ref(false);
 const isSeekingJob = ref(true);
 const seekingSaving = ref(false);
@@ -78,7 +79,6 @@ function toggleSidebarCollapse() {
 const employerCompanyName = ref('');
 
 const displayName = computed(() =>
-  (auth.isEmployer ? employerCompanyName.value : '') ||
   auth.user?.name?.trim() ||
   auth.user?.email ||
   'Kullanıcı'
@@ -257,13 +257,23 @@ function toggleNotifications() {
   if (notificationsOpen.value) userMenuOpen.value = false;
 }
 
-function logout() {
+async function logout() {
+  loggingOut.value = true;
   userMenuOpen.value = false;
   notificationsOpen.value = false;
   stopRealtime();
   auth.logout();
   ElMessage.closeAll();
-  router.replace({ name: 'login' });
+  try {
+    await router.replace({ name: 'login' });
+  } catch {
+    // Fallback below if navigation is aborted
+  } finally {
+    loggingOut.value = false;
+  }
+  if (route.name !== 'login') {
+    window.location.replace('/login');
+  }
 }
 
 function handleUnauthorized() {
@@ -375,7 +385,7 @@ onBeforeUnmount(() => {
 <template>
   <el-config-provider :locale="elementLocale">
     <div v-if="!auth.isAuthenticated" class="public">
-      <router-view v-if="!route.meta.requiresAuth" />
+      <router-view v-if="!route.meta.requiresAuth && !loggingOut" />
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">

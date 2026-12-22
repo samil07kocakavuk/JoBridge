@@ -79,6 +79,7 @@ onMounted(async () => {
 
 const form = reactive({
   name: '',
+  companyName: '',
   email: '',
   password: '',
   confirm: '',
@@ -97,6 +98,7 @@ const confirmPasswordVisible = computed(() => (showConfirmPassword.value ? 'text
 function switchMode(next) {
   mode.value = next;
   error.value = '';
+  form.companyName = '';
   form.password = '';
   form.confirm = '';
   resetCode.value = '';
@@ -226,6 +228,7 @@ async function submit() {
     if (isRegister.value) {
       await auth.register({
         name: normalizeFullName(form.name),
+        companyName: form.companyName.trim() || undefined,
         email: form.email.trim().toLowerCase(),
         password: form.password,
         role: form.role
@@ -331,6 +334,17 @@ async function submit() {
                   autocomplete="name"
                   placeholder="Adınız ve soyadınız"
                   :required="isRegister"
+                />
+              </label>
+              <label class="field" style="margin-top: 12px">
+                <span class="field__label">Şirket adı</span>
+                <input
+                  v-model="form.companyName"
+                  class="input input--lg"
+                  type="text"
+                  maxlength="180"
+                  autocomplete="organization"
+                  placeholder="Şirket adı"
                 />
               </label>
             </fieldset>
