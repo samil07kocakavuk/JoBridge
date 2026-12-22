@@ -876,6 +876,7 @@ watch(
 );
 
 function syncUrlQuery() {
+  if (route.name !== 'jobs' && route.name !== 'job-detail') return;
   const nextQuery = {};
   if (filters.q.trim()) nextQuery.q = filters.q.trim();
   if (isAcademyScope.value) {

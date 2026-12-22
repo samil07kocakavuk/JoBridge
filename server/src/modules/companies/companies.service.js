@@ -113,7 +113,7 @@ async function ensureCity(name) {
   return rows[0]?.id ?? null;
 }
 
-async function findOrCreateEmployerCompanyId(employerId) {
+export async function findOrCreateEmployerCompanyId(employerId, preferredName = '') {
   await ensureCompanyColumns();
 
   const [ownedRows] = await pool.execute(
@@ -146,7 +146,7 @@ async function findOrCreateEmployerCompanyId(employerId) {
   const user = userRows[0];
   if (!user) return null;
 
-  const baseName = String(user.name || 'Şirketim').trim().slice(0, 180) || 'Şirketim';
+  const baseName = String(preferredName ?? '').trim().slice(0, 180) || 'Şirketim';
   const now = new Date().toISOString().slice(0, 23).replace('T', ' ');
 
   const [byName] = await pool.execute('SELECT id, owner_user_id FROM companies WHERE name = ? LIMIT 1', [baseName]);

@@ -2,8 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { deleteCompanyLogo, getMyCompany, updateMyCompany, uploadCompanyLogo } from '../api';
+import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
+
+const auth = useAuthStore();
 
 const companySizeSelectOptions = computed(() => [
   { label: 'Seçiniz', value: '' },
@@ -526,8 +529,9 @@ onMounted(load);
                     </span>
                   </button>
                   <div class="identity-hero__meta">
-                    <h1 class="identity-hero__name">{{ company.name }}</h1>
-                    <p v-if="company.tagline" class="identity-hero__headline">{{ company.tagline }}</p>
+                    <h1 class="identity-hero__name">{{ auth.user?.name || company.name }}</h1>
+                    <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
+                    <p v-if="company.tagline" class="muted small" style="margin: 4px 0 0">{{ company.tagline }}</p>
                     <p v-if="company.industry || company.companySize || company.foundedYear" class="muted small" style="margin: 6px 0 0">
                       {{ [company.industry, company.companySize, company.foundedYear ? `Kuruluş ${company.foundedYear}` : ''].filter(Boolean).join(' · ') }}
                     </p>

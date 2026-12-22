@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors.js';
 import { hasFirstAndLastName, normalizeFullName } from '../../lib/names.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
+import { findOrCreateEmployerCompanyId } from '../companies/companies.service.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 import { issuePasswordResetCode, resetPasswordWithCode } from './password-reset.service.js';
 import { config } from '../../config.js';
@@ -49,7 +50,8 @@ const registerSchema = z.object({
   password: passwordSchema,
   role: z.enum(['candidate', 'employer'], {
     message: 'Rol aday veya işveren olmalı'
-  })
+  }),
+  companyName: z.string().trim().max(180, 'Şirket adı çok uzun').optional().default('')
 });
 
 const loginSchema = z.object({
@@ -98,6 +100,9 @@ router.post('/register', async (req, res, next) => {
         name: input.name,
         passwordHash
       });
+      if (input.role === 'employer') {
+        await findOrCreateEmployerCompanyId(user.id, input.companyName);
+      }
     } catch (error) {
       if (error?.code === 'ER_DUP_ENTRY') {
         throw new AppError('EMAIL_IN_USE', 'Bu e-posta ile bir hesap zaten var', 409);
