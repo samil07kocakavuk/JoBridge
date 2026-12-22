@@ -6,6 +6,8 @@ import { messageCreateSchema } from '../src/modules/messages/messages.schemas.js
 import { adminUserUpdateSchema } from '../src/modules/admin/admin.schemas.js';
 import { assistantSchema, executePlanSchema, updatePlanSchema } from '../src/modules/ai/ai.schemas.js';
 import { joinStatusSchema } from '../src/modules/meet/meet.schemas.js';
+import { hasFirstAndLastName, normalizeFullName, splitFullName } from '../src/lib/names.js';
+import { usersRepository as memoryUsersRepository } from '../src/modules/users/users.repository.memory.js';
 
 test('CV schema accepts a minimal valid CV', () => {
   const result = cvCreateSchema.safeParse({ title: 'Backend CV', skills: ['Node.js'] });
@@ -63,4 +65,56 @@ test('Meet join approval accepts only approved or rejected', () => {
   assert.equal(joinStatusSchema.safeParse({ joinStatus: 'approved' }).success, true);
   assert.equal(joinStatusSchema.safeParse({ joinStatus: 'rejected' }).success, true);
   assert.equal(joinStatusSchema.safeParse({ joinStatus: 'pending' }).success, false);
+});
+
+test('Full name validation rejects single words and splits two or more words correctly', () => {
+  assert.equal(hasFirstAndLastName(''), false);
+  assert.equal(hasFirstAndLastName('Emre'), false);
+  assert.equal(hasFirstAndLastName('   Emre   '), false);
+  assert.equal(hasFirstAndLastName('Emre .'), false);
+  assert.equal(hasFirstAndLastName('Emre Durmuş'), true);
+  assert.equal(hasFirstAndLastName('Ali   Veli   Can'), true);
+  assert.equal(normalizeFullName('  Ali   Veli  '), 'Ali Veli');
+
+  assert.deepEqual(splitFullName('Emre'), { firstName: 'Emre', additionalName: '', lastName: '' });
+  assert.deepEqual(splitFullName('Emre Durmuş'), {
+    firstName: 'Emre',
+    additionalName: '',
+    lastName: 'Durmuş'
+  });
+  assert.deepEqual(splitFullName('Ali Veli Can'), {
+    firstName: 'Ali',
+    additionalName: 'Veli',
+    lastName: 'Can'
+  });
+  assert.deepEqual(splitFullName('  Ali  Veli  Mehmet  Can  '), {
+    firstName: 'Ali',
+    additionalName: 'Veli Mehmet',
+    lastName: 'Can'
+  });
+});
+
+test('Users repository prevents creating multiple accounts with the same email', async () => {
+  const email = `unique-${crypto.randomUUID()}@example.com`;
+  const created = await memoryUsersRepository.createWithPassword({
+    id: crypto.randomUUID(),
+    email: `  ${email.toUpperCase()}  `,
+    role: 'candidate',
+    name: 'Emre Durmuş',
+    passwordHash: 'hash'
+  });
+
+  assert.equal(created.email, email);
+
+  await assert.rejects(
+    () =>
+      memoryUsersRepository.createWithPassword({
+        id: crypto.randomUUID(),
+        email: email.toUpperCase(),
+        role: 'employer',
+        name: 'Emre Durmuş',
+        passwordHash: 'hash'
+      }),
+    (error) => error?.code === 'ER_DUP_ENTRY'
+  );
 });

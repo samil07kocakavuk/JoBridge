@@ -168,23 +168,37 @@ async function resolveOrCreateGoogleUser({
         origin ? { origin } : undefined
       );
     }
-    if (!user.emailVerified && verifiedEmail !== false) {
+    if (verifiedEmail === false) {
+      throw new AppError(
+        'GOOGLE_EMAIL_UNVERIFIED',
+        'Bu Google hesabının e-posta adresi doğrulanmamış',
+        403,
+        origin ? { origin } : undefined
+      );
+    }
+    if (!user.emailVerified) {
       user = await usersRepository.markEmailVerified(user.id);
     }
     user = await usersRepository.linkGoogleAccount(user.id);
   } else {
     const fallbackName = [cleanGivenName, cleanFamilyName].filter(Boolean).join(' ').trim() || googleEmail.split('@')[0];
     const displayName = (googleName.length >= 2 ? googleName : fallbackName).slice(0, 100);
-    user = await usersRepository.createWithPassword({
-      id: crypto.randomUUID(),
-      email: googleEmail,
-      role: role === 'employer' ? 'employer' : 'candidate',
-      name: displayName,
-      passwordHash: null,
-      authProvider: 'google'
-    });
-    if (verifiedEmail !== false) {
-      user = await usersRepository.markEmailVerified(user.id);
+    try {
+      user = await usersRepository.createWithPassword({
+        id: crypto.randomUUID(),
+        email: googleEmail,
+        role: role === 'employer' ? 'employer' : 'candidate',
+        name: displayName,
+        passwordHash: null,
+        authProvider: 'google'
+      });
+      if (verifiedEmail !== false) {
+        user = await usersRepository.markEmailVerified(user.id);
+      }
+    } catch (error) {
+      if (error?.code !== 'ER_DUP_ENTRY') throw error;
+      user = await usersRepository.findByEmailWithPassword(googleEmail);
+      if (!user) throw error;
     }
   }
 

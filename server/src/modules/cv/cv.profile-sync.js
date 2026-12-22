@@ -28,7 +28,10 @@ export function hasCvContent(cv) {
 }
 
 export function buildAtsCvFromProfile(profile, options = {}) {
-  const name = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.name || 'Aday';
+  const name =
+    [profile.firstName, profile.additionalName, profile.lastName].filter(Boolean).join(' ').trim() ||
+    profile.name ||
+    'Aday';
   const locationParts = [profile.district, profile.city, profile.country].filter(Boolean);
   const experiences = (profile.experiences ?? []).map((exp) => ({
     company: exp.company,

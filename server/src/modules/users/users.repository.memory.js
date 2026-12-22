@@ -10,18 +10,35 @@ async function findById(id) {
   return user ? toPublicUser(user) : null;
 }
 
+function normalizeEmail(email) {
+  return String(email ?? '').trim().toLowerCase();
+}
+
 async function findByEmailWithPassword(email) {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) return null;
   for (const user of store.values()) {
-    if (user.email === email) return { ...user };
+    if (normalizeEmail(user.email) === normalizedEmail) return { ...user };
   }
   return null;
 }
 
 async function createWithPassword({ id, email, role, name, passwordHash, authProvider = 'password' }) {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) {
+    throw new Error('Email is required');
+  }
+  const existing = await findByEmailWithPassword(normalizedEmail);
+  if (existing) {
+    const dupError = new Error(`Duplicate entry '${normalizedEmail}' for key 'uq_users_email'`);
+    dupError.code = 'ER_DUP_ENTRY';
+    throw dupError;
+  }
+
   const timestamp = new Date().toISOString();
   const user = {
     id,
-    email,
+    email: normalizedEmail,
     role,
     name,
     passwordHash,

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { splitFullName } from '../../lib/names.js';
 import { normalizeSkill } from '../../lib/skills.js';
 import { syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { photoUrlFor } from './profile.storage.js';
@@ -31,13 +32,6 @@ function nullIfEmpty(value) {
   if (value === undefined) return undefined;
   const text = String(value ?? '').trim();
   return text ? text : null;
-}
-
-function splitFullName(fullName) {
-  const parts = String(fullName ?? '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return { firstName: parts[0] ?? '', lastName: '' };
-  const lastName = parts.pop();
-  return { firstName: parts.join(' '), lastName };
 }
 
 function parsePrivacy(raw) {
@@ -93,10 +87,15 @@ function parseNameParts(raw, fallbackName) {
   if (parsed.nameParts && typeof parsed.nameParts === 'object') {
     return {
       firstName: String(parsed.nameParts.firstName ?? '').trim(),
-      lastName: String(parsed.nameParts.lastName ?? '').trim()
+      additionalName: '',
+      lastName: String(parsed.nameParts.lastName ?? '').trim(),
+      hasExplicitParts: true
     };
   }
-  return splitFullName(fallbackName);
+  return {
+    ...splitFullName(fallbackName),
+    hasExplicitParts: false
+  };
 }
 
 function buildDefaultSlug(name, userId) {
@@ -141,7 +140,9 @@ async function getProfile(userId) {
   const row = rows[0];
   if (!row) return null;
 
-  const { firstName, lastName } = parseNameParts(row.privacy_settings, row.name);
+  const parsedName = parseNameParts(row.privacy_settings, row.name);
+  const { firstName, lastName } = parsedName;
+  const additionalName = row.additional_name ?? (parsedName.hasExplicitParts ? '' : parsedName.additionalName);
   const fields = [
     row.headline,
     row.summary,
@@ -222,7 +223,7 @@ async function getProfile(userId) {
     name: row.name,
     firstName,
     lastName,
-    additionalName: row.additional_name ?? '',
+    additionalName,
     email: row.email,
     headline: row.headline ?? '',
     summary: row.summary ?? '',
@@ -315,11 +316,12 @@ async function updateProfile(userId, patch) {
   const timestamp = new Date().toISOString().slice(0, 23).replace('T', ' ');
 
   let nextNameParts = null;
-  if (patch.firstName !== undefined || patch.lastName !== undefined) {
+  if (patch.firstName !== undefined || patch.lastName !== undefined || patch.additionalName !== undefined) {
     const nextFirst = patch.firstName !== undefined ? String(patch.firstName).trim() : current.firstName;
+    const nextAdditional = patch.additionalName !== undefined ? String(patch.additionalName).trim() : current.additionalName;
     const nextLast = patch.lastName !== undefined ? String(patch.lastName).trim() : current.lastName;
     nextNameParts = { firstName: nextFirst, lastName: nextLast };
-    const combinedName = [nextFirst, nextLast].filter(Boolean).join(' ').trim();
+    const combinedName = [nextFirst, nextAdditional, nextLast].filter(Boolean).join(' ').trim();
     if (combinedName) {
       await pool.execute('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', [
         combinedName,
