@@ -1,4 +1,5 @@
 import { pool } from '../../db.js';
+import { splitFullName } from '../../lib/names.js';
 
 function toSqlDate(value) {
   return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
@@ -29,9 +30,11 @@ async function findById(id) {
 }
 
 async function findByEmailWithPassword(email) {
+  const normalizedEmail = String(email ?? '').trim().toLowerCase();
+  if (!normalizedEmail) return null;
   const [rows] = await pool.execute(
     'SELECT * FROM users WHERE email = ? LIMIT 1',
-    [email]
+    [normalizedEmail]
   );
   if (!rows[0]) return null;
 
@@ -42,6 +45,7 @@ async function findByEmailWithPassword(email) {
 }
 
 async function createWithPassword({ id, email, role, name, passwordHash, authProvider = 'password' }) {
+  const normalizedEmail = String(email ?? '').trim().toLowerCase();
   const timestamp = toSqlDate(new Date().toISOString());
   const connection = await pool.getConnection();
 
@@ -50,15 +54,17 @@ async function createWithPassword({ id, email, role, name, passwordHash, authPro
     await connection.execute(
       `INSERT INTO users (id, email, role, name, password_hash, auth_provider, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, email, role, name, passwordHash, authProvider, timestamp, timestamp]
+      [id, normalizedEmail, role, name, passwordHash, authProvider, timestamp, timestamp]
     );
 
     if (role === 'candidate') {
+      const { firstName, additionalName, lastName } = splitFullName(name);
+      const initialPrivacy = JSON.stringify({ nameParts: { firstName, lastName } });
       await connection.execute(
         `INSERT INTO candidate_profiles
-           (user_id, headline, summary, city_id, created_at, updated_at)
-         VALUES (?, NULL, NULL, NULL, ?, ?)`,
-        [id, timestamp, timestamp]
+           (user_id, additional_name, headline, summary, city_id, privacy_settings, created_at, updated_at)
+         VALUES (?, ?, NULL, NULL, NULL, ?, ?, ?)`,
+        [id, additionalName || null, initialPrivacy, timestamp, timestamp]
       );
     }
 

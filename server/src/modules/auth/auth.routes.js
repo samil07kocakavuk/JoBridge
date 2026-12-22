@@ -3,6 +3,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
+import { hasFirstAndLastName, normalizeFullName } from '../../lib/names.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
@@ -17,6 +18,7 @@ const router = Router();
 const emailSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .email('Geçerli bir e-posta adresi gir')
   .max(255, 'E-posta çok uzun');
 
@@ -36,7 +38,13 @@ const passwordSchema = z
   });
 
 const registerSchema = z.object({
-  name: z.string().trim().min(2, 'Ad en az 2 karakter olmalı').max(100, 'Ad çok uzun'),
+  name: z
+    .string()
+    .transform((value) => normalizeFullName(value))
+    .refine((value) => value.length <= 100, { message: 'Ad soyad çok uzun' })
+    .refine((value) => value.length >= 2 && hasFirstAndLastName(value), {
+      message: 'Lütfen ad ve soyadınızı en az iki kelime olarak girin'
+    }),
   email: emailSchema,
   password: passwordSchema,
   role: z.enum(['candidate', 'employer'], {
