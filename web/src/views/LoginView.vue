@@ -8,8 +8,10 @@ import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
 import PasswordRules from '../components/PasswordRules.vue';
+import PasswordToggleButton from '../components/PasswordToggleButton.vue';
 import GoogleAuthButton from '../components/GoogleAuthButton.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
+import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -104,9 +106,12 @@ function switchMode(next) {
 }
 
 function validate() {
-  if (isRegister.value && form.name.trim().length < 2) {
-    error.value = 'Ad soyad en az 2 karakter olmalıdır.';
-    return false;
+  if (isRegister.value) {
+    const normalizedName = normalizeFullName(form.name);
+    if (normalizedName.length < 2 || !hasFirstAndLastName(normalizedName)) {
+      error.value = 'Lütfen ad ve soyadınızı en az iki kelime olarak girin.';
+      return false;
+    }
   }
 
   if (!form.email.trim()) {
@@ -220,7 +225,7 @@ async function submit() {
 
     if (isRegister.value) {
       await auth.register({
-        name: form.name.trim(),
+        name: normalizeFullName(form.name),
         email: form.email.trim().toLowerCase(),
         password: form.password,
         role: form.role
@@ -277,268 +282,311 @@ async function submit() {
     </aside>
 
     <main class="login__main">
-      <form class="login__form stack" @submit.prevent="submit">
+      <form class="login__form" @submit.prevent="submit">
         <div class="login__form-head">
-          <div>
-            <h2>{{ isRegister ? 'Hesap oluştur' : 'JoBridge’e giriş yap' }}</h2>
-            <p class="muted small" style="margin-top: 4px">
-              {{ isRegister ? 'Aday veya işveren olarak başlayın.' : 'Kariyer panelinize devam edin.' }}
-            </p>
+          <div class="slot-stage" style="width: 100%">
+            <Transition name="slot-crossfade">
+              <div :key="`${mode}-${isForgot ? forgotStep : 'std'}`">
+                <h2>{{ isForgot ? 'Şifre sıfırlama' : isRegister ? 'Hesap oluştur' : 'JoBridge’e giriş yap' }}</h2>
+                <p class="muted small" style="margin-top: 4px">
+                  {{
+                    isForgot
+                      ? forgotStep === 'email'
+                        ? 'Hesabınıza bağlı e-posta adresini girin, doğrulama kodu gönderelim.'
+                        : 'E-postanıza gelen 6 haneli kodu ve yeni şifrenizi girin.'
+                      : isRegister
+                        ? 'Aday veya işveren olarak başlayın.'
+                        : 'Kariyer panelinize devam edin.'
+                  }}
+                </p>
+              </div>
+            </Transition>
           </div>
         </div>
 
-        <div v-if="!isForgot" class="mode" role="tablist" aria-label="Giriş veya kayıt">
-          <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
-            Giriş yap
-          </button>
-          <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
-            Kayıt ol
-          </button>
-        </div>
-        <div v-else class="stack-sm">
-          <h2 style="margin: 0; font-size: 1.15rem">Şifre sıfırlama</h2>
-          <p class="muted small" style="margin: 0">
-            {{
-              forgotStep === 'email'
-                ? 'Hesabınıza bağlı e-posta adresini girin, doğrulama kodu gönderelim.'
-                : 'E-postanıza gelen 6 haneli kodu ve yeni şifrenizi girin.'
-            }}
-          </p>
+        <div class="auth-collapse" :class="{ 'is-open': !isForgot }" :aria-hidden="isForgot">
+          <div class="auth-collapse__inner">
+            <div class="auth-collapse__body" :inert="isForgot || undefined">
+              <div class="mode" role="tablist" aria-label="Giriş veya kayıt">
+                <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
+                  Giriş yap
+                </button>
+                <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
+                  Kayıt ol
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <label v-if="isRegister" class="field">
-          <span class="field__label">Ad soyad</span>
-          <input
-            v-model="form.name"
-            class="input input--lg"
-            type="text"
-            autocomplete="name"
-            placeholder="Adınız ve soyadınız"
-            required
-          />
-        </label>
+        <div class="auth-collapse" :class="{ 'is-open': isRegister }" :aria-hidden="!isRegister">
+          <div class="auth-collapse__inner">
+            <fieldset class="auth-fieldset auth-collapse__body" :inert="!isRegister || undefined">
+              <label class="field">
+                <span class="field__label">Ad soyad</span>
+                <input
+                  v-model="form.name"
+                  class="input input--lg"
+                  type="text"
+                  autocomplete="name"
+                  placeholder="Adınız ve soyadınız"
+                  :required="isRegister"
+                />
+              </label>
+            </fieldset>
+          </div>
+        </div>
 
-        <label class="field">
+        <label class="field" style="margin-bottom: 16px">
           <span class="field__label">E-posta</span>
           <input
             v-model="form.email"
             class="input input--lg"
             type="email"
             :autocomplete="isRegister ? 'email' : 'username'"
-            placeholder="ornek@sirket.com"
+            placeholder="ornek@mail.com"
             required
           />
         </label>
 
-        <label v-if="!isForgot" class="field">
-          <span class="field__label">Şifre</span>
-          <span class="password-wrap">
-            <input
-              v-model="form.password"
-              class="input input--lg"
-              :type="passwordVisible"
-              :autocomplete="isRegister ? 'new-password' : 'current-password'"
-              placeholder="En az 8 karakter"
-              required
-            />
-            <button
-              type="button"
-              class="password-toggle"
-              @click="showPassword = !showPassword"
-            >
-              {{ showPassword ? 'Gizle' : 'Göster' }}
-            </button>
-          </span>
-        </label>
-
-        <template v-if="isForgot && forgotStep === 'reset'">
-          <label class="field">
-            <span class="field__label">6 haneli doğrulama kodu</span>
-            <input
-              v-model="resetCode"
-              class="input input--lg mono"
-              inputmode="numeric"
-              maxlength="6"
-              placeholder="000000"
-              required
-            />
-          </label>
-
-          <label class="field">
-            <span class="field__label">Yeni şifre</span>
-            <span class="password-wrap">
-              <input
-                v-model="form.password"
-                class="input input--lg"
-                :type="passwordVisible"
-                autocomplete="new-password"
-                placeholder="En az 8 karakter"
-                required
-              />
-              <button
-                type="button"
-                class="password-toggle"
-                @click="showPassword = !showPassword"
-              >
-                {{ showPassword ? 'Gizle' : 'Göster' }}
-              </button>
-            </span>
-          </label>
-
-          <PasswordRules :password="form.password" />
-
-          <label class="field">
-            <span class="field__label">Yeni şifre tekrar</span>
-            <span class="password-wrap">
-              <input
-                v-model="form.confirm"
-                class="input input--lg"
-                :type="confirmPasswordVisible"
-                autocomplete="new-password"
-                placeholder="Yeni şifreyi tekrar girin"
-                required
-              />
-              <button
-                type="button"
-                class="password-toggle"
-                @click="showConfirmPassword = !showConfirmPassword"
-              >
-                {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
-              </button>
-            </span>
-          </label>
-        </template>
-
-        <PasswordRules v-if="isRegister" :password="form.password" />
-
-        <label v-if="isRegister" class="field">
-          <span class="field__label">Şifre tekrar</span>
-          <span class="password-wrap">
-            <input
-              v-model="form.confirm"
-              class="input input--lg"
-              :type="confirmPasswordVisible"
-              autocomplete="new-password"
-              placeholder="Şifreyi tekrar girin"
-              required
-            />
-            <button
-              type="button"
-              class="password-toggle"
-              @click="showConfirmPassword = !showConfirmPassword"
-            >
-              {{ showConfirmPassword ? 'Gizle' : 'Göster' }}
-            </button>
-          </span>
-        </label>
-
-        <div v-if="isRegister" class="field">
-          <span class="field__label">Hesap türü</span>
-          <div class="role-grid">
-            <button
-              type="button"
-              class="role-card"
-              :class="{ 'is-active': form.role === 'candidate' }"
-              @click="form.role = 'candidate'"
-            >
-              <span class="role-card__index">Aday</span>
-              <strong>İş arıyorum</strong>
-              <span class="muted small" style="display: block; margin-top: 2px">Profilini tamamla, eşleş, başvur.</span>
-            </button>
-            <button
-              type="button"
-              class="role-card"
-              :class="{ 'is-active': form.role === 'employer' }"
-              @click="form.role = 'employer'"
-            >
-              <span class="role-card__index">İşveren</span>
-              <strong>Yetenek arıyorum</strong>
-              <span class="muted small" style="display: block; margin-top: 2px">İlan aç, adayları sırala.</span>
-            </button>
+        <div class="auth-collapse" :class="{ 'is-open': !isForgot }" :aria-hidden="isForgot">
+          <div class="auth-collapse__inner">
+            <fieldset class="auth-fieldset auth-collapse__body" :inert="isForgot || undefined">
+              <label class="field">
+                <span class="field__label">Şifre</span>
+                <span class="password-wrap">
+                  <input
+                    v-model="form.password"
+                    class="input input--lg"
+                    :type="passwordVisible"
+                    :autocomplete="isRegister ? 'new-password' : 'current-password'"
+                    placeholder="En az 8 karakter"
+                    :required="!isForgot"
+                  />
+                  <PasswordToggleButton v-model="showPassword" />
+                </span>
+              </label>
+            </fieldset>
           </div>
         </div>
 
-        <div v-if="isRegister" class="consent-group">
-          <label class="consent-row">
-            <input v-model="form.acceptLegal" type="checkbox" />
-            <span>
-              <button type="button" class="text-link" @click.prevent="openLegal('kvkk')">KVKK Aydınlatma Metni</button>,
-              <button type="button" class="text-link" @click.prevent="openLegal('terms')">Kullanım Koşulları</button>
-              ve <button type="button" class="text-link" @click.prevent="openLegal('privacy')">Gizlilik Politikası</button>
-              kapsamında CV verilerimin işverenlerle ve AI eşleşme servisleriyle işlenmesini onaylıyorum.
-            </span>
-          </label>
-          <label class="consent-row">
-            <input v-model="form.acceptMarketing" type="checkbox" />
-            <span>
-              İYS kapsamında JoBridge duyuru ve yeni özellik bilgilendirmelerini e-posta ile almak istiyorum (opsiyonel).
-            </span>
-          </label>
+        <div
+          class="auth-collapse"
+          :class="{ 'is-open': isForgot && forgotStep === 'reset' }"
+          :aria-hidden="!(isForgot && forgotStep === 'reset')"
+        >
+          <div class="auth-collapse__inner">
+            <fieldset
+              class="auth-fieldset auth-collapse__body stack"
+              :inert="!(isForgot && forgotStep === 'reset') || undefined"
+            >
+              <label class="field">
+                <span class="field__label">6 haneli doğrulama kodu</span>
+                <input
+                  v-model="resetCode"
+                  class="input input--lg mono"
+                  inputmode="numeric"
+                  maxlength="6"
+                  placeholder="000000"
+                  :required="isForgot && forgotStep === 'reset'"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field__label">Yeni şifre</span>
+                <span class="password-wrap">
+                  <input
+                    v-model="form.password"
+                    class="input input--lg"
+                    :type="passwordVisible"
+                    autocomplete="new-password"
+                    placeholder="En az 8 karakter"
+                    :required="isForgot && forgotStep === 'reset'"
+                  />
+                  <PasswordToggleButton v-model="showPassword" />
+                </span>
+              </label>
+
+              <PasswordRules :password="form.password" />
+
+              <label class="field">
+                <span class="field__label">Yeni şifre tekrar</span>
+                <span class="password-wrap">
+                  <input
+                    v-model="form.confirm"
+                    class="input input--lg"
+                    :type="confirmPasswordVisible"
+                    autocomplete="new-password"
+                    placeholder="Yeni şifreyi tekrar girin"
+                    :required="isForgot && forgotStep === 'reset'"
+                  />
+                  <PasswordToggleButton v-model="showConfirmPassword" />
+                </span>
+              </label>
+            </fieldset>
+          </div>
         </div>
 
-        <p v-if="error" class="login__error">{{ error }}</p>
+        <div class="auth-collapse" :class="{ 'is-open': isRegister }" :aria-hidden="!isRegister">
+          <div class="auth-collapse__inner">
+            <fieldset class="auth-fieldset auth-collapse__body stack" :inert="!isRegister || undefined">
+              <PasswordRules :password="form.password" />
+
+              <label class="field">
+                <span class="field__label">Şifre tekrar</span>
+                <span class="password-wrap">
+                  <input
+                    v-model="form.confirm"
+                    class="input input--lg"
+                    :type="confirmPasswordVisible"
+                    autocomplete="new-password"
+                    placeholder="Şifreyi tekrar girin"
+                    :required="isRegister"
+                  />
+                  <PasswordToggleButton v-model="showConfirmPassword" />
+                </span>
+              </label>
+
+              <div class="field">
+                <span class="field__label">Hesap türü</span>
+                <div class="mode mode--full" role="radiogroup" aria-label="Hesap türü">
+                  <button
+                    type="button"
+                    role="radio"
+                    :aria-checked="form.role === 'candidate'"
+                    :class="{ 'is-active': form.role === 'candidate' }"
+                    @click="form.role = 'candidate'"
+                  >
+                    Aday
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    :aria-checked="form.role === 'employer'"
+                    :class="{ 'is-active': form.role === 'employer' }"
+                    @click="form.role = 'employer'"
+                  >
+                    İşveren
+                  </button>
+                </div>
+              </div>
+
+              <div class="consent-group">
+                <label class="consent-row">
+                  <input v-model="form.acceptLegal" type="checkbox" />
+                  <span>
+                    <button type="button" class="text-link" @click.prevent="openLegal('kvkk')">KVKK Aydınlatma Metni</button>,
+                    <button type="button" class="text-link" @click.prevent="openLegal('terms')">Kullanım Koşulları</button>
+                    ve <button type="button" class="text-link" @click.prevent="openLegal('privacy')">Gizlilik Politikası</button>
+                    kapsamında CV verilerimin işverenlerle ve AI eşleşme servisleriyle işlenmesini onaylıyorum.
+                  </span>
+                </label>
+                <label class="consent-row">
+                  <input v-model="form.acceptMarketing" type="checkbox" />
+                  <span>
+                    İYS kapsamında JoBridge duyuru ve yeni özellik bilgilendirmelerini e-posta ile almak istiyorum (opsiyonel).
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <div class="auth-collapse" :class="{ 'is-open': Boolean(error) }" :aria-hidden="!error">
+          <div class="auth-collapse__inner">
+            <div class="auth-collapse__body">
+              <p class="login__error">{{ error }}</p>
+            </div>
+          </div>
+        </div>
 
         <button type="submit" class="btn btn--primary btn--block" :disabled="loading">
-          {{
-            loading
-              ? 'İşleniyor…'
-              : isForgot
-                ? forgotStep === 'email'
-                  ? 'Doğrulama kodu gönder'
-                  : 'Şifreyi sıfırla'
-                : isRegister
-                  ? 'Onayla ve Katıl'
-                  : 'Giriş yap'
-          }}
+          <Transition name="auth-copy" mode="out-in">
+            <span
+              :key="
+                loading
+                  ? 'loading'
+                  : isForgot
+                    ? `forgot-${forgotStep}`
+                    : mode
+              "
+            >
+              {{
+                loading
+                  ? 'İşleniyor…'
+                  : isForgot
+                    ? forgotStep === 'email'
+                      ? 'Doğrulama kodu gönder'
+                      : 'Şifreyi sıfırla'
+                    : isRegister
+                      ? 'Onayla ve Katıl'
+                      : 'Giriş yap'
+              }}
+            </span>
+          </Transition>
         </button>
 
-        <div v-if="!isForgot && !isRegister" style="display: flex; justify-content: center; margin-top: -4px">
-          <button
-            type="button"
-            class="text-link small"
-            style="background: transparent; border: 0; padding: 2px 4px; box-shadow: none"
-            @click="switchMode('forgot')"
-          >
-            Şifremi unuttum
-          </button>
+        <div
+          class="auth-collapse"
+          :class="{ 'is-open': !isForgot && !isRegister }"
+          :aria-hidden="isForgot || isRegister"
+        >
+          <div class="auth-collapse__inner">
+            <div
+              class="auth-collapse__body auth-collapse__body--compact"
+              style="display: flex; justify-content: center; padding-top: 12px; padding-bottom: 0"
+              :inert="isForgot || isRegister || undefined"
+            >
+              <button
+                type="button"
+                class="text-link small"
+                style="background: transparent; border: 0; padding: 2px 4px; box-shadow: none"
+                @click="switchMode('forgot')"
+              >
+                Şifreni mi unuttun?
+              </button>
+            </div>
+          </div>
         </div>
 
-        <template v-if="isForgot">
-          <p class="login__human-switch" style="margin-top: 4px">
-            <button
-              v-if="forgotStep === 'reset'"
-              type="button"
-              class="text-link"
+        <Transition name="auth-copy" mode="out-in">
+          <div v-if="isForgot" key="forgot-foot" class="stack" style="margin-top: 16px">
+            <p class="login__human-switch">
+              <button
+                v-if="forgotStep === 'reset'"
+                type="button"
+                class="text-link"
+                :disabled="loading"
+                style="margin-right: 14px"
+                @click="resendResetCode"
+              >
+                Kodu tekrar gönder
+              </button>
+              <button type="button" class="text-link" @click="switchMode('login')">
+                Giriş ekranına dön
+              </button>
+            </p>
+          </div>
+
+          <div v-else key="auth-foot" class="stack" style="margin-top: 16px">
+            <div class="login__divider"><span>veya</span></div>
+
+            <GoogleAuthButton
+              :role="isRegister ? form.role : 'candidate'"
+              :redirect="typeof route.query.redirect === 'string' ? route.query.redirect : ''"
               :disabled="loading"
-              style="margin-right: 14px"
-              @click="resendResetCode"
-            >
-              Kodu tekrar gönder
-            </button>
-            <button type="button" class="text-link" @click="switchMode('login')">
-              Giriş ekranına dön
-            </button>
-          </p>
-        </template>
+              @error="error = $event"
+              @loading="loading = $event"
+            />
 
-        <template v-else>
-          <div class="login__divider"><span>veya</span></div>
-
-          <GoogleAuthButton
-            :role="isRegister ? form.role : 'candidate'"
-            :redirect="typeof route.query.redirect === 'string' ? route.query.redirect : ''"
-            :disabled="loading"
-            @error="error = $event"
-            @loading="loading = $event"
-          />
-
-          <p class="login__human-switch">
-            {{ isRegister ? 'Zaten hesabın var mı?' : 'JoBridge’de yeni misin?' }}
-            <button type="button" class="text-link" @click="switchMode(isRegister ? 'login' : 'register')">
-              {{ isRegister ? 'Giriş yap' : 'Hemen katıl' }}
-            </button>
-          </p>
-        </template>
+            <p class="login__human-switch">
+              {{ isRegister ? 'Zaten hesabın var mı?' : 'JoBridge’de yeni misin?' }}
+              <button type="button" class="text-link" @click="switchMode(isRegister ? 'login' : 'register')">
+                {{ isRegister ? 'Giriş yap' : 'Hemen katıl' }}
+              </button>
+            </p>
+          </div>
+        </Transition>
 
         <p class="login__foot">
           JoBridge Güvenli Oturum · JWT & bcrypt korumalı
