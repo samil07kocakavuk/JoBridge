@@ -33,6 +33,7 @@ const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
   const jobId =
+    route.name === 'jobs' && typeof route.query.job === 'string' ? route.query.job :
     ['job-detail', 'job-applicants', 'job-gap', 'job-edit'].includes(route.name) ? route.params.id :
     route.name === 'applicant-detail' ? route.params.jobId :
     null;

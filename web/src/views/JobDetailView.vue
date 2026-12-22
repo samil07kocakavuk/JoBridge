@@ -17,6 +17,8 @@ import {
   withdrawApplication
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useLocale } from '../composables/useLocale';
+import { formatRelativeDate } from '../composables/useDateFormat';
 import { useViewedJobs } from '../composables/useViewedJobs';
 import AtsCvPreviewModal from '../components/AtsCvPreviewModal.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -28,6 +30,7 @@ import PublicHeader from '../components/PublicHeader.vue';
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { locale } = useLocale();
 const { markJobViewed } = useViewedJobs();
 
 const job = ref(null);
@@ -68,6 +71,74 @@ const isOwner = computed(
 function formatDate(value) {
   if (!value) return '—';
   return new Date(value).toLocaleDateString('tr-TR');
+}
+
+function relativeDate(value) {
+  return formatRelativeDate(value, locale.value || 'tr');
+}
+
+function workModeLabel(item) {
+  const hay = `${item?.employmentType ?? ''} ${item?.city ?? ''} ${item?.title ?? ''}`.toLowerCase();
+  if (hay.includes('remote') || hay.includes('uzaktan')) return 'Uzaktan';
+  if (hay.includes('hybrid') || hay.includes('hibrit')) return 'Hibrit';
+  return 'Ofis';
+}
+
+const EMPLOYMENT_LABELS = {
+  FULL_TIME: 'Tam Zamanlı',
+  FULLTIME: 'Tam Zamanlı',
+  PART_TIME: 'Yarı Zamanlı',
+  PARTTIME: 'Yarı Zamanlı',
+  INTERN: 'Staj',
+  INTERNSHIP: 'Staj',
+  CONTRACT: 'Sözleşmeli',
+  CONTRACTOR: 'Sözleşmeli',
+  FREELANCE: 'Freelance',
+  TEMPORARY: 'Geçici'
+};
+
+function employmentTypeLabel(item) {
+  const raw = String(item?.employmentType ?? '').trim();
+  if (!raw) return '';
+  const upper = raw.toUpperCase().replace(/[\s-]+/g, '_');
+  return EMPLOYMENT_LABELS[upper] ?? raw;
+}
+
+function applicantCountText(item, matchObj) {
+  const count = matchObj && typeof matchObj.totalApplicants === 'number'
+    ? matchObj.totalApplicants
+    : Number(item?.applicantCount ?? 0);
+  return count === 0 ? 'Henüz başvuru yok' : `${count} başvuru`;
+}
+
+async function copyJobLink() {
+  if (!job.value?.id) return;
+  const resolved = router.resolve({ name: 'job-detail', params: { id: job.value.id } });
+  const url = `${window.location.origin}${resolved.href}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    ElMessage.success('İlan bağlantısı kopyalandı');
+  } catch {
+    const input = document.createElement('input');
+    input.value = url;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    input.remove();
+    ElMessage.success('İlan bağlantısı kopyalandı');
+  }
+}
+
+function messageEmployer() {
+  if (!job.value?.id) return;
+  if (!auth.isAuthenticated) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  router.push({
+    name: 'messages',
+    query: application.value ? { applicationId: application.value.id } : { jobId: job.value.id }
+  });
 }
 
 async function load() {
@@ -216,27 +287,64 @@ onMounted(load);
     <template v-else-if="job">
       <PageHeader>
         <template #title>
+          <p class="detail-applicant-note">
+            {{ applicantCountText(job, match) }} · {{ relativeDate(job.postedAt) }}
+          </p>
           <h1 class="detail-title">
             {{ job.title }}
             <StatusPill :status="job.status" />
           </h1>
         </template>
         <template #meta>
-          <div class="detail-sub">
-            <router-link
-              v-if="job.companyId"
-              :to="{ name: 'company', params: { id: job.companyId } }"
-              class="text-link"
-            >
-              {{ job.company }}
-            </router-link>
-            <span v-else>{{ job.company }}</span>
-            <span>{{ job.city || 'Uzaktan' }}</span>
-            <span>{{ formatDate(job.postedAt) }}</span>
-            <span v-if="job.salary">{{ job.salary }}</span>
+          <div class="detail-brand">
+            <img
+              v-if="job.companyLogoUrl"
+              :src="job.companyLogoUrl"
+              :alt="job.company"
+              class="detail-brand__logo"
+            />
+            <div class="detail-brand__copy">
+              <router-link
+                v-if="job.companyId"
+                :to="{ name: 'company', params: { id: job.companyId } }"
+                class="detail-brand__company text-link"
+              >
+                {{ job.company }}
+              </router-link>
+              <span v-else class="detail-brand__company">{{ job.company }}</span>
+              <span class="detail-brand__location">{{ job.city || 'Uzaktan' }}</span>
+            </div>
+          </div>
+          <div class="jobs-detail-card__highlights" style="margin-top: 10px">
+            <span class="jobs-meta-tag">{{ workModeLabel(job) }}</span>
+            <span v-if="employmentTypeLabel(job)" class="jobs-meta-tag">{{ employmentTypeLabel(job) }}</span>
+            <span v-if="job.salary" class="jobs-meta-tag">{{ job.salary }}</span>
           </div>
         </template>
         <template #actions>
+          <button
+            v-if="auth.isCandidate || !auth.isAuthenticated"
+            type="button"
+            class="btn btn--ghost"
+            @click="messageEmployer"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            Mesaj Gönder
+          </button>
+          <button
+            type="button"
+            class="btn btn--ghost btn--icon-only"
+            title="Bağlantıyı kopyala"
+            aria-label="Bağlantıyı kopyala"
+            @click="copyJobLink"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </button>
           <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">Geri</button>
           <template v-if="isOwner">
             <button
@@ -300,16 +408,6 @@ onMounted(load);
 
             <template v-else-if="match">
               <ScoreMeter :score="match.score" :components="match.components" tone="olive" />
-
-              <p class="small" style="margin-top: 10px">
-                <span class="pill pill--info mono">
-                  {{
-                    match.totalApplicants === 0
-                      ? 'Henüz başvuru yok — ilk başvuran sen olabilirsin'
-                      : `${match.totalApplicants} başvuru arasında #${match.rank}`
-                  }}
-                </span>
-              </p>
 
               <div class="stack-sm" style="margin-top: 16px">
                 <SkillList :skills="match.matchedSkills ?? []" variant="match" label="Eşleşen" />
@@ -502,8 +600,10 @@ onMounted(load);
 
 .tailor-block {
   padding: 10px 12px;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 6px;
+  box-shadow: var(--shadow-xs);
 }
 
 .tailor-list {

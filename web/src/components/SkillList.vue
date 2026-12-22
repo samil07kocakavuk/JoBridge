@@ -1,9 +1,25 @@
 <script setup>
-defineProps({
+import { computed } from 'vue';
+
+const props = defineProps({
   skills: { type: Array, default: () => [] },
+  missingSkills: { type: Array, default: () => [] },
   variant: { type: String, default: '' },
   label: { type: String, default: '' }
 });
+
+const missingSet = computed(
+  () => new Set((props.missingSkills ?? []).map((s) => String(s).trim().toLocaleLowerCase('tr-TR')))
+);
+
+function skillClass(skill) {
+  if (props.variant === 'match') return 'skill--match';
+  if (props.variant === 'missing') return 'skill--missing';
+  if (missingSet.value.has(String(skill ?? '').trim().toLocaleLowerCase('tr-TR'))) {
+    return 'skill--missing';
+  }
+  return '';
+}
 </script>
 
 <template>
@@ -14,7 +30,7 @@ defineProps({
         v-for="skill in skills"
         :key="skill"
         class="skill"
-        :class="variant === 'match' ? 'skill--match' : variant === 'missing' ? 'skill--missing' : ''"
+        :class="skillClass(skill)"
       >
         {{ skill }}
       </span>

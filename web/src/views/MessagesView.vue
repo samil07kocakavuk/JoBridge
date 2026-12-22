@@ -120,9 +120,12 @@ async function selectConversation(id) {
 }
 
 async function ensureConversation() {
-  if (route.query.applicationId) {
+  if (route.query.applicationId || route.query.jobId) {
     try {
-      const conversation = await startConversation(route.query.applicationId);
+      const target = route.query.applicationId
+        ? { applicationId: String(route.query.applicationId) }
+        : { jobId: String(route.query.jobId) };
+      const conversation = await startConversation(target);
       await loadConversations();
       selectedId.value = conversation.id;
       await loadThread();

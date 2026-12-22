@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { createJob, getJob, updateJob } from '../api';
 import { CITY_OPTIONS } from '../data/cities';
+import { extractJobSuggestions } from '../utils/jobDescriptionParser';
 import PageHeader from '../components/PageHeader.vue';
 
 const route = useRoute();
@@ -25,6 +26,57 @@ const form = reactive({
   skills: [],
   status: 'open'
 });
+
+const parsedSuggestions = computed(() => extractJobSuggestions(form.title, form.description));
+
+const suggestedCity = computed(() => {
+  const c = parsedSuggestions.value.city;
+  if (!c || c === form.city) return '';
+  return c;
+});
+
+const suggestedSalary = computed(() => {
+  const s = parsedSuggestions.value.salary;
+  if (!s || s === String(form.salary ?? '').trim()) return '';
+  return s;
+});
+
+const suggestedEmploymentType = computed(() => {
+  const e = parsedSuggestions.value.employmentType;
+  if (!e || e === form.employmentType.trim()) return '';
+  return e;
+});
+
+const suggestedSkills = computed(() => {
+  const existing = new Set(form.skills.map((s) => s.toLocaleLowerCase('tr-TR')));
+  return parsedSuggestions.value.skills.filter((s) => !existing.has(s.toLocaleLowerCase('tr-TR')));
+});
+
+function approveCitySuggestion() {
+  if (!suggestedCity.value) return;
+  form.city = suggestedCity.value;
+}
+
+function approveSalarySuggestion() {
+  if (!suggestedSalary.value) return;
+  form.salary = suggestedSalary.value;
+}
+
+function approveEmploymentSuggestion() {
+  if (!suggestedEmploymentType.value) return;
+  form.employmentType = suggestedEmploymentType.value;
+}
+
+function approveSkillSuggestion(skill) {
+  const exists = form.skills.some((s) => s.toLocaleLowerCase('tr-TR') === skill.toLocaleLowerCase('tr-TR'));
+  if (!exists) form.skills.push(skill);
+}
+
+function approveAllSkillSuggestions() {
+  for (const skill of suggestedSkills.value) {
+    approveSkillSuggestion(skill);
+  }
+}
 
 function addSkill() {
   const value = skillDraft.value.trim().replace(/,$/, '').trim();
@@ -138,32 +190,43 @@ onMounted(load);
           </div>
 
           <div class="field-grid">
-            <label class="field">
+            <div class="field">
               <span class="field__label">Şehir</span>
               <select v-model="form.city" class="select">
                 <option value="">Şehir seç</option>
+                <option value="Uzaktan">Uzaktan</option>
                 <option v-for="city in CITY_OPTIONS" :key="city" :value="city">{{ city }}</option>
               </select>
-            </label>
-            <label class="field">
-              <span class="field__label">Aylık maaş (TRY)</span>
+              <div v-if="suggestedCity" class="suggest-bar">
+                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedCity }}</strong></span>
+                <button type="button" class="suggest-bar__btn" @click="approveCitySuggestion">Onayla</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field__label">Aylık maaş</span>
               <input
                 v-model="form.salary"
                 class="input"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                step="1000"
-                placeholder="90000"
+                type="text"
+                maxlength="100"
+                placeholder="Örn. 90.000 - 125.000 TL"
               />
-            </label>
+              <div v-if="suggestedSalary" class="suggest-bar">
+                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedSalary }}</strong></span>
+                <button type="button" class="suggest-bar__btn" @click="approveSalarySuggestion">Onayla</button>
+              </div>
+            </div>
           </div>
 
           <div class="field-grid">
-            <label class="field">
-              <span class="field__label">Çalışma tipi</span>
-              <input v-model="form.employmentType" class="input" placeholder="Tam zamanlı" />
-            </label>
+            <div class="field">
+              <span class="field__label">Çalışma tipi ve modeli</span>
+              <input v-model="form.employmentType" class="input" placeholder="Örn. Tam zamanlı · Hibrit" />
+              <div v-if="suggestedEmploymentType" class="suggest-bar">
+                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedEmploymentType }}</strong></span>
+                <button type="button" class="suggest-bar__btn" @click="approveEmploymentSuggestion">Onayla</button>
+              </div>
+            </div>
             <label class="field">
               <span class="field__label">Durum</span>
               <select v-model="form.status" class="select">
@@ -209,6 +272,25 @@ onMounted(load);
               />
               <button type="button" class="btn btn--sm" @click="addSkill">Ekle</button>
             </div>
+            <div v-if="suggestedSkills.length" class="suggest-skills-box">
+              <div class="suggest-skills-box__head">
+                <span class="suggest-bar__label">Açıklamadan tespit edilen yetkinlikler</span>
+                <button type="button" class="suggest-bar__btn" @click="approveAllSkillSuggestions">
+                  Tümünü ekle ({{ suggestedSkills.length }})
+                </button>
+              </div>
+              <div class="suggest-skills-box__chips">
+                <button
+                  v-for="skill in suggestedSkills"
+                  :key="skill"
+                  type="button"
+                  class="suggest-skill-chip"
+                  @click="approveSkillSuggestion(skill)"
+                >
+                  + {{ skill }}
+                </button>
+              </div>
+            </div>
             <p class="form-note">İlan gereksinimleri bu yetkinliklerden üretilir; eşleşme skorunu besler.</p>
           </div>
         </div>
@@ -223,3 +305,81 @@ onMounted(load);
     </form>
   </div>
 </template>
+
+<style scoped>
+.suggest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 5px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.suggest-bar__label {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+}
+
+.suggest-bar__btn {
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease;
+}
+
+.suggest-bar__btn:hover {
+  background: var(--accent-hover);
+}
+
+.suggest-skills-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.suggest-skills-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.suggest-skills-box__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.suggest-skill-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px dashed var(--accent-border);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.suggest-skill-chip:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+</style>
