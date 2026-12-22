@@ -81,7 +81,7 @@ function workModeLabel(item) {
   const hay = `${item?.employmentType ?? ''} ${item?.city ?? ''} ${item?.title ?? ''}`.toLowerCase();
   if (hay.includes('remote') || hay.includes('uzaktan')) return 'Uzaktan';
   if (hay.includes('hybrid') || hay.includes('hibrit')) return 'Hibrit';
-  return 'Ofis';
+  return 'İş yerinde';
 }
 
 const EMPLOYMENT_LABELS = {
@@ -101,7 +101,9 @@ function employmentTypeLabel(item) {
   const raw = String(item?.employmentType ?? '').trim();
   if (!raw) return '';
   const upper = raw.toUpperCase().replace(/[\s-]+/g, '_');
-  return EMPLOYMENT_LABELS[upper] ?? raw;
+  return (EMPLOYMENT_LABELS[upper] ?? raw)
+    .replace(/\bOfis\b/g, 'İş yerinde')
+    .replace(/\bofis\b/g, 'iş yerinde');
 }
 
 function applicantCountText(item, matchObj) {
@@ -498,7 +500,7 @@ onMounted(load);
               </div>
               <div class="meta-list__row"><dt>Şehir</dt><dd>{{ job.city || 'Uzaktan' }}</dd></div>
               <div class="meta-list__row"><dt>Maaş</dt><dd>{{ job.salary || 'Belirtilmedi' }}</dd></div>
-              <div class="meta-list__row"><dt>Tip</dt><dd>{{ job.employmentType || 'Belirtilmedi' }}</dd></div>
+              <div class="meta-list__row"><dt>Tip</dt><dd>{{ employmentTypeLabel(job) || 'Belirtilmedi' }}</dd></div>
               <div class="meta-list__row"><dt>Yayın</dt><dd>{{ formatDate(job.postedAt) }}</dd></div>
             </dl>
           </div>
@@ -602,7 +604,7 @@ onMounted(load);
   padding: 10px 12px;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-xs);
 }
 
