@@ -22,7 +22,6 @@ const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
 const EmployerProfileView = () => import('../views/EmployerProfileView.vue');
 const CompanyView = () => import('../views/CompanyView.vue');
-const ResearchView = () => import('../views/ResearchView.vue');
 const ResearchDetailView = () => import('../views/ResearchDetailView.vue');
 const ResearchApplicationsView = () => import('../views/ResearchApplicationsView.vue');
 const ResearchProfileView = () => import('../views/ResearchProfileView.vue');
@@ -58,10 +57,17 @@ const routes = [
   { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
   { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
   { path: '/companies/:id', name: 'company', component: CompanyView, meta: { requiresAuth: true } },
-  { path: '/research', name: 'research', component: ResearchView, meta: { requiresAuth: true } },
+  {
+    path: '/research',
+    name: 'research',
+    redirect: (to) => ({
+      name: 'jobs',
+      query: { ...to.query, scope: 'academy' }
+    })
+  },
   { path: '/research/applications', name: 'research-applications', component: ResearchApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/research/profile', name: 'research-profile', component: ResearchProfileView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/research/:id', name: 'research-detail', component: ResearchDetailView, meta: { requiresAuth: true } },
+  { path: '/research/:id', name: 'research-detail', component: ResearchDetailView },
   { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer/profile', name: 'employer-profile', component: EmployerProfileView, meta: { requiresAuth: true, employer: true } },
@@ -72,7 +78,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    return savedPosition ?? { top: 0 };
+    if (savedPosition) return savedPosition;
+    if (to.path === from.path) return false;
+    return { top: 0 };
   }
 });
 
@@ -93,7 +101,7 @@ router.beforeEach((to) => {
   }
 
   if (to.name === 'jobs' && auth.isEmployer) {
-    return { name: 'employer-jobs' };
+    return { name: 'employer-jobs', query: to.query };
   }
 
   if (to.name === 'job-detail') {

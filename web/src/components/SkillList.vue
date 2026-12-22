@@ -25,7 +25,7 @@ function skillClass(skill) {
 <template>
   <div v-if="skills.length">
     <p v-if="label" class="skill-list-label">{{ label }}</p>
-    <div class="skills">
+    <TransitionGroup name="skill-morph" tag="div" class="skills">
       <span
         v-for="skill in skills"
         :key="skill"
@@ -34,6 +34,6 @@ function skillClass(skill) {
       >
         {{ skill }}
       </span>
-    </div>
+    </TransitionGroup>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
   score: { type: Number, default: 0 },
@@ -14,6 +14,36 @@ const partLabels = {
 };
 
 const safeScore = computed(() => Math.max(0, Math.min(100, Number(props.score) || 0)));
+const displayScore = ref(safeScore.value);
+let tweenFrame = null;
+
+watch(safeScore, (target) => {
+  if (tweenFrame) cancelAnimationFrame(tweenFrame);
+  const start = displayScore.value;
+  if (start === target || typeof requestAnimationFrame !== 'function') {
+    displayScore.value = target;
+    return;
+  }
+  const duration = 260;
+  const startedAt = performance.now();
+  const step = (now) => {
+    const elapsed = Math.min(1, (now - startedAt) / duration);
+    const eased = 1 - Math.pow(1 - elapsed, 3);
+    displayScore.value = Math.round(start + (target - start) * eased);
+    if (elapsed < 1) {
+      tweenFrame = requestAnimationFrame(step);
+    } else {
+      displayScore.value = target;
+      tweenFrame = null;
+    }
+  };
+  tweenFrame = requestAnimationFrame(step);
+});
+
+onBeforeUnmount(() => {
+  if (tweenFrame) cancelAnimationFrame(tweenFrame);
+});
+
 const filled = computed(() => Math.round(safeScore.value / 10));
 const segments = computed(() => Array.from({ length: 10 }, (_, index) => index < filled.value));
 const partOrder = ['skills', 'text', 'experience'];
@@ -40,7 +70,7 @@ const parts = computed(() =>
       aria-valuemax="100"
       aria-label="Uyum skoru"
     >
-      <span class="score__value">{{ safeScore }}</span>
+      <span class="score__value">{{ displayScore }}</span>
       <span class="score__denom">/ 100</span>
     </div>
     <div class="score__bar" aria-hidden="true">
