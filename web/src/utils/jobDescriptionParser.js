@@ -121,7 +121,7 @@ export function extractJobSuggestions(title = '', description = '') {
   let workModel = '';
   if (/\b(hibrit|hybrid)\b/.test(lower)) workModel = 'Hibrit';
   else if (/\b(uzaktan|remote|evden)\b/.test(lower)) workModel = 'Uzaktan';
-  else if (/\b(ofis|ofisten|yerinde|on[- ]?site|onsite|kampus)\b/.test(lower)) workModel = 'Ofis';
+  else if (/\b(is yerinde|yerinde|ofis|ofisten|on[- ]?site|onsite|kampus)\b/.test(lower)) workModel = 'İş yerinde';
 
   const employmentType = [cadence || (workModel ? 'Tam zamanlı' : ''), workModel].filter(Boolean).join(' · ');
 

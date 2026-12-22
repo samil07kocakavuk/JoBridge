@@ -4,6 +4,17 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { createResearchOpportunity } from '../api';
 import PageHeader from '../components/PageHeader.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const researchTypeOptions = [
+  'Research Assistant',
+  'Lab Assistant',
+  'Summer Research',
+  'PhD Position',
+  'Visiting Researcher'
+];
+
+const degreeLevelOptions = ['Lisans', 'Yüksek Lisans', 'Doktora'];
 
 const router = useRouter();
 const saving = ref(false);
@@ -51,7 +62,7 @@ async function submit() {
 <template>
   <div class="page page--form">
     <PageHeader title="Akademik fırsat ilanı" lead="Kurum ve laboratuvar bilgilerini gir; ilan doğrulama kuyruğuna düşer.">
-      <template #actions><router-link to="/research" class="btn btn--ghost">Fırsatlara dön</router-link></template>
+      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">Fırsatlara dön</router-link></template>
     </PageHeader>
 
     <form class="stack" @submit.prevent="submit">
@@ -80,16 +91,14 @@ async function submit() {
         <div class="panel__body stack">
           <div class="field-grid">
             <label class="field"><span class="field__label">Başlık *</span><input v-model="form.title" class="input" required /></label>
-            <label class="field"><span class="field__label">Tür *</span>
-              <select v-model="form.type" class="select">
-                <option>Research Assistant</option><option>Lab Assistant</option><option>Summer Research</option><option>PhD Position</option><option>Visiting Researcher</option>
-              </select>
-            </label>
+            <div class="field"><span class="field__label">Tür *</span>
+              <SlidingSelect v-model="form.type" :options="researchTypeOptions" aria-label="Tür" />
+            </div>
             <label class="field"><span class="field__label">Alan *</span><input v-model="form.field" class="input" required /></label>
             <label class="field"><span class="field__label">Son başvuru</span><input v-model="form.deadline" class="input" type="date" /></label>
-            <label class="field"><span class="field__label">Derece</span>
-              <select v-model="form.degreeLevel" class="select"><option>Lisans</option><option>Yüksek Lisans</option><option>Doktora</option></select>
-            </label>
+            <div class="field"><span class="field__label">Derece</span>
+              <SlidingSelect v-model="form.degreeLevel" :options="degreeLevelOptions" aria-label="Derece" />
+            </div>
             <label class="field"><span class="field__label">Dil</span><input v-model="form.language" class="input" /></label>
             <label class="field"><span class="field__label">Fon / burs</span><input v-model="form.funding" class="input" /></label>
             <label class="field"><span class="field__label">Resmi ilan URL</span><input v-model="form.officialUrl" class="input" placeholder="https://..." /></label>
