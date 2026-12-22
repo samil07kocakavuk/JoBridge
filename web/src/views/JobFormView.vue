@@ -6,6 +6,18 @@ import { createJob, getJob, updateJob } from '../api';
 import { CITY_OPTIONS } from '../data/cities';
 import { extractJobSuggestions } from '../utils/jobDescriptionParser';
 import PageHeader from '../components/PageHeader.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const citySelectOptions = [
+  { label: 'Şehir seç', value: '' },
+  { label: 'Uzaktan', value: 'Uzaktan' },
+  ...CITY_OPTIONS.map((city) => ({ label: city, value: city }))
+];
+
+const statusSelectOptions = [
+  { label: 'Açık', value: 'open' },
+  { label: 'Kapalı', value: 'closed' }
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -192,11 +204,13 @@ onMounted(load);
           <div class="field-grid">
             <div class="field">
               <span class="field__label">Şehir</span>
-              <select v-model="form.city" class="select">
-                <option value="">Şehir seç</option>
-                <option value="Uzaktan">Uzaktan</option>
-                <option v-for="city in CITY_OPTIONS" :key="city" :value="city">{{ city }}</option>
-              </select>
+              <SlidingSelect
+                v-model="form.city"
+                searchable
+                search-placeholder="Şehir ara…"
+                :options="citySelectOptions"
+                aria-label="Şehir"
+              />
               <div v-if="suggestedCity" class="suggest-bar">
                 <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedCity }}</strong></span>
                 <button type="button" class="suggest-bar__btn" @click="approveCitySuggestion">Onayla</button>
@@ -227,13 +241,10 @@ onMounted(load);
                 <button type="button" class="suggest-bar__btn" @click="approveEmploymentSuggestion">Onayla</button>
               </div>
             </div>
-            <label class="field">
+            <div class="field">
               <span class="field__label">Durum</span>
-              <select v-model="form.status" class="select">
-                <option value="open">Açık</option>
-                <option value="closed">Kapalı</option>
-              </select>
-            </label>
+              <SlidingSelect v-model="form.status" :options="statusSelectOptions" aria-label="Durum" />
+            </div>
           </div>
         </div>
       </section>
@@ -314,7 +325,7 @@ onMounted(load);
   gap: 8px;
   margin-top: 4px;
   padding: 5px 10px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-control-sm);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
 }
@@ -326,7 +337,7 @@ onMounted(load);
 
 .suggest-bar__btn {
   padding: 3px 9px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--accent);
   background: var(--accent);
   color: #ffffff;
@@ -344,7 +355,7 @@ onMounted(load);
 .suggest-skills-box {
   margin-top: 10px;
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: var(--surface-2);
   border: 1px solid var(--line);
   display: flex;
@@ -367,7 +378,7 @@ onMounted(load);
 
 .suggest-skill-chip {
   padding: 4px 10px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: 1px dashed var(--accent-border);
   background: var(--surface);
   color: var(--accent);

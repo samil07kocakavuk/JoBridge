@@ -26,7 +26,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <PageHeader title="Araştırma Başvurularım" lead="Akademik fırsatlara yaptığın başvuruları takip et.">
-      <template #actions><router-link to="/research" class="btn btn--primary">Fırsatlara dön</router-link></template>
+      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--primary">Fırsatlara dön</router-link></template>
     </PageHeader>
 
     <div v-if="loading" class="stack-sm">
@@ -35,7 +35,7 @@ onMounted(async () => {
     </div>
 
     <EmptyState v-else-if="!applications.length" title="Henüz araştırma başvurun yok." text="Akademik fırsatları incele ve ilk başvurunu yap.">
-      <router-link to="/research" class="btn btn--primary">Fırsatları incele</router-link>
+      <router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--primary">Fırsatları incele</router-link>
     </EmptyState>
 
     <div v-else class="stack">

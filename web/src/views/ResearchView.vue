@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import EmptyState from '../components/EmptyState.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
 
 const auth = useAuthStore();
 const loading = ref(true);
@@ -16,6 +17,23 @@ const opportunities = ref([]);
 const meta = ref({ fields: [], countries: [], types: [] });
 const savingId = ref('');
 const filters = reactive({ q: '', field: '', country: '', type: '', remote: false });
+
+const fieldSelectOptions = computed(() => [
+  { label: 'Tüm alanlar', value: '' },
+  ...(meta.value.fields ?? []).map((f) => ({ label: f, value: f }))
+]);
+const countrySelectOptions = computed(() => [
+  { label: 'Tüm ülkeler', value: '' },
+  ...(meta.value.countries ?? []).map((c) => ({ label: c, value: c }))
+]);
+const typeSelectOptions = computed(() => [
+  { label: 'Tüm türler', value: '' },
+  ...(meta.value.types ?? []).map((t) => ({ label: t, value: t }))
+]);
+const remoteSelectOptions = [
+  { label: 'Hepsi', value: false },
+  { label: 'Sadece uzaktan', value: true }
+];
 
 const countLabel = computed(() => `${opportunities.value.length} fırsat`);
 
@@ -92,34 +110,22 @@ onMounted(load);
         <span class="field__label">Ara</span>
         <input v-model="filters.q" class="input" placeholder="Başlık, alan veya kurum" @keyup.enter="load" />
       </label>
-      <label class="field">
+      <div class="field">
         <span class="field__label">Alan</span>
-        <select v-model="filters.field" class="select" @change="load">
-          <option value="">Tüm alanlar</option>
-          <option v-for="field in meta.fields" :key="field" :value="field">{{ field }}</option>
-        </select>
-      </label>
-      <label class="field">
+        <SlidingSelect v-model="filters.field" :options="fieldSelectOptions" aria-label="Alan" @change="load" />
+      </div>
+      <div class="field">
         <span class="field__label">Ülke</span>
-        <select v-model="filters.country" class="select" @change="load">
-          <option value="">Tüm ülkeler</option>
-          <option v-for="country in meta.countries" :key="country" :value="country">{{ country }}</option>
-        </select>
-      </label>
-      <label class="field">
+        <SlidingSelect v-model="filters.country" :options="countrySelectOptions" aria-label="Ülke" @change="load" />
+      </div>
+      <div class="field">
         <span class="field__label">Tür</span>
-        <select v-model="filters.type" class="select" @change="load">
-          <option value="">Tüm türler</option>
-          <option v-for="type in meta.types" :key="type" :value="type">{{ type }}</option>
-        </select>
-      </label>
-      <label class="field">
+        <SlidingSelect v-model="filters.type" :options="typeSelectOptions" aria-label="Tür" @change="load" />
+      </div>
+      <div class="field">
         <span class="field__label">Uzaktan</span>
-        <select v-model="filters.remote" class="select" @change="load">
-          <option :value="false">Hepsi</option>
-          <option :value="true">Sadece uzaktan</option>
-        </select>
-      </label>
+        <SlidingSelect v-model="filters.remote" :options="remoteSelectOptions" aria-label="Uzaktan" @change="load" />
+      </div>
       <button type="button" class="btn btn--ghost" @click="clearFilters">Temizle</button>
     </div>
 
@@ -160,7 +166,7 @@ onMounted(load);
           </div>
 
           <div class="cluster" style="flex-wrap: wrap">
-            <span class="pill" :class="item.remote ? 'pill--success' : ''">{{ item.remote ? 'Uzaktan' : 'Ofis' }}</span>
+            <span class="pill" :class="item.remote ? 'pill--success' : ''">{{ item.remote ? 'Uzaktan' : 'İş yerinde' }}</span>
             <span class="pill">{{ item.degreeLevel || 'Seviye belirtilmedi' }}</span>
             <span class="pill">{{ item.language || 'Dil belirtilmedi' }}</span>
             <span class="pill">{{ item.funding || 'Fon belirtilmedi' }}</span>

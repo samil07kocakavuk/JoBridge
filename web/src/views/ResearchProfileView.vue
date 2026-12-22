@@ -4,6 +4,14 @@ import { ElMessage } from 'element-plus';
 import { getResearchProfile, importAcademicWorks, listAcademicWorks, previewAcademicWorks, searchAcademicAuthors, updateResearchProfile } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
+import SlidingSelect from '../components/SlidingSelect.vue';
+
+const degreeLevelOptions = [
+  { label: 'Seç', value: '' },
+  { label: 'Lisans', value: 'Lisans' },
+  { label: 'Yüksek Lisans', value: 'Yüksek Lisans' },
+  { label: 'Doktora', value: 'Doktora' }
+];
 
 const auth = useAuthStore();
 const loading = ref(true);
@@ -147,7 +155,7 @@ async function save() {
 <template>
   <div class="page page--form">
     <PageHeader title="Araştırma Profilim" lead="Akademik fırsat eşleşmelerinde kullanılacak araştırma bilgilerin.">
-      <template #actions><router-link to="/research" class="btn btn--ghost">Fırsatlara dön</router-link></template>
+      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">Fırsatlara dön</router-link></template>
     </PageHeader>
 
     <div v-if="loading" class="stack-sm">
@@ -163,15 +171,10 @@ async function save() {
               <span class="field__label">Araştırma alanı</span>
               <input v-model="form.field" class="input" placeholder="Yapay zeka, robotik, biyoinformatik..." />
             </label>
-            <label class="field">
+            <div class="field">
               <span class="field__label">Derece</span>
-              <select v-model="form.degreeLevel" class="select">
-                <option value="">Seç</option>
-                <option>Lisans</option>
-                <option>Yüksek Lisans</option>
-                <option>Doktora</option>
-              </select>
-            </label>
+              <SlidingSelect v-model="form.degreeLevel" :options="degreeLevelOptions" aria-label="Derece" />
+            </div>
           </div>
           <label class="field">
             <span class="field__label">Araştırma ilgi alanları</span>

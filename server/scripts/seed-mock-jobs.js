@@ -256,7 +256,7 @@ const MOCK_JOBS = [
     skills: ['Node.js', 'TypeScript', 'PostgreSQL', 'MySQL', 'Redis', 'Kafka', 'Docker', 'Kubernetes'],
     snippet: 'Saniyede on binlerce istek karşılayan sipariş ve kampanya servislerinin tasarımı, ölçeklenmesi ve yüksek erişilebilirlik iyileştirmeleri.',
     description: `Rol ve Ekip Hakkında
-Trendyol Checkout & Order Management ekibi içinde, milyonlarca aktif kullanıcının sipariş yaşam döngüsünü yöneten yüksek hacimli servislerin mimarisinden ve geliştirilmesinden sorumlu olacaksınız. Ekibimiz ürün yöneticileri, SRE ve veri mühendisleriyle otonom sprint döngüleriyle çalışır; İstanbul Maslak ofisinden haftada 2 gün hibrit modelle görev yapılmaktadır.
+Trendyol Checkout & Order Management ekibi içinde, milyonlarca aktif kullanıcının sipariş yaşam döngüsünü yöneten yüksek hacimli servislerin mimarisinden ve geliştirilmesinden sorumlu olacaksınız. Ekibimiz ürün yöneticileri, SRE ve veri mühendisleriyle otonom sprint döngüleriyle çalışır; İstanbul Maslak lokasyonumuzda haftada 2 gün iş yerinde hibrit modelle görev yapılmaktadır.
 
 Sorumluluklar
 • Yüksek trafikli Node.js / TypeScript mikroservislerini olay güdümlü (Kafka) mimariyle tasarlamak ve geliştirmek
@@ -321,7 +321,7 @@ Tercih Edilen Artı Nitelikler
 Sunduklarımız ve Yan Haklar
 • Döviz endeksli rekabetçi maaş paketi + hisse opsiyon planı (ESOP)
 • Tam uzaktan çalışma + yılda 2 kez yurt dışı/yurt içi ekip buluşması
-• Ev ofis kurulum desteği, özel sağlık sigortası ve aylık wellbeing ödeneği
+• Uzaktan çalışma ortamı kurulum desteği, özel sağlık sigortası ve aylık wellbeing ödeneği
 
 İşe Alım Süreci
 1. İlk tanışma görüşmesi (30 dk)
@@ -339,7 +339,7 @@ Sunduklarımız ve Yan Haklar
     skills: ['TypeScript', 'Node.js', 'Vue.js', 'PostgreSQL', 'Redis', 'REST API', 'Docker', 'Git'],
     snippet: 'Yatırımcı portalı, portföy raporlama panelleri ve gerçek zamanlı piyasa veri API servislerinin uçtan uca geliştirilmesi.',
     description: `Rol ve Ekip Hakkında
-Midas Wealth & Web Platform ekibinde; BIST ve ABD borsaları için portföy analizi, vergi raporlaması ve kurumsal müşteri panellerini uçtan uca geliştireceksiniz. Ürün odaklı küçük ekipler halinde hızlı iterasyonlarla üretim yapıyoruz. Levent ofisinde haftada 2 gün hibrit çalışıyoruz.
+Midas Wealth & Web Platform ekibinde; BIST ve ABD borsaları için portföy analizi, vergi raporlaması ve kurumsal müşteri panellerini uçtan uca geliştireceksiniz. Ürün odaklı küçük ekipler halinde hızlı iterasyonlarla üretim yapıyoruz. Levent lokasyonumuzda haftada 2 gün iş yerinde hibrit çalışıyoruz.
 
 Sorumluluklar
 • Vue.js & TypeScript arayüzleri ile Node.js backend servislerini tek ürün dikeyinde uçtan uca geliştirmek
@@ -379,7 +379,7 @@ Sunduklarımız ve Yan Haklar
     skills: ['Kubernetes', 'Terraform', 'AWS', 'Docker', 'Linux', 'GitHub Actions', 'Prometheus', 'Grafana'],
     snippet: 'Çok bölgeli Kubernetes kümelerinin Infrastructure-as-Code ile otomasyonu, GitOps ve gelişmiş gözlemlenebilirlik altyapısı.',
     description: `Rol ve Ekip Hakkında
-Cloud4Next Platform ekibi, fintech ve SaaS müşterilerimizin üretim ortamlarını yüksek güvenilirlikle çalıştıran dahili geliştirici platformunu (IDP) inşa eder. İzmir Bayraklı ofisimizde veya İzmir dışından yarı hibrit düzenle çalışabilirsiniz.
+Cloud4Next Platform ekibi, fintech ve SaaS müşterilerimizin üretim ortamlarını yüksek güvenilirlikle çalıştıran dahili geliştirici platformunu (IDP) inşa eder. İzmir Bayraklı lokasyonumuzda veya İzmir dışından yarı hibrit düzenle çalışabilirsiniz.
 
 Sorumluluklar
 • AWS (EKS, RDS, VPC, IAM) altyapısını Terraform ve Terragrunt ile modüler IaC olarak yönetmek
@@ -481,7 +481,7 @@ Tercih Edilen Artı Nitelikler
 Sunduklarımız ve Yan Haklar
 • Rekabetçi maaş + yılda 2 ikramiye + Hepsiburada çalışan alışveriş indirimi
 • Özel sağlık sigortası, yemek ve ulaşım kartı
-• Hibrit (haftada 2 gün ofis) esnek düzen
+• Hibrit (haftada 2 gün iş yerinde) esnek düzen
 
 İşe Alım Süreci
 1. İK ön görüşmesi
@@ -493,13 +493,13 @@ Sunduklarımız ve Yan Haklar
     title: 'Senior Mobile Engineer (iOS Swift / SwiftUI)',
     company: 'Papara Teknoloji',
     city: 'İstanbul',
-    employmentType: 'Tam zamanlı · Ofis',
+    employmentType: 'Tam zamanlı · İş yerinde',
     salary: '125.000 - 160.000 TL',
     postedHoursAgo: 96,
     skills: ['Swift', 'SwiftUI', 'iOS', 'UIKit', 'REST', 'Git', 'GraphQL'],
     snippet: '20 milyondan fazla kullanıcının günlük finansal işlemlerini yaptığı iOS uygulamasının yeni modülleri ve güvenlik katmanları.',
     description: `Rol ve Ekip Hakkında
-Papara Mobile Engineering ekibi, Türkiye'nin en yüksek App Store puanına sahip finans uygulamalarından birini geliştirir. Saniyeler içinde çalışan kullanıcı akışları, biyometrik güvenlik ve pürüzsüz animasyonlar mühendislik kültürümüzün merkezindedir. Üsküdar kampüsümüzde tam zamanlı ofis düzeninde çalışıyoruz.
+Papara Mobile Engineering ekibi, Türkiye'nin en yüksek App Store puanına sahip finans uygulamalarından birini geliştirir. Saniyeler içinde çalışan kullanıcı akışları, biyometrik güvenlik ve pürüzsüz animasyonlar mühendislik kültürümüzün merkezindedir. Üsküdar kampüsümüzde tam zamanlı iş yerinde çalışıyoruz.
 
 Sorumluluklar
 • Swift 6, SwiftUI ve UIKit hibrit mimarisinde yeni bankacılık ve yatırım modülleri geliştirmek
@@ -533,7 +533,7 @@ Sunduklarımız ve Yan Haklar
     title: 'Software Engineer (New Grad / Junior Backend - Java & Go)',
     company: 'Peak Engineering',
     city: 'İstanbul',
-    employmentType: 'Tam zamanlı · Ofis',
+    employmentType: 'Tam zamanlı · İş yerinde',
     salary: '68.000 - 85.000 TL',
     postedHoursAgo: 120,
     skills: ['Java', 'Go', 'SQL', 'MySQL', 'Docker', 'Git', 'REST', 'Algorithms'],
@@ -578,7 +578,7 @@ Sunduklarımız ve Yan Haklar
     skills: ['Java', 'TypeScript', 'Playwright', 'Selenium', 'REST', 'SQL', 'Docker', 'Git'],
     snippet: 'Bankacılık ve kurumsal SaaS projeleri için E2E UI, API sözleşme ve performans test otomasyonu mimarilerinin kurulması.',
     description: `Rol ve Ekip Hakkında
-OBSS Kalite Mühendisliği ekibi olarak, büyük kurumsal müşterilerin sıfır hata toleranslı ödeme ve web platformlarında otomatik test altyapıları kuruyoruz. Manuel testi minimuma indirip CI/CD kapılarını otomatikleştiriyoruz. Ankara Bilkent Cyberpark ofisimizden hibrit çalışıyoruz.
+OBSS Kalite Mühendisliği ekibi olarak, büyük kurumsal müşterilerin sıfır hata toleranslı ödeme ve web platformlarında otomatik test altyapıları kuruyoruz. Manuel testi minimuma indirip CI/CD kapılarını otomatikleştiriyoruz. Ankara Bilkent Cyberpark lokasyonumuzda hibrit çalışıyoruz.
 
 Sorumluluklar
 • Playwright (TypeScript) ve REST Assured / Java ile sürdürülebilir E2E ve API test çerçeveleri geliştirmek
@@ -679,7 +679,7 @@ Tercih Edilen Artı Nitelikler
 
 Sunduklarımız ve Yan Haklar
 • Rekabetçi maaş + yıllık sertifika ve eğitim bütçesi
-• Özel sağlık sigortası, yemek kartı ve Ankara Çankaya hibrit ofis imkanı
+• Özel sağlık sigortası, yemek kartı ve Ankara Çankaya hibrit çalışma imkanı
 • CTF etkinliklerine ve BlackHat/DefCon gibi uluslararası zirvelere katılım desteği
 
 İşe Alım Süreci
@@ -692,7 +692,7 @@ Sunduklarımız ve Yan Haklar
     title: 'Embedded Software Engineer (C / C++ / RTOS)',
     company: 'Aselsan Bilişim Ar-Ge',
     city: 'Ankara',
-    employmentType: 'Tam zamanlı · Ofis',
+    employmentType: 'Tam zamanlı · İş yerinde',
     salary: '95.000 - 130.000 TL',
     postedHoursAgo: 480,
     skills: ['C', 'C++', 'Embedded Systems', 'RTOS', 'Linux', 'CAN', 'Git'],
@@ -931,7 +931,7 @@ Aranan Nitelikler
 
 Sunduklarımız ve Yan Haklar
 • Baz maaş + iki dönem prim + özel sağlık sigortası + eğitim bütçesi
-• Haftada 2 gün Maslak ofis hibrit modeli
+• Haftada 2 gün Maslak iş yerinde hibrit modeli
 
 İşe Alım Süreci
 1. İK ön görüşmesi
