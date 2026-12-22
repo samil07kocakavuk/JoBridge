@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
@@ -117,34 +118,12 @@ export async function startConversation(user, target) {
   return { id, created: true };
 }
 
-export async function listConversations(userId) {
-  const [rows] = await pool.execute(
-    `SELECT
-       c.*,
-       COALESCE(c.job_id, a.job_id) AS resolved_job_id,
-       j.title AS job_title,
-       j.company AS job_company,
-       uc.name AS candidate_name,
-       uc.email AS candidate_email,
-       ucp.photo_path AS candidate_photo,
-       ue.name AS employer_name,
-       ue.email AS employer_email,
-       (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_body,
-       (SELECT created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_at,
-       (SELECT COUNT(*) FROM messages m
-          WHERE m.conversation_id = c.id AND m.sender_id <> ? AND m.read_at IS NULL) AS unread
-     FROM conversations c
-     LEFT JOIN applications a ON a.id = c.application_id
-     LEFT JOIN job_postings j ON j.id = COALESCE(c.job_id, a.job_id)
-     LEFT JOIN users uc ON uc.id = c.candidate_id
-     LEFT JOIN candidate_profiles ucp ON ucp.user_id = c.candidate_id
-     LEFT JOIN users ue ON ue.id = c.employer_id
-     WHERE c.candidate_id = ? OR c.employer_id = ?
-     ORDER BY c.updated_at DESC`,
-    [userId, userId, userId]
-  );
+function companyLogoUrlFor(logoPath) {
+  return logoPath ? `/uploads/company/${path.basename(logoPath)}` : '';
+}
 
-  return rows.map((row) => ({
+function rowToConversation(row) {
+  return {
     id: row.id,
     applicationId: row.application_id,
     jobId: row.resolved_job_id ?? null,
@@ -152,16 +131,168 @@ export async function listConversations(userId) {
     employerId: row.employer_id,
     jobTitle: row.job_title,
     jobCompany: row.job_company,
+    companyName: row.company_name || row.job_company || '',
+    companyLogoUrl: companyLogoUrlFor(row.company_logo_path),
     candidateName: row.candidate_name,
     candidateEmail: row.candidate_email,
-    candidatePhotoUrl: row.candidate_photo ? `/uploads/profile/${row.candidate_photo.split(/[\\/]/).pop()}` : '',
+    candidatePhotoUrl: row.candidate_photo ? `/uploads/profile/${path.basename(row.candidate_photo)}` : '',
+    candidateHeadline: row.candidate_headline || '',
     employerName: row.employer_name,
     employerEmail: row.employer_email,
     lastMessage: row.last_body,
+    lastMessageSenderId: row.last_sender_id ?? null,
     lastMessageAt: toIso(row.last_at),
     unread: Number(row.unread ?? 0),
     updatedAt: toIso(row.updated_at)
-  }));
+  };
+}
+
+const CONVERSATION_SELECT_SQL = `
+  SELECT
+    c.*,
+    COALESCE(c.job_id, a.job_id) AS resolved_job_id,
+    j.title AS job_title,
+    j.company AS job_company,
+    COALESCE(co.name, j.company) AS company_name,
+    COALESCE(
+      co.logo_path,
+      (SELECT c2.logo_path FROM companies c2 WHERE c2.owner_user_id = c.employer_id ORDER BY c2.updated_at DESC LIMIT 1)
+    ) AS company_logo_path,
+    uc.name AS candidate_name,
+    uc.email AS candidate_email,
+    ucp.photo_path AS candidate_photo,
+    ucp.headline AS candidate_headline,
+    ue.name AS employer_name,
+    ue.email AS employer_email,
+    (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
+    (SELECT m.sender_id FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender_id,
+    (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_at,
+    (SELECT COUNT(*) FROM messages m
+      WHERE m.conversation_id = c.id AND m.sender_id <> ? AND m.read_at IS NULL) AS unread
+  FROM conversations c
+  LEFT JOIN applications a ON a.id = c.application_id
+  LEFT JOIN job_postings j ON j.id = COALESCE(c.job_id, a.job_id)
+  LEFT JOIN companies co ON co.id = j.company_id
+  LEFT JOIN users uc ON uc.id = c.candidate_id
+  LEFT JOIN candidate_profiles ucp ON ucp.user_id = c.candidate_id
+  LEFT JOIN users ue ON ue.id = c.employer_id
+`;
+
+export async function previewConversationTarget(user, target) {
+  const input = typeof target === 'string' ? { applicationId: target } : (target ?? {});
+  let applicationId = null;
+  let job = null;
+  let candidateId = null;
+  let employerId = null;
+
+  if (input.applicationId) {
+    const context = await getContext(input.applicationId, user);
+    applicationId = input.applicationId;
+    job = context.job;
+    candidateId = context.application.candidateId;
+    employerId = job.employerId;
+
+    const [existingRows] = await pool.execute(
+      `${CONVERSATION_SELECT_SQL}
+       WHERE c.application_id = ?
+         AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+       LIMIT 1`,
+      [user.sub, applicationId]
+    );
+    if (existingRows[0]) {
+      return { existingId: existingRows[0].id, conversation: rowToConversation(existingRows[0]) };
+    }
+  } else {
+    const jobId = input.jobId;
+    if (!jobId) {
+      throw new AppError('VALIDATION_ERROR', 'Başvuru veya ilan gerekli', 400);
+    }
+    if (user.role !== 'candidate') {
+      throw new AppError('FORBIDDEN', 'İlan üzerinden mesajlaşmayı aday başlatabilir', 403);
+    }
+
+    const existingApp = await applicationsRepository.findByCandidateJob(user.sub, jobId);
+    if (existingApp) {
+      return previewConversationTarget(user, { applicationId: existingApp.id });
+    }
+
+    job = await jobsRepository.findById(jobId);
+    if (!job || job.source !== 'internal' || !job.employerId) {
+      throw new AppError('MESSAGING_UNAVAILABLE', 'Bu ilan için mesajlaşma yok', 400);
+    }
+    candidateId = user.sub;
+    employerId = job.employerId;
+
+    const [existingRows] = await pool.execute(
+      `${CONVERSATION_SELECT_SQL}
+       WHERE c.job_id = ? AND c.candidate_id = ?
+         AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+       LIMIT 1`,
+      [user.sub, jobId, candidateId]
+    );
+    if (existingRows[0]) {
+      return { existingId: existingRows[0].id, conversation: rowToConversation(existingRows[0]) };
+    }
+  }
+
+  const [[candRows], [empRows]] = await Promise.all([
+    pool.execute(
+      `SELECT u.name, u.email, cp.photo_path, cp.headline
+       FROM users u
+       LEFT JOIN candidate_profiles cp ON cp.user_id = u.id
+       WHERE u.id = ? LIMIT 1`,
+      [candidateId]
+    ),
+    pool.execute(
+      `SELECT u.name, u.email,
+         (SELECT logo_path FROM companies WHERE owner_user_id = u.id ORDER BY updated_at DESC LIMIT 1) AS logo_path,
+         (SELECT name FROM companies WHERE owner_user_id = u.id ORDER BY updated_at DESC LIMIT 1) AS company_name
+       FROM users u WHERE u.id = ? LIMIT 1`,
+      [employerId]
+    )
+  ]);
+
+  const cand = candRows[0] ?? {};
+  const emp = empRows[0] ?? {};
+  const companyLogoUrl = job.companyLogoUrl || companyLogoUrlFor(emp.logo_path);
+
+  return {
+    existingId: null,
+    draft: {
+      id: '__draft__',
+      isDraft: true,
+      applicationId,
+      jobId: job.id,
+      candidateId,
+      employerId,
+      jobTitle: job.title,
+      jobCompany: job.company,
+      companyName: job.company || emp.company_name || '',
+      companyLogoUrl,
+      candidateName: cand.name ?? null,
+      candidateEmail: cand.email ?? null,
+      candidatePhotoUrl: cand.photo_path ? `/uploads/profile/${path.basename(cand.photo_path)}` : '',
+      candidateHeadline: cand.headline || '',
+      employerName: emp.name ?? null,
+      employerEmail: emp.email ?? null,
+      lastMessage: null,
+      lastMessageSenderId: null,
+      lastMessageAt: null,
+      unread: 0
+    }
+  };
+}
+
+export async function listConversations(userId) {
+  const [rows] = await pool.execute(
+    `${CONVERSATION_SELECT_SQL}
+     WHERE (c.candidate_id = ? OR c.employer_id = ?)
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+     ORDER BY c.updated_at DESC`,
+    [userId, userId, userId]
+  );
+
+  return rows.map(rowToConversation);
 }
 
 export async function listMessages(userId, conversationId) {
@@ -179,8 +310,8 @@ export async function sendMessage(user, conversationId, body) {
   if (!text) {
     throw new AppError('MESSAGE_EMPTY', 'Mesaj boş olamaz', 400);
   }
-  if (text.length > 4000) {
-    throw new AppError('MESSAGE_TOO_LONG', 'Mesaj 4000 karakteri aşamaz', 400);
+  if (text.length > 2000) {
+    throw new AppError('MESSAGE_TOO_LONG', 'Mesaj 2000 karakteri aşamaz', 400);
   }
 
   const id = crypto.randomUUID();
@@ -226,4 +357,44 @@ export async function markConversationRead(userId, conversationId) {
     [toSqlDate(new Date()), conversationId, userId]
   );
   return { updated: result.affectedRows };
+}
+
+export async function deleteMessage(user, conversationId, messageId) {
+  const conversation = await getConversationForUser(conversationId, user.sub);
+  const [rows] = await pool.execute(
+    'SELECT id, sender_id FROM messages WHERE id = ? AND conversation_id = ? LIMIT 1',
+    [messageId, conversationId]
+  );
+  const target = rows[0];
+  if (!target) {
+    throw new AppError('MESSAGE_NOT_FOUND', 'Mesaj bulunamadı', 404);
+  }
+  if (target.sender_id !== user.sub) {
+    throw new AppError('FORBIDDEN', 'Sadece kendi gönderdiğiniz mesajları silebilirsiniz', 403);
+  }
+
+  await pool.execute(
+    'DELETE FROM messages WHERE id = ? AND conversation_id = ? AND sender_id = ?',
+    [messageId, conversationId, user.sub]
+  );
+
+  const [latestRows] = await pool.execute(
+    'SELECT MAX(created_at) AS latest_at FROM messages WHERE conversation_id = ?',
+    [conversationId]
+  );
+  const latestAt = latestRows[0]?.latest_at ?? null;
+  await pool.execute(
+    'UPDATE conversations SET updated_at = COALESCE(?, created_at) WHERE id = ?',
+    [latestAt ? toSqlDate(latestAt) : null, conversationId]
+  );
+
+  const recipient = conversation.candidate_id === user.sub
+    ? conversation.employer_id
+    : conversation.candidate_id;
+  const payload = { messageId, conversationId };
+
+  publishToUser(recipient, 'message.deleted', payload);
+  publishToUser(user.sub, 'message.deleted', payload);
+
+  return payload;
 }

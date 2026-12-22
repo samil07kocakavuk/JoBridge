@@ -16,6 +16,15 @@ router.get(
 );
 
 router.post(
+  '/preview',
+  asyncHandler(async (req, res) => {
+    const input = startConversationSchema.parse(req.body ?? {});
+    const result = await messagesService.previewConversationTarget(req.user, input);
+    res.json({ data: result });
+  })
+);
+
+router.post(
   '/',
   asyncHandler(async (req, res) => {
     const input = startConversationSchema.parse(req.body ?? {});
@@ -45,6 +54,18 @@ router.post(
   '/:id/read',
   asyncHandler(async (req, res) => {
     const result = await messagesService.markConversationRead(req.user.sub, req.params.id);
+    res.json({ data: result });
+  })
+);
+
+router.delete(
+  '/:id/messages/:messageId',
+  asyncHandler(async (req, res) => {
+    const result = await messagesService.deleteMessage(
+      req.user,
+      req.params.id,
+      req.params.messageId
+    );
     res.json({ data: result });
   })
 );

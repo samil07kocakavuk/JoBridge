@@ -402,6 +402,11 @@ export function startConversation(target) {
   return apiFetch('/conversations', { method: 'POST', body });
 }
 
+export function previewConversationTarget(target) {
+  const body = typeof target === 'string' ? { applicationId: target } : target;
+  return apiFetch('/conversations/preview', { method: 'POST', body });
+}
+
 export function listMessages(conversationId) {
   return apiFetch(`/conversations/${conversationId}/messages`);
 }
@@ -410,6 +415,12 @@ export function sendMessage(conversationId, body) {
   return apiFetch(`/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: { body }
+  });
+}
+
+export function deleteMessage(conversationId, messageId) {
+  return apiFetch(`/conversations/${conversationId}/messages/${messageId}`, {
+    method: 'DELETE'
   });
 }
 

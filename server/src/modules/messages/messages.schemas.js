@@ -10,5 +10,5 @@ export const startConversationSchema = z
   });
 
 export const messageCreateSchema = z.object({
-  body: z.string().trim().min(1, 'Mesaj boş olamaz').max(4000, 'Mesaj çok uzun')
+  body: z.string().trim().min(1, 'Mesaj boş olamaz').max(2000, 'Mesaj 2000 karakteri aşamaz')
 });
