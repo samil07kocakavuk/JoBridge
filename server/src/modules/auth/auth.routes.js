@@ -7,7 +7,8 @@ import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 import { issuePasswordResetCode, resetPasswordWithCode } from './password-reset.service.js';
-import { buildGoogleLoginUrl, issueAuthToken } from './google-auth.service.js';
+import { config } from '../../config.js';
+import { buildGoogleLoginUrl, issueAuthToken, verifyGoogleIdToken } from './google-auth.service.js';
 import { generateUserDataPdf } from './data-export.service.js';
 import { sendDataExportEmail } from '../../integrations/mail/mailer.js';
 
@@ -105,13 +106,46 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
+router.get('/google/config', (req, res) => {
+  res.json({
+    data: {
+      enabled: Boolean(config.google.clientId),
+      clientId: config.google.clientId || null
+    }
+  });
+});
+
 router.get('/google/url', (req, res, next) => {
   try {
     const role = typeof req.query.role === 'string' ? req.query.role : 'candidate';
     const origin = typeof req.query.origin === 'string' ? req.query.origin : req.get('origin') || '';
     const redirect = typeof req.query.redirect === 'string' ? req.query.redirect : '';
-    const url = buildGoogleLoginUrl({ role, origin, redirect });
+    const loginHint = typeof req.query.loginHint === 'string' ? req.query.loginHint : '';
+    const url = buildGoogleLoginUrl({ role, origin, redirect, loginHint });
     res.json({ data: { url } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/google/token', async (req, res, next) => {
+  try {
+    const schema = z.object({
+      credential: z.string().min(10, 'Google doğrulama bileti geçersiz'),
+      role: z.enum(['candidate', 'employer']).optional().default('candidate')
+    });
+    const input = schema.parse(req.body ?? {});
+    const result = await verifyGoogleIdToken({
+      credential: input.credential,
+      role: input.role
+    });
+    res.json({
+      data: {
+        token: result.token,
+        user: publicUser(result.user),
+        googleHint: result.googleHint
+      }
+    });
   } catch (error) {
     next(error);
   }

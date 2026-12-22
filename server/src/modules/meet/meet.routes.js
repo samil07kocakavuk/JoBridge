@@ -202,6 +202,7 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
       });
       const fragment = new URLSearchParams({ google_token: result.token });
       if (result.redirect) fragment.set('redirect', result.redirect);
+      if (result.googleHint) fragment.set('google_hint', JSON.stringify(result.googleHint));
       res.redirect(302, `${result.origin}/login#${fragment.toString()}`);
       return;
     } catch (error) {

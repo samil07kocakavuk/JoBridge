@@ -12,6 +12,7 @@ import { useAuthStore } from './stores/auth';
 import { getMyCompany, getProfile, getUnreadNotificationCount, updateProfile } from './api';
 import { useLocale } from './composables/useLocale';
 import { useTheme } from './composables/useTheme';
+import { syncGoogleHintFromSession } from './composables/useGoogleHint';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
@@ -180,6 +181,7 @@ async function refreshProfileAvatar() {
       const company = await getMyCompany();
       profilePhotoUrl.value = company?.logoUrl || '';
       employerCompanyName.value = company?.name || '';
+      syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
     } catch {
       profilePhotoUrl.value = '';
       employerCompanyName.value = '';
@@ -196,6 +198,7 @@ async function refreshProfileAvatar() {
     const profile = await getProfile();
     profilePhotoUrl.value = profile?.photoUrl || '';
     isSeekingJob.value = profile?.isSeeking !== false;
+    syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   } catch {
     profilePhotoUrl.value = '';
     isSeekingJob.value = true;
@@ -206,6 +209,7 @@ function handleProfileUpdated(event) {
   const detail = event?.detail;
   if (!detail) return;
   profilePhotoUrl.value = detail.photoUrl || detail.logoUrl || '';
+  syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   if (auth.isEmployer && detail.name !== undefined) {
     employerCompanyName.value = detail.name || '';
   }

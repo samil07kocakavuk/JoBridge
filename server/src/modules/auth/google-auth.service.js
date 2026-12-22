@@ -4,6 +4,8 @@ import { google } from 'googleapis';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { usersRepository } from '../users/users.repository.js';
+import { profileService } from '../profile/profile.service.js';
+import { savePhotoFromUrl } from '../profile/profile.storage.js';
 
 const LOGIN_SCOPES = [
   'openid',
@@ -56,11 +58,12 @@ export function issueAuthToken(user) {
   );
 }
 
-export function buildGoogleLoginUrl({ role = 'candidate', origin = '', redirect = '' } = {}) {
+export function buildGoogleLoginUrl({ role = 'candidate', origin = '', redirect = '', loginHint = '' } = {}) {
   const oauth2Client = createOAuthClient();
   const safeRole = role === 'employer' ? 'employer' : 'candidate';
   const safeOrigin = resolveAllowedOrigin(origin);
   const safeRedirect = resolveSafeRedirect(redirect);
+  const safeHint = typeof loginHint === 'string' ? loginHint.trim().toLowerCase() : '';
 
   const state = jwt.sign(
     {
@@ -73,12 +76,18 @@ export function buildGoogleLoginUrl({ role = 'candidate', origin = '', redirect 
     { expiresIn: '10m' }
   );
 
-  return oauth2Client.generateAuthUrl({
+  const authParams = {
     access_type: 'online',
-    prompt: 'select_account',
     scope: LOGIN_SCOPES,
     state
-  });
+  };
+  if (safeHint) {
+    authParams.login_hint = safeHint;
+  } else {
+    authParams.prompt = 'select_account';
+  }
+
+  return oauth2Client.generateAuthUrl(authParams);
 }
 
 export function tryDecodeGoogleLoginState(state) {
@@ -89,6 +98,149 @@ export function tryDecodeGoogleLoginState(state) {
   } catch {
     return null;
   }
+}
+
+function upgradeGooglePictureUrl(rawPicture) {
+  const url = String(rawPicture ?? '').trim();
+  if (!url) return '';
+  return url.replace(/=s\d+-c$/, '=s256-c');
+}
+
+async function syncGoogleCandidateProfile(user, { givenName, familyName, picture }) {
+  if (!user || user.role !== 'candidate') return null;
+
+  try {
+    let profile = await profileService.getProfile(user.id);
+    if (!profile) return null;
+
+    if ((givenName || familyName) && !profile.privacy?.nameParts) {
+      profile = await profileService.updateProfile(user.id, {
+        firstName: givenName || profile.firstName || user.name,
+        lastName: familyName || profile.lastName || ''
+      });
+    }
+
+    if (!profile.photoUrl && picture) {
+      const savedPath = await savePhotoFromUrl(upgradeGooglePictureUrl(picture));
+      if (savedPath) {
+        profile = await profileService.setPhoto(user.id, savedPath, savedPath);
+      }
+    }
+
+    return profile;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveOrCreateGoogleUser({
+  email,
+  verifiedEmail,
+  name,
+  givenName = '',
+  familyName = '',
+  picture = '',
+  role = 'candidate',
+  origin = ''
+}) {
+  const googleEmail = String(email ?? '').trim().toLowerCase();
+  const googleName = String(name ?? '').trim();
+  const cleanGivenName = String(givenName ?? '').trim();
+  const cleanFamilyName = String(familyName ?? '').trim();
+  const cleanPicture = upgradeGooglePictureUrl(picture);
+
+  if (!googleEmail) {
+    throw new AppError(
+      'GOOGLE_EMAIL_MISSING',
+      'Google hesabından e-posta bilgisi alınamadı',
+      400,
+      origin ? { origin } : undefined
+    );
+  }
+
+  let user = await usersRepository.findByEmailWithPassword(googleEmail);
+  if (user) {
+    if (user.isActive === false) {
+      throw new AppError(
+        'ACCOUNT_DISABLED',
+        'Hesap yönetici tarafından kapatıldı',
+        403,
+        origin ? { origin } : undefined
+      );
+    }
+    if (!user.emailVerified && verifiedEmail !== false) {
+      user = await usersRepository.markEmailVerified(user.id);
+    }
+    user = await usersRepository.linkGoogleAccount(user.id);
+  } else {
+    const fallbackName = [cleanGivenName, cleanFamilyName].filter(Boolean).join(' ').trim() || googleEmail.split('@')[0];
+    const displayName = (googleName.length >= 2 ? googleName : fallbackName).slice(0, 100);
+    user = await usersRepository.createWithPassword({
+      id: crypto.randomUUID(),
+      email: googleEmail,
+      role: role === 'employer' ? 'employer' : 'candidate',
+      name: displayName,
+      passwordHash: null,
+      authProvider: 'google'
+    });
+    if (verifiedEmail !== false) {
+      user = await usersRepository.markEmailVerified(user.id);
+    }
+  }
+
+  const profile = await syncGoogleCandidateProfile(user, {
+    givenName: cleanGivenName,
+    familyName: cleanFamilyName,
+    picture: cleanPicture
+  });
+
+  const token = issueAuthToken(user);
+  const firstName =
+    cleanGivenName ||
+    profile?.firstName ||
+    String(googleName || user.name || '').trim().split(/\s+/)[0] ||
+    googleEmail.split('@')[0];
+
+  const googleHint = {
+    email: user.email,
+    name: googleName || user.name || firstName,
+    firstName,
+    picture: cleanPicture || profile?.photoUrl || ''
+  };
+
+  return { token, user, googleHint };
+}
+
+export async function verifyGoogleIdToken({ credential, role = 'candidate' } = {}) {
+  if (!credential || typeof credential !== 'string') {
+    throw new AppError('GOOGLE_TOKEN_MISSING', 'Google kimlik doğrulama bileti gerekli', 400);
+  }
+
+  const oauth2Client = createOAuthClient();
+  let ticket;
+  try {
+    ticket = await oauth2Client.verifyIdToken({
+      idToken: credential,
+      audience: config.google.clientId
+    });
+  } catch {
+    throw new AppError('INVALID_GOOGLE_TOKEN', 'Google kimlik doğrulama bileti doğrulanamadı', 401);
+  }
+
+  const payload = ticket.getPayload();
+  if (!payload) {
+    throw new AppError('INVALID_GOOGLE_TOKEN', 'Google kimlik bilgisi boş döndü', 401);
+  }
+
+  return resolveOrCreateGoogleUser({
+    email: payload.email,
+    verifiedEmail: payload.email_verified,
+    name: payload.name,
+    givenName: payload.given_name,
+    familyName: payload.family_name,
+    picture: payload.picture,
+    role
+  });
 }
 
 export async function completeGoogleLogin({ code, state, error }) {
@@ -113,37 +265,18 @@ export async function completeGoogleLogin({ code, state, error }) {
 
   const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
   const profileResponse = await oauth2.userinfo.get();
-  const googleEmail = String(profileResponse?.data?.email ?? '').trim().toLowerCase();
-  const googleName = String(profileResponse?.data?.name ?? '').trim();
+  const info = profileResponse?.data ?? {};
 
-  if (!googleEmail) {
-    throw new AppError('GOOGLE_EMAIL_MISSING', 'Google hesabından e-posta bilgisi alınamadı', 400, { origin });
-  }
+  const result = await resolveOrCreateGoogleUser({
+    email: info.email,
+    verifiedEmail: info.verified_email,
+    name: info.name,
+    givenName: info.given_name,
+    familyName: info.family_name,
+    picture: info.picture,
+    role: decoded.role,
+    origin
+  });
 
-  let user = await usersRepository.findByEmailWithPassword(googleEmail);
-  if (user) {
-    if (user.isActive === false) {
-      throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403, { origin });
-    }
-    if (!user.emailVerified && profileResponse?.data?.verified_email !== false) {
-      user = await usersRepository.markEmailVerified(user.id);
-    }
-    user = await usersRepository.linkGoogleAccount(user.id);
-  } else {
-    const displayName = googleName.length >= 2 ? googleName.slice(0, 100) : googleEmail.split('@')[0];
-    user = await usersRepository.createWithPassword({
-      id: crypto.randomUUID(),
-      email: googleEmail,
-      role: decoded.role === 'employer' ? 'employer' : 'candidate',
-      name: displayName,
-      passwordHash: null,
-      authProvider: 'google'
-    });
-    if (profileResponse?.data?.verified_email !== false) {
-      user = await usersRepository.markEmailVerified(user.id);
-    }
-  }
-
-  const token = issueAuthToken(user);
-  return { token, origin, redirect };
+  return { token: result.token, googleHint: result.googleHint, origin, redirect };
 }

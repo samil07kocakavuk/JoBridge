@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
-import { login as loginRequest, register as registerRequest, me } from '../api';
+import { login as loginRequest, register as registerRequest, loginWithGoogleToken, me } from '../api';
 import { clearToken, getStoredUser, getToken, setStoredUser, setToken } from '../api/client';
+import { setGoogleHint, syncGoogleHintFromSession } from '../composables/useGoogleHint';
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -21,6 +22,11 @@ export const useAuthStore = defineStore('auth', {
       this.user = data.user;
       setToken(data.token);
       setStoredUser(data.user);
+      if (data.googleHint) {
+        setGoogleHint(data.googleHint);
+      } else {
+        syncGoogleHintFromSession(data.user);
+      }
     },
 
     async login(email, password) {
@@ -33,10 +39,17 @@ export const useAuthStore = defineStore('auth', {
       this.setSession(data);
     },
 
-    async completeExternalLogin(token) {
+    async completeExternalLogin(token, googleHint = null) {
       this.token = token;
       setToken(token);
+      if (googleHint) setGoogleHint(googleHint);
       await this.refreshMe();
+    },
+
+    async completeGoogleTokenLogin({ credential, role = 'candidate' }) {
+      const data = await loginWithGoogleToken({ credential, role });
+      this.setSession(data);
+      return data;
     },
 
     async refreshMe() {
@@ -44,6 +57,7 @@ export const useAuthStore = defineStore('auth', {
       // JWT uses `sub`; the UI contract uses `id`.
       this.user = { ...user, id: user.id ?? user.sub };
       setStoredUser(this.user);
+      syncGoogleHintFromSession(this.user);
     },
 
     logout() {
