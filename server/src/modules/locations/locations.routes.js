@@ -145,7 +145,9 @@ router.get('/cities', (req, res) => {
     return res.json({ cities: [] });
   }
   if (country.isoCode === 'TR') {
-    const cities = regionName ? TURKEY_REGIONS[regionName] || [] : [];
+    const cities = regionName
+      ? TURKEY_REGIONS[regionName] || []
+      : Object.values(TURKEY_REGIONS).flat();
     return res.json({ cities: sortTr(cities) });
   }
   const states = State.getStatesOfCountry(country.isoCode);
