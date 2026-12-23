@@ -34,7 +34,8 @@ export const interviewScheduleSchema = z
 
 export const applicationStatusSchema = z.object({
   status: z.enum(['shortlisted', 'rejected', 'interview']),
-  interview: interviewScheduleSchema.optional()
+  interview: interviewScheduleSchema.optional(),
+  rejectionReason: z.string().trim().max(1000, 'Açıklama çok uzun').nullable().optional()
 });
 
 export const applicationMetaSchema = z.object({

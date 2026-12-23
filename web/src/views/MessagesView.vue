@@ -1,8 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+  blockConversationCandidate,
   deleteMessage as deleteMessageRequest,
   getConversationCandidateProfile,
   listConversations,
@@ -10,7 +11,8 @@ import {
   markConversationRead,
   previewConversationTarget,
   sendMessage,
-  startConversation
+  startConversation,
+  unblockConversationCandidate
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
@@ -579,7 +581,61 @@ async function openCandidateProfile(conv) {
   }
 }
 
+const blockingBusy = ref(false);
+
+async function toggleBlockCandidate(conv) {
+  if (!auth.isEmployer || !conv?.id || conv.id === '__draft__' || blockingBusy.value) return;
+
+  if (conv.isBlockedByEmployer) {
+    blockingBusy.value = true;
+    try {
+      await unblockConversationCandidate(conv.id);
+      ElMessage.success('Adayın engeli kaldırıldı');
+      await loadConversations();
+    } catch (error) {
+      ElMessage.error(error.message || 'Engel kaldırılamadı');
+    } finally {
+      blockingBusy.value = false;
+    }
+    return;
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `"${otherName(conv)}" mesaj üzerinden engellenecek ve yeni mesaj gönderemeyecek. Devam edilsin mi?`,
+      'Adayı engelle',
+      {
+        confirmButtonText: 'Engelle',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    );
+  } catch {
+    return;
+  }
+
+  blockingBusy.value = true;
+  try {
+    await blockConversationCandidate(conv.id);
+    ElMessage.success('Aday engellendi');
+    await loadConversations();
+  } catch (error) {
+    ElMessage.error(error.message || 'Aday engellenemedi');
+  } finally {
+    blockingBusy.value = false;
+  }
+}
+
 function handleRealtime({ event, data }) {
+  if (event === 'conversation.updated' && data?.conversationId) {
+    const target = conversations.value.find((item) => item.id === data.conversationId);
+    if (target) {
+      target.isBlockedByEmployer = Boolean(data.isBlockedByEmployer);
+      target.blockedAt = data.blockedAt ?? null;
+    }
+    return;
+  }
   if (event === 'message.deleted' && data?.messageId) {
     applyMessageRemoval(data.messageId, data.conversationId);
     return;
@@ -761,15 +817,33 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <button
-              v-if="auth.isEmployer"
-              type="button"
-              class="btn btn--sm btn--ghost"
-              style="margin-left: auto; flex-shrink: 0"
-              @click="openCandidateProfile(selected)"
-            >
-              Profili gör
-            </button>
+            <div v-if="auth.isEmployer" style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0">
+              <button
+                v-if="selected.isBlockedByEmployer"
+                type="button"
+                class="btn btn--sm btn--ghost"
+                :disabled="blockingBusy"
+                @click="toggleBlockCandidate(selected)"
+              >
+                Engeli kaldır
+              </button>
+              <button
+                v-else-if="selected.applicationStatus === 'rejected'"
+                type="button"
+                class="btn btn--sm btn--danger"
+                :disabled="blockingBusy"
+                @click="toggleBlockCandidate(selected)"
+              >
+                Engelle
+              </button>
+              <button
+                type="button"
+                class="btn btn--sm btn--ghost"
+                @click="openCandidateProfile(selected)"
+              >
+                Profili gör
+              </button>
+            </div>
           </header>
 
           <div
@@ -873,7 +947,24 @@ onBeforeUnmount(() => {
             </TransitionGroup>
           </div>
 
-          <form ref="composeBarRef" class="message-compose" @submit.prevent="send">
+          <div
+            v-if="selected.isBlockedByEmployer"
+            ref="composeBarRef"
+            class="message-compose"
+            style="justify-content: center"
+          >
+            <div class="composer-box" style="justify-content: center; padding: 10px 14px; text-align: center">
+              <span class="muted small">
+                {{
+                  auth.isEmployer
+                    ? 'Bu aday engellendi. Mesajlaşmaya devam etmek için yukarıdan engeli kaldırabilirsiniz.'
+                    : 'İşveren bu sohbeti engellediği için yeni mesaj gönderemezsiniz.'
+                }}
+              </span>
+            </div>
+          </div>
+
+          <form v-else ref="composeBarRef" class="message-compose" @submit.prevent="send">
             <div ref="composerBoxRef" class="composer-box" :class="{ 'is-expanded': composerExpanded }">
               <div class="composer-ruler-clip" aria-hidden="true">
                 <div ref="inlineRulerRef" class="composer-inline-ruler">{{ body || ' ' }}</div>

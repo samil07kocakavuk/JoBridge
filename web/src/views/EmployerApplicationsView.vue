@@ -1,8 +1,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
-import { listEmployerApplications } from '../api';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  listEmployerApplications,
+  listEmployerApplicationTrash,
+  moveApplicationToTrash,
+  permanentlyDeleteApplication,
+  restoreApplicationFromTrash
+} from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -10,7 +16,10 @@ import SlidingSelect from '../components/SlidingSelect.vue';
 
 const router = useRouter();
 const applications = ref([]);
+const trashItems = ref([]);
+const viewMode = ref('active');
 const loading = ref(true);
+const busyId = ref('');
 const status = ref('');
 const search = ref('');
 const jobFilter = ref('');
@@ -67,11 +76,86 @@ function formatDate(value) {
 async function load() {
   loading.value = true;
   try {
-    applications.value = await listEmployerApplications();
+    const [activeList, trashList] = await Promise.all([
+      listEmployerApplications(),
+      listEmployerApplicationTrash().catch(() => [])
+    ]);
+    applications.value = activeList;
+    trashItems.value = trashList;
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleMoveToTrash(application) {
+  if (busyId.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `"${application.candidateName || 'Aday'}" başvurusu çöp kutusuna taşınacak ve 30 gün boyunca burada saklanacak. Devam edilsin mi?`,
+      'Çöp kutusuna taşı',
+      {
+        confirmButtonText: 'Çöp kutusuna taşı',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    );
+  } catch {
+    return;
+  }
+  busyId.value = application.id;
+  try {
+    await moveApplicationToTrash(application.id);
+    ElMessage.success('Başvuru çöp kutusuna taşındı');
+    await load();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    busyId.value = '';
+  }
+}
+
+async function handleRestore(application) {
+  if (busyId.value) return;
+  busyId.value = application.id;
+  try {
+    await restoreApplicationFromTrash(application.id);
+    ElMessage.success('Başvuru geri yüklendi');
+    await load();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    busyId.value = '';
+  }
+}
+
+async function handlePermanentDelete(application) {
+  if (busyId.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `"${application.candidateName || 'Aday'}" başvurusu kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?`,
+      'Kalıcı olarak sil',
+      {
+        confirmButtonText: 'Kalıcı sil',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    );
+  } catch {
+    return;
+  }
+  busyId.value = application.id;
+  try {
+    await permanentlyDeleteApplication(application.id);
+    ElMessage.success('Başvuru kalıcı olarak silindi');
+    await load();
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    busyId.value = '';
   }
 }
 
@@ -80,12 +164,16 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="Başvurular"
-      lead="Tüm ilanlarındaki adayları tek yerde incele. Karnesini aç, mesaj gönder veya mülakata al."
-    >
+    <PageHeader>
       <template #actions>
-        <router-link to="/employer/jobs" class="btn btn--ghost">İlanlarım</router-link>
+        <button
+          type="button"
+          class="btn"
+          :class="viewMode === 'trash' ? 'btn--primary' : 'btn--ghost'"
+          @click="viewMode = viewMode === 'trash' ? 'active' : 'trash'"
+        >
+          {{ viewMode === 'trash' ? 'Başvurulara dön' : `Çöp Kutusu${trashItems.length ? ` (${trashItems.length})` : ''}` }}
+        </button>
         <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan</router-link>
       </template>
     </PageHeader>
@@ -116,6 +204,82 @@ onMounted(load);
         </div>
       </div>
 
+      <template v-if="viewMode === 'trash'">
+        <p class="muted small" style="margin: 0 0 12px">
+          Reddedilip silinen başvurular 30 gün boyunca çöp kutusunda saklanır; süre dolunca otomatik olarak kalıcı silinir.
+        </p>
+
+        <EmptyState
+          v-if="!trashItems.length"
+          index="ÇÖP"
+          title="Çöp kutusu boş."
+          text="Reddedilip silinen başvurular 30 gün boyunca burada tutulur."
+        >
+          <button type="button" class="btn btn--ghost" @click="viewMode = 'active'">Başvurulara dön</button>
+        </EmptyState>
+
+        <div v-else class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Aday</th>
+                <th>İlan</th>
+                <th>Silinme Tarihi</th>
+                <th>Kalan Süre</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in trashItems" :key="item.id">
+                <td>
+                  <div class="application-person">
+                    <img
+                      v-if="item.candidatePhotoUrl"
+                      :src="item.candidatePhotoUrl"
+                      alt="Aday fotoğrafı"
+                      class="person-avatar person-avatar--xs"
+                    />
+                    <div>
+                      <span class="application-person__name">{{ item.candidateName || 'Aday' }}</span>
+                      <span class="table-sub">{{ item.candidateEmail }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span>{{ item.jobTitle }}</span>
+                  <span class="table-sub">{{ item.jobCompany }} · {{ item.jobCity || 'Uzaktan' }}</span>
+                </td>
+                <td>{{ formatDate(item.deletedAt) }}</td>
+                <td>
+                  <span class="pill pill--muted">{{ item.remainingDays }} gün kaldı</span>
+                </td>
+                <td class="employer-app-actions-cell">
+                  <div class="employer-app-actions">
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="busyId === item.id"
+                      @click="handleRestore(item)"
+                    >
+                      Geri yükle
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--danger"
+                      :disabled="busyId === item.id"
+                      @click="handlePermanentDelete(item)"
+                    >
+                      Kalıcı sil
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <template v-else>
       <div class="filter-row">
         <label class="field">
           <span class="field__label">Ara</span>
@@ -209,12 +373,24 @@ onMounted(load);
                   >
                     Mülakat
                   </router-link>
+                  <button
+                    v-if="application.status === 'rejected'"
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    title="Çöp kutusuna taşı"
+                    aria-label="Çöp kutusuna taşı"
+                    :disabled="busyId === application.id"
+                    @click="handleMoveToTrash(application)"
+                  >
+                    Sil
+                  </button>
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+      </template>
     </template>
   </div>
 </template>

@@ -24,6 +24,42 @@ router.get(
 );
 
 router.get(
+  '/employer/trash',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const items = await applicationsService.listTrashForEmployer(req.user.sub);
+    res.json({ data: items, meta: { retentionDays: applicationsService.APPLICATION_TRASH_RETENTION_DAYS } });
+  })
+);
+
+router.post(
+  '/:id/trash',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const application = await applicationsService.moveApplicationToTrash(req.user.sub, req.params.id);
+    res.json({ data: application });
+  })
+);
+
+router.post(
+  '/:id/restore',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const application = await applicationsService.restoreApplicationFromTrash(req.user.sub, req.params.id);
+    res.json({ data: application });
+  })
+);
+
+router.delete(
+  '/:id/permanent',
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const result = await applicationsService.permanentlyDeleteApplication(req.user.sub, req.params.id);
+    res.json({ data: result });
+  })
+);
+
+router.get(
   '/',
   requireRole('candidate'),
   asyncHandler(async (req, res) => {
@@ -124,12 +160,13 @@ router.patch(
   '/:id/status',
   requireRole('employer'),
   asyncHandler(async (req, res) => {
-    const { status, interview } = applicationStatusSchema.parse(req.body);
+    const { status, interview, rejectionReason } = applicationStatusSchema.parse(req.body);
     const application = await applicationsService.updateApplicationStatus(
       req.user.sub,
       req.params.id,
       status,
-      interview
+      interview,
+      rejectionReason
     );
     res.json({ data: application });
   })

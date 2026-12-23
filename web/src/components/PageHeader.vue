@@ -9,7 +9,7 @@ defineProps({
   <header class="page-head">
     <div class="page-head__copy">
       <slot name="title">
-        <h1>{{ title }}</h1>
+        <h1 v-if="title">{{ title }}</h1>
       </slot>
       <p v-if="lead" class="lede">{{ lead }}</p>
       <slot name="meta"></slot>

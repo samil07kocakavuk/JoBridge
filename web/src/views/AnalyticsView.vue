@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getAnalyticsOverview } from '../api';
-import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const loading = ref(true);
@@ -44,11 +43,6 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="Analitik"
-      lead="Şehir × yetkinlik talebi, dönüşüm hunisi ve en çok aranan yetkinlikler."
-    />
-
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>

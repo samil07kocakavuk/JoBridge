@@ -434,6 +434,14 @@ export function getConversationCandidateProfile(conversationId) {
   return apiFetch(`/conversations/${conversationId}/candidate-profile`);
 }
 
+export function blockConversationCandidate(conversationId) {
+  return apiFetch(`/conversations/${encodeURIComponent(conversationId)}/block`, { method: 'POST' });
+}
+
+export function unblockConversationCandidate(conversationId) {
+  return apiFetch(`/conversations/${encodeURIComponent(conversationId)}/block`, { method: 'DELETE' });
+}
+
 export function sendMessage(conversationId, body) {
   return apiFetch(`/conversations/${conversationId}/messages`, {
     method: 'POST',
@@ -568,6 +576,22 @@ export function listEmployerApplications() {
   return apiFetch('/applications/employer');
 }
 
+export function listEmployerApplicationTrash() {
+  return apiFetch('/applications/employer/trash');
+}
+
+export function moveApplicationToTrash(id) {
+  return apiFetch(`/applications/${encodeURIComponent(id)}/trash`, { method: 'POST' });
+}
+
+export function restoreApplicationFromTrash(id) {
+  return apiFetch(`/applications/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+}
+
+export function permanentlyDeleteApplication(id) {
+  return apiFetch(`/applications/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' });
+}
+
 export function listApplications() {
   return apiFetch('/applications');
 }
@@ -576,8 +600,10 @@ export function listApplicants(jobId) {
   return apiFetch(`/jobs/${jobId}/applicants`);
 }
 
-export function updateApplicationStatus(id, status, interview) {
-  const body = interview ? { status, interview } : { status };
+export function updateApplicationStatus(id, status, interview, rejectionReason) {
+  const body = { status };
+  if (interview) body.interview = interview;
+  if (rejectionReason !== undefined) body.rejectionReason = rejectionReason;
   return apiFetch(`/applications/${id}/status`, { method: 'PATCH', body });
 }
 
