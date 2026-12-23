@@ -1,7 +1,14 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { deleteCompanyLogo, getMyCompany, updateMyCompany, uploadCompanyLogo } from '../api';
+import {
+  deleteCompanyLogo,
+  getMyCompany,
+  listLocationCities,
+  listLocationDistricts,
+  updateMyCompany,
+  uploadCompanyLogo
+} from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
@@ -27,6 +34,34 @@ const photoDragOver = ref(false);
 const cropBounds = reactive({ width: 0, height: 0 });
 const crop = reactive({ x: 0, y: 0, size: 160 });
 let cropDragState = null;
+
+const logoCardRef = ref(null);
+const identityCardRef = ref(null);
+const aboutCardRef = ref(null);
+const locationCardRef = ref(null);
+const contactCardRef = ref(null);
+const linksCardRef = ref(null);
+
+const sectionRefMap = {
+  logo: logoCardRef,
+  identity: identityCardRef,
+  about: aboutCardRef,
+  location: locationCardRef,
+  contact: contactCardRef,
+  links: linksCardRef
+};
+
+async function openAndScrollTo(card) {
+  startEditing(card);
+  await nextTick();
+  const el = sectionRefMap[card]?.value;
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const focusable = el.querySelector('input:not([type="hidden"]):not([type="file"]), textarea');
+  if (focusable?.focus) {
+    window.setTimeout(() => focusable.focus({ preventScroll: true }), 260);
+  }
+}
 
 function resetLogoEditorState() {
   if (cropLocalObjectUrl.value) {
@@ -169,6 +204,7 @@ const form = reactive({
   foundedYear: '',
   about: '',
   city: '',
+  district: '',
   address: '',
   email: '',
   phone: '',
@@ -177,6 +213,43 @@ const form = reactive({
   githubUrl: '',
   customLinks: []
 });
+
+const cityOptions = ref([]);
+const districtOptions = ref([]);
+const citySelectOptions = computed(() =>
+  cityOptions.value.map((item) => ({ value: item, label: item }))
+);
+const districtSelectOptions = computed(() =>
+  districtOptions.value.map((item) => ({ value: item, label: item }))
+);
+
+async function loadTurkeyCities() {
+  if (cityOptions.value.length) return;
+  try {
+    const res = await listLocationCities('Türkiye', '');
+    cityOptions.value = res?.cities || [];
+  } catch {
+    cityOptions.value = [];
+  }
+}
+
+async function loadDistrictsForCity(cityName) {
+  if (!cityName) {
+    districtOptions.value = [];
+    return;
+  }
+  try {
+    const res = await listLocationDistricts('Türkiye', cityName);
+    districtOptions.value = res?.districts || [];
+  } catch {
+    districtOptions.value = [];
+  }
+}
+
+async function onCityChange(val) {
+  form.district = '';
+  await loadDistrictsForCity(val);
+}
 
 function fillForm(data) {
   if (!data) return;
@@ -187,6 +260,7 @@ function fillForm(data) {
   form.foundedYear = data.foundedYear ? String(data.foundedYear) : '';
   form.about = data.about ?? '';
   form.city = data.city ?? '';
+  form.district = data.district ?? '';
   form.address = data.address ?? '';
   form.email = data.email ?? '';
   form.phone = data.phone ?? '';
@@ -219,6 +293,9 @@ function startEditing(card) {
     if (company.value?.logoUrl) {
       cropPreviewUrl.value = company.value.logoUrl;
     }
+  } else if (card === 'location') {
+    loadTurkeyCities();
+    loadDistrictsForCity(form.city);
   }
   editingCard.value = card;
 }
@@ -250,7 +327,7 @@ async function saveCard(card) {
     } else if (card === 'about') {
       payload = { about: form.about };
     } else if (card === 'location') {
-      payload = { city: form.city.trim(), address: form.address.trim() };
+      payload = { city: form.city.trim(), district: form.district.trim(), address: form.address.trim() };
     } else if (card === 'contact') {
       payload = { email: form.email.trim(), phone: form.phone.trim() };
     } else if (card === 'links') {
@@ -359,7 +436,7 @@ async function clearCompanySection(card, label) {
     if (card === 'about') {
       payload = { about: '' };
     } else if (card === 'location') {
-      payload = { city: '', address: '' };
+      payload = { city: '', district: '', address: '' };
     } else if (card === 'contact') {
       payload = { email: '', phone: '' };
     } else if (card === 'links') {
@@ -395,6 +472,7 @@ async function resetAllCompanyData() {
       foundedYear: null,
       about: '',
       city: '',
+      district: '',
       address: '',
       email: '',
       phone: '',
@@ -432,7 +510,9 @@ async function removeLogo() {
   }
 }
 
-const hasLocationInfo = computed(() => Boolean(company.value?.city || company.value?.address));
+const hasLocationInfo = computed(() =>
+  Boolean(company.value?.city || company.value?.district || company.value?.address)
+);
 const hasContactInfo = computed(() => Boolean(company.value?.email || company.value?.phone));
 const hasLinksInfo = computed(() =>
   Boolean(
@@ -444,12 +524,12 @@ const hasLinksInfo = computed(() =>
 );
 
 const checklist = computed(() => [
-  { key: 'logo', label: 'Şirket logosu ekle', done: Boolean(company.value?.logoUrl), action: () => startEditing('logo') },
-  { key: 'identity', label: 'Sektör ve sloganı tamamla', done: Boolean(company.value?.industry && company.value?.tagline), action: () => startEditing('identity') },
-  { key: 'about', label: 'Şirket hakkında yaz', done: Boolean(company.value?.about), action: () => startEditing('about') },
-  { key: 'location', label: 'Şehir ve adres ekle', done: Boolean(company.value?.city), action: () => startEditing('location') },
-  { key: 'contact', label: 'İletişim bilgisi ekle', done: hasContactInfo.value, action: () => startEditing('contact') },
-  { key: 'links', label: 'Web sitesi veya sosyal bağlantı ekle', done: hasLinksInfo.value, action: () => startEditing('links') }
+  { key: 'logo', label: 'Şirket logosu ekle', done: Boolean(company.value?.logoUrl), action: () => openAndScrollTo('logo') },
+  { key: 'identity', label: 'Sektör ve sloganı tamamla', done: Boolean(company.value?.industry && company.value?.tagline), action: () => openAndScrollTo('identity') },
+  { key: 'about', label: 'Şirket hakkında yaz', done: Boolean(company.value?.about), action: () => openAndScrollTo('about') },
+  { key: 'location', label: 'Şehir ve adres ekle', done: Boolean(company.value?.city), action: () => openAndScrollTo('location') },
+  { key: 'contact', label: 'İletişim bilgisi ekle', done: hasContactInfo.value, action: () => openAndScrollTo('contact') },
+  { key: 'links', label: 'Web sitesi veya sosyal bağlantı ekle', done: hasLinksInfo.value, action: () => openAndScrollTo('links') }
 ]);
 
 const completedCount = computed(() => checklist.value.filter((item) => item.done).length);
@@ -481,7 +561,7 @@ onMounted(load);
     <div v-else-if="company" class="split split--profile">
       <div class="stack">
         <!-- Kimlik & Logo -->
-        <section class="identity-hero" :class="{ 'identity-hero--editing': editingCard === 'identity' || editingCard === 'logo' }">
+        <section ref="logoCardRef" class="identity-hero" :class="{ 'identity-hero--editing': editingCard === 'identity' || editingCard === 'logo' }">
           <input
             ref="logoInputRef"
             type="file"
@@ -628,7 +708,7 @@ onMounted(load);
         </section>
 
         <!-- Şirket Bilgileri -->
-        <section class="identity-hero" :class="{ 'identity-hero--editing': editingCard === 'identity' }">
+        <section ref="identityCardRef" class="identity-hero" :class="{ 'identity-hero--editing': editingCard === 'identity' }">
           <button
             v-if="editingCard === 'identity'"
             type="button"
@@ -717,7 +797,7 @@ onMounted(load);
         </section>
 
         <!-- Şirket Hakkında -->
-        <section class="identity-hero summary-hero" :class="{ 'identity-hero--editing': editingCard === 'about' }">
+        <section ref="aboutCardRef" class="identity-hero summary-hero" :class="{ 'identity-hero--editing': editingCard === 'about' }">
           <button
             v-if="editingCard === 'about'"
             type="button"
@@ -806,7 +886,7 @@ onMounted(load);
         </section>
 
         <!-- Konum -->
-        <section class="identity-hero address-hero" :class="{ 'identity-hero--editing': editingCard === 'location' }">
+        <section ref="locationCardRef" class="identity-hero address-hero" :class="{ 'identity-hero--editing': editingCard === 'location' }">
           <button
             v-if="editingCard === 'location'"
             type="button"
@@ -880,7 +960,11 @@ onMounted(load);
                     <dt>Şehir</dt>
                     <dd>{{ company.city }}</dd>
                   </div>
-                  <div v-if="company.address" class="profile-kv">
+                  <div v-if="company.district" class="profile-kv">
+                    <dt>İlçe</dt>
+                    <dd>{{ company.district }}</dd>
+                  </div>
+                  <div v-if="company.address" class="profile-kv profile-kv--full">
                     <dt>Adres</dt>
                     <dd>{{ company.address }}</dd>
                   </div>
@@ -891,11 +975,33 @@ onMounted(load);
             <form v-else class="stack" @submit.prevent="saveCard('location')">
               <span class="field__label">Konum &amp; İş Yeri Adresi</span>
               <div class="field-grid">
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Şehir</span>
-                  <input v-model="form.city" class="input" maxlength="100" placeholder="İstanbul" />
-                </label>
-                <label class="field">
+                  <el-select-v2
+                    v-model="form.city"
+                    :options="citySelectOptions"
+                    filterable
+                    clearable
+                    placeholder="Şehir seçin"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                    @change="onCityChange"
+                  />
+                </div>
+                <div class="field">
+                  <span class="field__label">İlçe</span>
+                  <el-select-v2
+                    v-model="form.district"
+                    :options="districtSelectOptions"
+                    filterable
+                    clearable
+                    :disabled="!form.city"
+                    :placeholder="form.city ? 'İlçe seçin' : 'Önce şehir seçin'"
+                    no-match-text="Sonuç bulunamadı"
+                    style="width: 100%"
+                  />
+                </div>
+                <label class="field profile-kv--full">
                   <span class="field__label">Açık Adres</span>
                   <input v-model="form.address" class="input" maxlength="300" placeholder="Maslak Mah. ..." />
                 </label>
@@ -911,7 +1017,7 @@ onMounted(load);
         </section>
 
         <!-- İletişim -->
-        <section class="identity-hero contact-hero" :class="{ 'identity-hero--editing': editingCard === 'contact' }">
+        <section ref="contactCardRef" class="identity-hero contact-hero" :class="{ 'identity-hero--editing': editingCard === 'contact' }">
           <button
             v-if="editingCard === 'contact'"
             type="button"
@@ -1016,7 +1122,7 @@ onMounted(load);
         </section>
 
         <!-- Bağlantılar -->
-        <section class="identity-hero links-hero" :class="{ 'identity-hero--editing': editingCard === 'links' }">
+        <section ref="linksCardRef" class="identity-hero links-hero" :class="{ 'identity-hero--editing': editingCard === 'links' }">
           <button
             v-if="editingCard === 'links'"
             type="button"
@@ -1211,7 +1317,11 @@ onMounted(load);
               :class="{ 'is-done': item.done }"
               @click="item.action()"
             >
-              <span class="profile-todo-box" aria-hidden="true">{{ item.done ? '✓' : '' }}</span>
+              <span class="profile-todo-box" aria-hidden="true">
+                <svg v-if="item.done" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
               <span class="profile-todo-label">{{ item.label }}</span>
             </button>
           </div>
@@ -1928,7 +2038,13 @@ onMounted(load);
   border: 1.5px solid var(--line-strong);
   display: grid;
   place-items: center;
+  line-height: 1;
+  overflow: hidden;
   transition: background 150ms ease, border-color 150ms ease;
+}
+
+.profile-todo-box svg {
+  display: block;
 }
 
 .profile-todo-item.is-done .profile-todo-box {

@@ -18,6 +18,7 @@ export const companyUpdateSchema = z.object({
     ])
     .optional(),
   city: z.string().trim().max(100).optional(),
+  district: z.string().trim().max(100).optional(),
   address: z.string().trim().max(300).optional(),
   email: z
     .union([z.string().trim().email('Geçerli bir e-posta gir').max(255), z.literal(''), z.null()])
