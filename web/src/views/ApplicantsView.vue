@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   getJob,
   getMeetOauthUrl,
@@ -114,9 +114,29 @@ async function load() {
 }
 
 async function setStatus(applicant, status) {
+  let rejectionReason;
+  if (status === 'rejected') {
+    try {
+      const promptRes = await ElMessageBox.prompt(
+        'İsterseniz adaya gösterilecek kısa bir reddetme açıklaması yazabilirsiniz (isteğe bağlı).',
+        'Başvuruyu reddet',
+        {
+          confirmButtonText: 'Reddet',
+          cancelButtonText: 'Vazgeç',
+          inputType: 'textarea',
+          inputPlaceholder: 'Örn. Bu pozisyon için daha fazla üretim deneyimi arıyoruz.',
+          inputValue: applicant?.rejectionReason || ''
+        }
+      );
+      rejectionReason = String(promptRes?.value ?? '').trim() || null;
+    } catch {
+      return;
+    }
+  }
+
   updatingId.value = applicant.id;
   try {
-    await updateApplicationStatus(applicant.id, status);
+    await updateApplicationStatus(applicant.id, status, undefined, rejectionReason);
     ElMessage.success('Başvuru durumu güncellendi');
     if (status === 'interview') {
       router.push({ name: 'meet', query: { applicationId: applicant.id } });
@@ -223,10 +243,7 @@ onMounted(async () => {
     </div>
 
     <template v-else-if="job">
-      <PageHeader
-        title="İlan Başvuranları"
-        :lead="`${job.title} · ${job.company} — Bu ilana özel adaylar uyum skoruna göre sıralanır.`"
-      >
+      <PageHeader>
         <template #meta>
           <div class="page-head__meta">
             <span>{{ applicants.length }} aday</span>

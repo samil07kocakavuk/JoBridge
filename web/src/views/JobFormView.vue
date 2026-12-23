@@ -241,10 +241,7 @@ onMounted(load);
 
 <template>
   <div class="page page--form">
-    <PageHeader
-      :title="isEdit ? 'İlan düzenle' : 'Yeni ilan'"
-      lead="İlan bilgilerini gir ve yayınla; başvuruları uyum skoruna göre değerlendirebilirsin."
-    >
+    <PageHeader>
       <template #actions>
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">Geri</button>
       </template>

@@ -150,6 +150,20 @@ onMounted(load);
             </div>
 
             <div
+              v-if="application.status === 'rejected' && application.rejectionReason"
+              style="
+                margin-top: 12px;
+                padding: 10px 12px;
+                border-radius: var(--radius-control);
+                border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 28%, var(--line));
+                background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent);
+              "
+            >
+              <span class="field__label" style="margin-bottom: 4px; display: block">İşveren açıklaması</span>
+              <p class="small" style="margin: 0; white-space: pre-line">{{ application.rejectionReason }}</p>
+            </div>
+
+            <div
               v-if="application.interview?.meetLink"
               style="
                 margin-top: 12px;

@@ -39,11 +39,13 @@ function rowToApplication(row) {
     modelVersion: row.model_version,
     cvSnapshot: parseJson(row.cv_snapshot, null),
     employerNote: row.employer_note ?? '',
+    rejectionReason: row.rejection_reason ?? '',
     employerRating: row.employer_rating == null ? null : Number(row.employer_rating),
     technicalScore: row.technical_score == null ? null : Number(row.technical_score),
     technicalVerifiedAt: toIso(row.technical_verified_at),
     appliedAt: toIso(row.applied_at),
-    updatedAt: toIso(row.updated_at)
+    updatedAt: toIso(row.updated_at),
+    deletedAt: toIso(row.deleted_at)
   };
 }
 
@@ -93,7 +95,7 @@ async function findByCandidateJob(candidateId, jobId) {
 
 async function listByCandidate(candidateId) {
   const [rows] = await pool.execute(
-    'SELECT * FROM applications WHERE candidate_id = ? ORDER BY applied_at DESC',
+    'SELECT * FROM applications WHERE candidate_id = ? AND deleted_at IS NULL ORDER BY applied_at DESC',
     [candidateId]
   );
   return rows.map(rowToApplication);
@@ -111,7 +113,7 @@ async function listByEmployer(employerId) {
      FROM applications a
      JOIN job_postings j ON j.id = a.job_id
      LEFT JOIN candidate_profiles cp ON cp.user_id = a.candidate_id
-     WHERE j.employer_id = ? AND j.source = 'internal'
+     WHERE j.employer_id = ? AND j.source = 'internal' AND a.deleted_at IS NULL
      ORDER BY a.applied_at DESC`,
     [employerId]
   );
@@ -128,9 +130,67 @@ async function listByEmployer(employerId) {
   }));
 }
 
+async function listTrashByEmployer(employerId) {
+  const [rows] = await pool.execute(
+    `SELECT
+       a.*,
+       j.title AS job_title,
+       j.company AS job_company,
+       j.city AS job_city,
+       j.status AS job_status,
+       cp.photo_path AS candidate_photo
+     FROM applications a
+     JOIN job_postings j ON j.id = a.job_id
+     LEFT JOIN candidate_profiles cp ON cp.user_id = a.candidate_id
+     WHERE j.employer_id = ? AND j.source = 'internal' AND a.deleted_at IS NOT NULL
+     ORDER BY a.deleted_at DESC`,
+    [employerId]
+  );
+
+  return rows.map((row) => ({
+    ...rowToApplication(row),
+    jobTitle: row.job_title,
+    jobCompany: row.job_company,
+    jobCity: row.job_city,
+    jobStatus: row.job_status,
+    candidatePhotoUrl: row.candidate_photo
+      ? `/uploads/profile/${path.basename(row.candidate_photo)}`
+      : ''
+  }));
+}
+
+async function softDelete(id, deletedAt) {
+  await pool.execute(
+    'UPDATE applications SET deleted_at = ?, updated_at = ? WHERE id = ?',
+    [toSqlDate(deletedAt), toSqlDate(deletedAt), id]
+  );
+  return findById(id);
+}
+
+async function restore(id, restoredAt) {
+  await pool.execute(
+    'UPDATE applications SET deleted_at = NULL, updated_at = ? WHERE id = ?',
+    [toSqlDate(restoredAt), id]
+  );
+  return findById(id);
+}
+
+async function permanentDelete(id) {
+  await pool.execute('DELETE FROM applications WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+}
+
+async function purgeExpiredTrash(retentionDays = 30) {
+  const days = Math.max(1, Number(retentionDays) || 30);
+  const [result] = await pool.execute(
+    'DELETE FROM applications WHERE deleted_at IS NOT NULL AND deleted_at < DATE_SUB(NOW(3), INTERVAL ? DAY)',
+    [days]
+  );
+  return result?.affectedRows ?? 0;
+}
+
 async function listByJob(jobId) {
   const [rows] = await pool.execute(
-    'SELECT * FROM applications WHERE job_id = ? ORDER BY match_score DESC, applied_at ASC',
+    'SELECT * FROM applications WHERE job_id = ? AND deleted_at IS NULL ORDER BY match_score DESC, applied_at ASC',
     [jobId]
   );
   return rows.map(rowToApplication);
@@ -158,6 +218,12 @@ async function update(id, patch) {
     ]);
     if (current.status !== patch.status) {
       await appendHistory(id, current.status, patch.status, patch.changedBy, changedAt);
+    }
+    if (patch.status === 'rejected') {
+      const reason = patch.rejectionReason == null ? null : String(patch.rejectionReason).trim() || null;
+      await pool.execute('UPDATE applications SET rejection_reason = ? WHERE id = ?', [reason, id]);
+    } else if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
+      await pool.execute('UPDATE applications SET rejection_reason = NULL WHERE id = ?', [id]);
     }
     return findById(id);
   }
@@ -221,8 +287,13 @@ export const applicationsRepository = {
   findByCandidateJob,
   listByCandidate,
   listByEmployer,
+  listTrashByEmployer,
   listByJob,
   update,
   updateMeta,
+  softDelete,
+  restore,
+  permanentDelete,
+  purgeExpiredTrash,
   listHistory
 };

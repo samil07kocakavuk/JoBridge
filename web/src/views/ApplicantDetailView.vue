@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
-import { downloadApplicantCvPdf, getApplicantDetail, getApplicationTestResult, updateApplicationMeta, updateApplicationStatus } from '../api';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { downloadApplicantCvPdf, getApplicantDetail, getApplicationTestResult, moveApplicationToTrash, updateApplicationMeta, updateApplicationStatus } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -118,14 +118,62 @@ async function saveMeta() {
 }
 
 async function setStatus(status) {
+  let rejectionReason;
+  if (status === 'rejected') {
+    try {
+      const promptRes = await ElMessageBox.prompt(
+        'İsterseniz adaya gösterilecek kısa bir reddetme açıklaması yazabilirsiniz (isteğe bağlı).',
+        'Başvuruyu reddet',
+        {
+          confirmButtonText: 'Reddet',
+          cancelButtonText: 'Vazgeç',
+          inputType: 'textarea',
+          inputPlaceholder: 'Örn. Bu pozisyon için daha fazla üretim deneyimi arıyoruz.',
+          inputValue: application.value?.rejectionReason || ''
+        }
+      );
+      rejectionReason = String(promptRes?.value ?? '').trim() || null;
+    } catch {
+      return;
+    }
+  }
+
   updating.value = true;
   try {
-    await updateApplicationStatus(application.value.id, status);
+    await updateApplicationStatus(application.value.id, status, undefined, rejectionReason);
     await load();
     ElMessage.success('Başvuru durumu güncellendi');
     if (status === 'interview') {
       router.push({ name: 'meet', query: { applicationId: application.value.id } });
     }
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    updating.value = false;
+  }
+}
+
+async function handleTrashApplication() {
+  if (!application.value?.id || updating.value) return;
+  try {
+    await ElMessageBox.confirm(
+      'Bu reddedilen başvuru çöp kutusuna taşınacak ve 30 gün boyunca burada saklanacak. Devam edilsin mi?',
+      'Çöp kutusuna taşı',
+      {
+        confirmButtonText: 'Çöp kutusuna taşı',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    );
+  } catch {
+    return;
+  }
+  updating.value = true;
+  try {
+    await moveApplicationToTrash(application.value.id);
+    ElMessage.success('Başvuru çöp kutusuna taşındı');
+    router.push({ name: 'employer-applications' });
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -364,6 +412,28 @@ onMounted(load);
               >
                 Mülakat daveti oluştur
               </router-link>
+              <button
+                v-if="application.status === 'rejected'"
+                type="button"
+                class="btn btn--sm btn--danger btn--block"
+                :disabled="updating"
+                @click="handleTrashApplication"
+              >
+                Çöp kutusuna taşı
+              </button>
+              <div
+                v-if="application.status === 'rejected' && application.rejectionReason"
+                style="
+                  margin-top: 8px;
+                  padding: 10px 12px;
+                  border-radius: var(--radius-control);
+                  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 28%, var(--line));
+                  background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent);
+                "
+              >
+                <span class="field__label" style="margin-bottom: 4px; display: block">Reddetme açıklaması</span>
+                <p class="small" style="margin: 0; white-space: pre-line">{{ application.rejectionReason }}</p>
+              </div>
             </div>
           </div>
 

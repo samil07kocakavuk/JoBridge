@@ -540,11 +540,7 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      eyebrow="İşveren profili"
-      title="Şirket Profili"
-      subtitle="Adayların ve ilanların üzerinde görünecek kurumsal şirket bilgilerini buradan yönet."
-    >
+    <PageHeader>
       <template #actions>
         <router-link v-if="company" :to="{ name: 'company', params: { id: company.id } }" class="btn btn--sm btn--ghost">
           Herkese Açık Sayfayı Gör →

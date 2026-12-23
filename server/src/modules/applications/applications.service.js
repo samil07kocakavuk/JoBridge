@@ -270,7 +270,7 @@ function defaultInterviewWindow() {
   };
 }
 
-export async function updateApplicationStatus(employerId, id, status, interviewInput) {
+export async function updateApplicationStatus(employerId, id, status, interviewInput, rejectionReason = null) {
   const application = await applicationsRepository.findById(id);
   if (!application) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
@@ -331,8 +331,12 @@ export async function updateApplicationStatus(employerId, id, status, interviewI
     }
   }
 
+  const cleanRejectionReason =
+    status === 'rejected' && rejectionReason ? String(rejectionReason).trim().slice(0, 1000) : null;
+
   const updated = await applicationsRepository.update(id, {
     status,
+    rejectionReason: cleanRejectionReason,
     updatedAt: now(),
     changedBy: employerId
   });
@@ -346,11 +350,12 @@ export async function updateApplicationStatus(employerId, id, status, interviewI
       interview: 'Mülakat'
     };
     const meetNote = interview?.meetLink ? ` Google Meet: ${interview.meetLink}` : '';
+    const reasonNote = cleanRejectionReason ? ` Açıklama: ${cleanRejectionReason}` : '';
     await createNotification({
       userId: application.candidateId,
       type: 'application_status',
       title: `Başvuru durumu: ${labels[status] ?? status}`,
-      body: `${job.title} başvurun güncellendi.${meetNote}`,
+      body: `${job.title} başvurun güncellendi.${meetNote}${reasonNote}`,
       link: '/applications'
     });
   }
@@ -476,4 +481,75 @@ export async function getApplicationHistory(user, id) {
   }
 
   return applicationsRepository.listHistory(id);
+}
+
+export const APPLICATION_TRASH_RETENTION_DAYS = 30;
+
+function withTrashExpiry(item) {
+  const deletedMs = item.deletedAt ? new Date(item.deletedAt).getTime() : Date.now();
+  const expiresMs = deletedMs + APPLICATION_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const remainingDays = Math.max(0, Math.ceil((expiresMs - Date.now()) / (24 * 60 * 60 * 1000)));
+  return {
+    ...item,
+    expiresAt: new Date(expiresMs).toISOString(),
+    remainingDays
+  };
+}
+
+export async function listTrashForEmployer(employerId) {
+  if (typeof applicationsRepository.purgeExpiredTrash === 'function') {
+    await applicationsRepository.purgeExpiredTrash(APPLICATION_TRASH_RETENTION_DAYS);
+  }
+  if (typeof applicationsRepository.listTrashByEmployer !== 'function') {
+    return [];
+  }
+  const items = await applicationsRepository.listTrashByEmployer(employerId);
+  return items.map(withTrashExpiry);
+}
+
+export async function moveApplicationToTrash(employerId, id) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Başvuru bulunamadı', 404);
+  }
+  const job = await getJobOrThrow(application.jobId);
+  if (job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+  if (application.status !== 'rejected') {
+    throw new AppError('ONLY_REJECTED_DELETABLE', 'Sadece reddedilen başvurular çöp kutusuna taşınabilir', 400);
+  }
+  if (application.deletedAt) {
+    return withTrashExpiry(application);
+  }
+  const updated = await applicationsRepository.softDelete(id, now());
+  return withTrashExpiry(updated);
+}
+
+export async function restoreApplicationFromTrash(employerId, id) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Başvuru bulunamadı', 404);
+  }
+  const job = await getJobOrThrow(application.jobId);
+  if (job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+  return applicationsRepository.restore(id, now());
+}
+
+export async function permanentlyDeleteApplication(employerId, id) {
+  const application = await applicationsRepository.findById(id);
+  if (!application) {
+    throw new AppError('APPLICATION_NOT_FOUND', 'Başvuru bulunamadı', 404);
+  }
+  const job = await getJobOrThrow(application.jobId);
+  if (job.source !== 'internal' || job.employerId !== employerId) {
+    throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+  if (!application.deletedAt) {
+    throw new AppError('NOT_IN_TRASH', 'Başvuru önce çöp kutusuna taşınmalı', 400);
+  }
+  await applicationsRepository.permanentDelete(id);
+  return { deleted: true, id };
 }

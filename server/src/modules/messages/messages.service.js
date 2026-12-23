@@ -127,6 +127,9 @@ function rowToConversation(row) {
   return {
     id: row.id,
     applicationId: row.application_id,
+    applicationStatus: row.application_status ?? null,
+    isBlockedByEmployer: Boolean(row.blocked_by_employer_at),
+    blockedAt: toIso(row.blocked_by_employer_at),
     jobId: row.resolved_job_id ?? null,
     candidateId: row.candidate_id,
     employerId: row.employer_id,
@@ -151,6 +154,7 @@ function rowToConversation(row) {
 const CONVERSATION_SELECT_SQL = `
   SELECT
     c.*,
+    a.status AS application_status,
     COALESCE(c.job_id, a.job_id) AS resolved_job_id,
     j.title AS job_title,
     j.company AS job_company,
@@ -307,6 +311,20 @@ export async function listMessages(userId, conversationId) {
 
 export async function sendMessage(user, conversationId, body) {
   const conversation = await getConversationForUser(conversationId, user.sub);
+  if (conversation.blocked_by_employer_at) {
+    if (user.sub === conversation.candidate_id) {
+      throw new AppError(
+        'CONVERSATION_BLOCKED',
+        'İşveren bu sohbeti engellediği için mesaj gönderemezsiniz',
+        403
+      );
+    }
+    throw new AppError(
+      'CONVERSATION_BLOCKED',
+      'Mesaj göndermek için önce adayın engelini kaldırın',
+      403
+    );
+  }
   const text = String(body ?? '').trim();
   if (!text) {
     throw new AppError('MESSAGE_EMPTY', 'Mesaj boş olamaz', 400);
@@ -442,4 +460,75 @@ export async function getConversationCandidateProfile(user, conversationId) {
     applicationId: conversation.application_id ?? null,
     jobId: conversation.job_id ?? null
   };
+}
+
+export async function blockConversationCandidate(user, conversationId) {
+  if (user.role !== 'employer' && user.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 'Bu işlem sadece işverenler içindir', 403);
+  }
+  const conversation = await getConversationForUser(conversationId, user.sub);
+  if (conversation.application_id) {
+    const [appRows] = await pool.execute(
+      'SELECT status FROM applications WHERE id = ? LIMIT 1',
+      [conversation.application_id]
+    );
+    if (appRows[0]?.status !== 'rejected') {
+      throw new AppError(
+        'ONLY_REJECTED_BLOCKABLE',
+        'Sadece reddedilen adaylar engellenebilir',
+        400
+      );
+    }
+  } else if (conversation.job_id) {
+    const [appRows] = await pool.execute(
+      `SELECT status FROM applications
+       WHERE candidate_id = ? AND job_id = ? AND status = 'rejected'
+       LIMIT 1`,
+      [conversation.candidate_id, conversation.job_id]
+    );
+    if (!appRows[0]) {
+      throw new AppError(
+        'ONLY_REJECTED_BLOCKABLE',
+        'Sadece reddedilen adaylar engellenebilir',
+        400
+      );
+    }
+  } else {
+    throw new AppError('ONLY_REJECTED_BLOCKABLE', 'Sadece reddedilen adaylar engellenebilir', 400);
+  }
+
+  const timestamp = toSqlDate(new Date());
+  await pool.execute(
+    'UPDATE conversations SET blocked_by_employer_at = ? WHERE id = ?',
+    [timestamp, conversationId]
+  );
+
+  const payload = {
+    conversationId,
+    isBlockedByEmployer: true,
+    blockedAt: new Date(timestamp.replace(' ', 'T') + 'Z').toISOString()
+  };
+  publishToUser(conversation.candidate_id, 'conversation.updated', payload);
+  publishToUser(conversation.employer_id, 'conversation.updated', payload);
+  return payload;
+}
+
+export async function unblockConversationCandidate(user, conversationId) {
+  if (user.role !== 'employer' && user.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 'Bu işlem sadece işverenler içindir', 403);
+  }
+  const conversation = await getConversationForUser(conversationId, user.sub);
+  await pool.execute(
+    'UPDATE conversations SET blocked_by_employer_at = NULL WHERE id = ?',
+    [conversationId]
+  );
+
+  const payload = {
+    conversationId,
+    isBlockedByEmployer: false,
+    blockedAt: null
+  };
+  publishToUser(conversation.candidate_id, 'conversation.updated', payload);
+  publishToUser(conversation.employer_id, 'conversation.updated', payload);
+  return payload;
 }

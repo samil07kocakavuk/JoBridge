@@ -74,7 +74,7 @@ onMounted(async () => {
 
 <template>
   <div class="page page--form">
-    <PageHeader title="Akademik fırsat ilanı" lead="Kurum ve laboratuvar bilgilerini gir; ilan doğrulama kuyruğuna düşer.">
+    <PageHeader>
       <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">Fırsatlara dön</router-link></template>
     </PageHeader>
 

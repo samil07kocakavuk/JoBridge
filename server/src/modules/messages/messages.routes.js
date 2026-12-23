@@ -66,6 +66,22 @@ router.get(
   })
 );
 
+router.post(
+  '/:id/block',
+  asyncHandler(async (req, res) => {
+    const result = await messagesService.blockConversationCandidate(req.user, req.params.id);
+    res.json({ data: result });
+  })
+);
+
+router.delete(
+  '/:id/block',
+  asyncHandler(async (req, res) => {
+    const result = await messagesService.unblockConversationCandidate(req.user, req.params.id);
+    res.json({ data: result });
+  })
+);
+
 router.delete(
   '/:id/messages/:messageId',
   asyncHandler(async (req, res) => {

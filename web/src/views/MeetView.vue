@@ -226,10 +226,7 @@ onMounted(async () => {
 
 <template>
   <div class="page page--form">
-    <PageHeader
-      title="İşveren Google Meet bağlantısı"
-      lead="Her işveren kendi Google hesabını yalnızca kendi işveren profiline bağlar. Açtığınız mülakatlarda toplantı sahibi (organizer) doğrudan siz olursunuz; CV hazırlayıp başvuran adaylar sizin Google Meet odanıza katılımcı olarak katılır."
-    >
+    <PageHeader>
       <template #actions>
         <button type="button" class="btn btn--ghost" :disabled="loadingStatus" @click="loadStatus">
           Durumu yenile

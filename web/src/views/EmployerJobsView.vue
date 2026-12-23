@@ -78,10 +78,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="page">
-    <PageHeader
-      title="İlanlarım"
-      lead="Yalnızca kendi ilanların. İş ilanları ve akademik fırsatlar arasında filtreleyebilirsin."
-    >
+    <PageHeader>
       <template #meta>
         <div class="page-head__meta">
           <template v-if="isAcademyScope">
@@ -95,7 +92,6 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <template #actions>
-        <router-link to="/employer/applications" class="btn btn--ghost">Başvurular</router-link>
         <router-link v-if="isAcademyScope" to="/employer/research/new" class="btn btn--primary">Akademik ilan ver</router-link>
         <template v-else>
           <router-link :to="{ name: 'job-new', query: { import: '1' } }" class="btn btn--ghost">
