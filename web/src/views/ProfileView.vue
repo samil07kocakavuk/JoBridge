@@ -57,6 +57,7 @@ import {
   createProfileLanguage,
   createProfileProject,
   deleteProfileCertificate,
+  deleteProfileCvFile,
   deleteProfileEducation,
   deleteProfileExperience,
   deleteProfileLanguage,
@@ -67,6 +68,7 @@ import {
   getProfileCvFileBlob,
   getResearchProfile,
   importProfileFromCv,
+  importProfileFromUploadedCvs,
   importProfilePhotoFromDrive,
   listCvs,
   listLocationCities,
@@ -74,6 +76,7 @@ import {
   listLocationDistricts,
   listLocationRegions,
   resendVerificationEmail,
+  resetProfile,
   searchLocationCities,
   updateProfile,
   updateProfileCertificate,
@@ -237,6 +240,12 @@ const hasAddressInfo = computed(() =>
 const hasLinksInfo = computed(() =>
   Boolean(profile.value?.githubUrl || profile.value?.linkedinUrl || profile.value?.customLinks?.length)
 );
+
+const hasContactOptionalInfo = computed(() =>
+  Boolean(profile.value?.phone || profile.value?.birthday || profile.value?.portfolioUrl)
+);
+
+const resettingProfile = ref(false);
 
 const hasExperiences = computed(() => (profile.value?.experiences?.length ?? 0) > 0);
 const hasEducations = computed(() => (profile.value?.educations?.length ?? 0) > 0);
@@ -1421,6 +1430,8 @@ async function clearCard(card, label) {
       payload = { summary: '' };
     } else if (card === 'address') {
       payload = { country: '', region: '', city: '', district: '', postalCode: '', address: '' };
+    } else if (card === 'contact') {
+      payload = { phone: '', birthday: '', portfolioUrl: '' };
     } else if (card === 'links') {
       payload = { githubUrl: '', linkedinUrl: '', customLinks: [] };
     }
@@ -1435,6 +1446,32 @@ async function clearCard(card, label) {
     ElMessage.error(error.message);
   } finally {
     savingCard.value = '';
+  }
+}
+
+async function resetAllProfileData() {
+  if (resettingProfile.value) return;
+  const confirmed = await confirmDeleteAction(
+    'Özet, adres, iletişim detayları, deneyim, eğitim, yetkinlik, proje, sertifika, dil, bağlantı ve mevcut CV bilgilerin silinecek. Profil fotoğrafın ve hesap giriş bilgilerin korunur. Devam etmek istiyor musun?',
+    'Profil verilerini sıfırla'
+  );
+  if (!confirmed) return;
+
+  resettingProfile.value = true;
+  try {
+    profile.value = await resetProfile();
+    cvs.value = [];
+    closeCvPreview();
+    fillForm(profile.value);
+    skillsDraft.value = [];
+    editingCard.value = '';
+    resetPhotoEditorState();
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+    ElMessage.success('Profil verileri ve mevcut CV sıfırlandı');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    resettingProfile.value = false;
   }
 }
 
@@ -1725,22 +1762,30 @@ async function openCvPreview() {
   await loadCvPreviewPdf();
 }
 
+const MAX_UPLOADED_CVS = 3;
 const cvFileInputRef = ref(null);
 const aiImportInputRef = ref(null);
 const cvFileUploading = ref(false);
-const cvFileOpening = ref(false);
+const cvFileOpening = ref('');
+const cvFileDeleting = ref('');
 const aiImporting = ref(false);
 
-const uploadedCvFile = computed(() => {
-  const match = (cvs.value ?? []).find((item) => item?.file?.originalName || item?.file?.path);
-  return match?.file ?? null;
-});
+const uploadedCvFiles = computed(() =>
+  (cvs.value ?? [])
+    .filter((item) => item?.file?.originalName || item?.file?.path)
+    .slice(0, MAX_UPLOADED_CVS)
+);
 
 async function onUploadProfilePdfChange(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   if (file.type !== 'application/pdf') {
     ElMessage.error('Sadece PDF dosyası yükleyebilirsin');
+    event.target.value = '';
+    return;
+  }
+  if (uploadedCvFiles.value.length >= MAX_UPLOADED_CVS) {
+    ElMessage.warning(`En fazla ${MAX_UPLOADED_CVS} adet PDF CV yükleyebilirsin`);
     event.target.value = '';
     return;
   }
@@ -1757,18 +1802,63 @@ async function onUploadProfilePdfChange(event) {
   }
 }
 
-async function openUploadedProfilePdf() {
+async function openUploadedProfilePdf(cvId) {
   if (cvFileOpening.value) return;
-  cvFileOpening.value = true;
+  cvFileOpening.value = cvId || 'default';
   try {
-    const blob = await getProfileCvFileBlob();
+    const blob = await getProfileCvFileBlob(cvId);
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
-    cvFileOpening.value = false;
+    cvFileOpening.value = '';
+  }
+}
+
+async function removeUploadedProfilePdf(cvItem) {
+  if (!cvItem?.id || cvFileDeleting.value) return;
+  const label = cvItem.file?.originalName || cvItem.title || 'Bu PDF CV';
+  const confirmed = await confirmDeleteAction(`"${label}" dosyasını silmek istediğine emin misin?`, 'CV dosyasını sil');
+  if (!confirmed) return;
+
+  cvFileDeleting.value = cvItem.id;
+  try {
+    await deleteProfileCvFile(cvItem.id);
+    cvs.value = await listCvs();
+    ElMessage.success('PDF CV kaldırıldı');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    cvFileDeleting.value = '';
+  }
+}
+
+async function fillProfileFromUploadedCvs() {
+  if (!uploadedCvFiles.value.length) {
+    aiImportInputRef.value?.click();
+    return;
+  }
+  if (aiImporting.value) return;
+  aiImporting.value = true;
+  try {
+    const result = await importProfileFromUploadedCvs();
+    if (result?.profile) {
+      profile.value = result.profile;
+      fillForm(profile.value);
+    }
+    cvs.value = await listCvs();
+    const count = result?.processedCount ?? uploadedCvFiles.value.length;
+    ElMessage.success(
+      count > 1
+        ? `${count} CV birleştirilerek profil dolduruldu`
+        : 'Profil yüklü CV bilgileriyle dolduruldu'
+    );
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    aiImporting.value = false;
   }
 }
 
@@ -2740,6 +2830,36 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
+          <div v-else-if="hasContactOptionalInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="İletişim bilgilerini düzenle"
+              title="İletişim bilgilerini düzenle"
+              @click="startEditing('contact')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="İletişim bilgilerini sil"
+              title="İletişim bilgilerini sil"
+              :disabled="savingCard === 'contact'"
+              @click="clearCard('contact', 'İletişim bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
@@ -4196,7 +4316,10 @@ onBeforeUnmount(() => {
         <section class="identity-hero profile-cv-hero">
           <div class="identity-hero__body">
             <div class="experience-hero__view">
-              <span class="field__label">PDF CV</span>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+                <span class="field__label" style="margin: 0">PDF CV</span>
+                <span class="mono small muted">{{ uploadedCvFiles.length }}/{{ MAX_UPLOADED_CVS }}</span>
+              </div>
               <input
                 ref="cvFileInputRef"
                 type="file"
@@ -4211,40 +4334,92 @@ onBeforeUnmount(() => {
                 hidden
                 @change="onAiImportProfileChange"
               />
-              <div class="section-box profile-cv-bar">
-                <div class="profile-cv-bar__info">
-                  <span v-if="uploadedCvFile" class="profile-cv-bar__filename" :title="uploadedCvFile.originalName">
-                    {{ uploadedCvFile.originalName }}
-                  </span>
-                  <span v-else class="profile-cv-bar__hint">
-                    PDF CV ekle veya dosyanla profilini otomatik doldur.
-                  </span>
+              <div class="section-box stack-sm">
+                <div v-if="uploadedCvFiles.length" class="profile-cv-list">
+                  <div v-for="cvItem in uploadedCvFiles" :key="cvItem.id" class="profile-cv-list__row">
+                    <span class="profile-cv-bar__filename" :title="cvItem.file?.originalName || cvItem.title">
+                      {{ cvItem.file?.originalName || cvItem.title }}
+                    </span>
+                    <div class="profile-cv-list__row-actions">
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--ghost"
+                        :disabled="cvFileOpening === cvItem.id"
+                        @click="openUploadedProfilePdf(cvItem.id)"
+                      >
+                        {{ cvFileOpening === cvItem.id ? 'Açılıyor…' : 'PDF Getir' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="panel__edit-btn panel__edit-btn--danger"
+                        title="CV dosyasını sil"
+                        aria-label="CV dosyasını sil"
+                        :disabled="cvFileDeleting === cvItem.id"
+                        @click="removeUploadedProfilePdf(cvItem)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          <line x1="10" y1="11" x2="10" y2="17" />
+                          <line x1="14" y1="11" x2="14" y2="17" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div class="profile-cv-bar__actions">
+                <span v-else class="profile-cv-bar__hint">
+                  En fazla 3 PDF CV ekleyebilir ve hepsini birleştirerek profilini doldurabilirsin.
+                </span>
+
+                <div class="profile-cv-bar__actions" style="justify-content: flex-end">
                   <button
                     type="button"
                     class="btn btn--sm btn--ghost"
-                    :disabled="cvFileUploading"
+                    :disabled="cvFileUploading || uploadedCvFiles.length >= MAX_UPLOADED_CVS"
                     @click="cvFileInputRef?.click()"
                   >
-                    {{ cvFileUploading ? 'Yükleniyor…' : uploadedCvFile ? 'PDF Güncelle' : 'PDF Ekle' }}
-                  </button>
-                  <button
-                    v-if="uploadedCvFile"
-                    type="button"
-                    class="btn btn--sm btn--ghost"
-                    :disabled="cvFileOpening"
-                    @click="openUploadedProfilePdf"
-                  >
-                    {{ cvFileOpening ? 'Açılıyor…' : 'PDF Getir' }}
+                    {{
+                      cvFileUploading
+                        ? 'Yükleniyor…'
+                        : uploadedCvFiles.length >= MAX_UPLOADED_CVS
+                          ? 'Maks. 3 CV'
+                          : 'PDF Ekle'
+                    }}
                   </button>
                   <button
                     type="button"
                     class="btn btn--sm btn--accent"
                     :disabled="aiImporting"
-                    @click="aiImportInputRef?.click()"
+                    @click="fillProfileFromUploadedCvs"
                   >
                     {{ aiImporting ? 'Dolduruluyor…' : 'Profilimi Doldur' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Profil Verilerini Sıfırla -->
+        <section class="identity-hero">
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <div class="section-box profile-cv-bar">
+                <div class="profile-cv-bar__info">
+                  <span class="field__label" style="margin: 0">Profil Verilerini Sıfırla</span>
+                  <span class="profile-cv-bar__hint">
+                    Tüm profil alanlarını ve mevcut CV’yi temizler; profil fotoğrafın ve hesap giriş bilgilerin korunur.
+                  </span>
+                </div>
+                <div class="profile-cv-bar__actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="resettingProfile"
+                    @click="resetAllProfileData"
+                  >
+                    {{ resettingProfile ? 'Sıfırlanıyor…' : 'Profil Verilerini Sıfırla' }}
                   </button>
                 </div>
               </div>
@@ -5606,6 +5781,30 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.profile-cv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-cv-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+
+.profile-cv-list__row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .skill-remove {

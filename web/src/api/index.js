@@ -82,6 +82,10 @@ export function updateProfile(data) {
   return apiFetch('/profile', { method: 'PATCH', body: data });
 }
 
+export function resetProfile() {
+  return apiFetch('/profile/reset', { method: 'POST' });
+}
+
 export function listLocationCountries() {
   return apiFetch('/locations/countries');
 }
@@ -214,14 +218,23 @@ export function importProfileFromCv(file) {
   return apiFetch('/profile/cv/import', { method: 'POST', body });
 }
 
+export function importProfileFromUploadedCvs() {
+  return apiFetch('/profile/cv/import-uploaded', { method: 'POST' });
+}
+
 export function uploadProfileCvFile(file) {
   const body = new FormData();
   body.append('file', file);
   return apiFetch('/profile/cv/file', { method: 'POST', body });
 }
 
-export function getProfileCvFileBlob() {
-  return fetchPdfBlob('/api/profile/cv/file');
+export function deleteProfileCvFile(cvId) {
+  return apiFetch(`/profile/cv/file/${encodeURIComponent(cvId)}`, { method: 'DELETE' });
+}
+
+export function getProfileCvFileBlob(cvId) {
+  const path = cvId ? `/api/profile/cv/file/${encodeURIComponent(cvId)}` : '/api/profile/cv/file';
+  return fetchPdfBlob(path);
 }
 
 export function getCompany(id) {

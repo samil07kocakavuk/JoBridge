@@ -24,6 +24,8 @@ import { extractCvTextFromBuffer, extractPdfText } from '../cv/cv.parser.js';
 import { prefillCvFromText } from '../cv/cv.prefill.js';
 import { previewCvWithGemini } from '../cv/cv.ai.service.js';
 import * as cvService from '../cv/cv.service.js';
+import { cvRepository } from '../cv/cv.repository.js';
+import { pool } from '../../db.js';
 import { isGeminiConfigured } from '../../integrations/gemini/client.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -321,6 +323,70 @@ router.get(
 );
 
 router.post(
+  '/reset',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const profile = await profileService.resetProfile(req.user.sub);
+    res.json({ data: profile });
+  })
+);
+
+const MAX_PROFILE_CVS = 3;
+
+async function parseCvFileOrText(fileObj, fallbackText = '') {
+  if (fileObj?.buffer) {
+    if (isGeminiConfigured()) {
+      try {
+        return await previewCvWithGemini(fileObj);
+      } catch (err) {
+        if (err?.code === 'CV_TEXT_TOO_SHORT') throw err;
+        const extracted = await extractCvTextFromBuffer(fileObj);
+        if (extracted.text.length < 20) {
+          throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
+        }
+        return {
+          ...prefillCvFromText(extracted.text),
+          meta: { source: 'heuristic', format: extracted.format, fallbackFrom: err?.code ?? 'gemini_error' }
+        };
+      }
+    }
+    const extracted = await extractCvTextFromBuffer(fileObj);
+    if (extracted.text.length < 20) {
+      throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
+    }
+    return {
+      ...prefillCvFromText(extracted.text),
+      meta: { source: 'heuristic', format: extracted.format }
+    };
+  }
+
+  const text = String(fallbackText ?? '').trim();
+  if (text.length < 20) {
+    throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
+  }
+  return {
+    ...prefillCvFromText(text),
+    meta: { source: 'heuristic', format: 'pdf' }
+  };
+}
+
+function sendCvFileIfExists(res, cvRecord) {
+  const filePath = cvRecord?.file?.path;
+  if (!filePath) {
+    throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF CV bulunamadı', 404);
+  }
+  const absPath = path.resolve(serverRoot, filePath);
+  if (!absPath.startsWith(path.resolve(serverRoot, 'uploads')) || !fs.existsSync(absPath)) {
+    throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF dosyası diskte bulunamadı', 404);
+  }
+  const safeName = String(cvRecord.file.originalName || 'profile-cv.pdf').replace(/[^a-zA-Z0-9._-]/g, '-');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.sendFile(absPath);
+}
+
+router.post(
   '/cv/import',
   requireAuth,
   requireRole('candidate'),
@@ -330,34 +396,77 @@ router.post(
       throw new AppError('FILE_REQUIRED', 'Dosya gerekli (field: file)', 400);
     }
 
-    let parsed;
-    if (isGeminiConfigured()) {
-      try {
-        parsed = await previewCvWithGemini(req.file);
-      } catch (err) {
-        if (err?.code === 'CV_TEXT_TOO_SHORT') throw err;
-        const extracted = await extractCvTextFromBuffer(req.file);
-        if (extracted.text.length < 20) {
-          throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
-        }
-        parsed = {
-          ...prefillCvFromText(extracted.text),
-          meta: { source: 'heuristic', format: extracted.format, fallbackFrom: err?.code ?? 'gemini_error' }
-        };
-      }
-    } else {
-      const extracted = await extractCvTextFromBuffer(req.file);
-      if (extracted.text.length < 20) {
-        throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
-      }
-      parsed = {
-        ...prefillCvFromText(extracted.text),
-        meta: { source: 'heuristic', format: extracted.format }
-      };
-    }
-
+    const parsed = await parseCvFileOrText(req.file);
     const profile = await profileService.importFromParsedCv(req.user.sub, parsed);
     res.json({ data: { profile, imported: parsed, meta: parsed.meta } });
+  })
+);
+
+router.post(
+  '/cv/import-uploaded',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const allCvs = await cvRepository.listByCandidate(req.user.sub);
+    const uploadedCvs = allCvs
+      .filter((item) => item?.file?.path || (item?.rawText && item.rawText.trim().length >= 20))
+      .slice(0, MAX_PROFILE_CVS);
+
+    if (!uploadedCvs.length) {
+      throw new AppError('NO_UPLOADED_CV', 'Önce en az bir PDF CV yükleyin', 400);
+    }
+
+    const uploadsRoot = path.resolve(serverRoot, 'uploads');
+    let processedCount = 0;
+    let skippedCount = 0;
+    const importedSummaries = [];
+
+    for (const cvRecord of uploadedCvs) {
+      let fileObj = null;
+      if (cvRecord?.file?.path) {
+        const absPath = path.resolve(serverRoot, cvRecord.file.path);
+        if (absPath.startsWith(uploadsRoot) && fs.existsSync(absPath)) {
+          const buffer = fs.readFileSync(absPath);
+          fileObj = {
+            buffer,
+            originalname: cvRecord.file.originalName || 'cv.pdf',
+            mimetype: cvRecord.file.mimeType || 'application/pdf'
+          };
+        }
+      }
+
+      try {
+        const parsed = await parseCvFileOrText(fileObj, cvRecord.rawText || '');
+        await profileService.importFromParsedCv(req.user.sub, parsed);
+        processedCount += 1;
+        importedSummaries.push({
+          cvId: cvRecord.id,
+          name: cvRecord.file?.originalName || cvRecord.title,
+          source: parsed.meta?.source || 'heuristic'
+        });
+      } catch (err) {
+        console.warn(`Skipping CV ${cvRecord.id} during merge import:`, err?.message);
+        skippedCount += 1;
+      }
+    }
+
+    if (processedCount === 0) {
+      throw new AppError(
+        'CV_IMPORT_FAILED',
+        'Yüklü PDF CV dosyalarından profil bilgileri ayrıştırılamadı',
+        422
+      );
+    }
+
+    const profile = await profileService.getProfile(req.user.sub);
+    res.json({
+      data: {
+        profile,
+        processedCount,
+        skippedCount,
+        importedSummaries
+      }
+    });
   })
 );
 
@@ -374,9 +483,11 @@ router.post(
     try {
       const profile = await profileService.getProfile(req.user.sub);
       if (!profile) throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
-      const cvRecord = await syncProfileToDefaultCv(req.user.sub, profile);
-      if (!cvRecord?.id) {
-        throw new AppError('CV_NOT_FOUND', 'Varsayılan CV kaydı oluşturulamadı', 500);
+
+      const existingCvs = await cvRepository.listByCandidate(req.user.sub);
+      const uploadedWithFiles = existingCvs.filter((item) => item?.file?.path);
+      if (uploadedWithFiles.length >= MAX_PROFILE_CVS) {
+        throw new AppError('CV_LIMIT_REACHED', `En fazla ${MAX_PROFILE_CVS} adet PDF CV yükleyebilirsin`, 400);
       }
 
       const file = await describeFile(req.file);
@@ -388,8 +499,30 @@ router.post(
         console.warn('PDF text extraction failed:', error.message);
       }
 
-      const cv = await cvService.attachFile(req.user.sub, cvRecord.id, file, { rawText });
-      res.status(201).json({ data: { cv, file: cv.file }, meta: { textExtracted: Boolean(rawText) } });
+      const reusableEmpty = existingCvs.find((item) => !item?.file?.path);
+      let targetCvId = reusableEmpty?.id;
+      if (!targetCvId) {
+        const cleanTitle = String(file.originalName || 'PDF CV')
+          .replace(/\.pdf$/i, '')
+          .trim()
+          .slice(0, 120) || 'PDF CV';
+        const created = await cvService.createCv(req.user.sub, {
+          title: cleanTitle,
+          isActive: existingCvs.length === 0
+        });
+        targetCvId = created.id;
+      }
+
+      const cv = await cvService.attachFile(req.user.sub, targetCvId, file, { rawText });
+      res.status(201).json({
+        data: {
+          cv,
+          file: cv.file,
+          count: uploadedWithFiles.length + 1,
+          max: MAX_PROFILE_CVS
+        },
+        meta: { textExtracted: Boolean(rawText) }
+      });
     } catch (error) {
       await removeFile(req.file);
       throw error;
@@ -398,27 +531,66 @@ router.post(
 );
 
 router.get(
+  '/cv/file/:cvId',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const cvRecord = await cvService.getCv(req.user.sub, req.params.cvId);
+    sendCvFileIfExists(res, cvRecord);
+  })
+);
+
+router.delete(
+  '/cv/file/:cvId',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const cvRecord = await cvService.getCv(req.user.sub, req.params.cvId);
+    const filePath = cvRecord?.file?.path || null;
+
+    const [appRefs] = await pool.execute(
+      'SELECT 1 FROM applications WHERE cv_id = ? LIMIT 1',
+      [cvRecord.id]
+    );
+    if (appRefs.length > 0) {
+      await pool.execute(
+        `UPDATE cvs
+         SET file_original_name = NULL,
+             file_stored_name = NULL,
+             file_mime_type = NULL,
+             file_size_bytes = NULL,
+             file_path = NULL,
+             raw_text = NULL,
+             updated_at = NOW(3)
+         WHERE id = ? AND candidate_id = ?`,
+        [cvRecord.id, req.user.sub]
+      );
+    } else {
+      await cvService.deleteCv(req.user.sub, cvRecord.id);
+    }
+
+    if (filePath) {
+      const absPath = path.resolve(serverRoot, filePath);
+      if (absPath.startsWith(path.resolve(serverRoot, 'uploads'))) {
+        await fs.promises.unlink(absPath).catch(() => {});
+      }
+    }
+
+    res.json({ data: { deleted: true, cvId: cvRecord.id } });
+  })
+);
+
+router.get(
   '/cv/file',
   requireAuth,
   requireRole('candidate'),
   asyncHandler(async (req, res) => {
-    const profile = await profileService.getProfile(req.user.sub);
-    if (!profile) throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
-    const cvRecord = await syncProfileToDefaultCv(req.user.sub, profile);
-    const filePath = cvRecord?.file?.path;
-    if (!filePath) {
+    const allCvs = await cvRepository.listByCandidate(req.user.sub);
+    const cvRecord = allCvs.find((item) => item?.file?.path);
+    if (!cvRecord) {
       throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF CV bulunamadı', 404);
     }
-
-    const absPath = path.resolve(serverRoot, filePath);
-    if (!absPath.startsWith(path.resolve(serverRoot, 'uploads')) || !fs.existsSync(absPath)) {
-      throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF dosyası diskte bulunamadı', 404);
-    }
-
-    const safeName = String(cvRecord.file.originalName || 'profile-cv.pdf').replace(/[^a-zA-Z0-9._-]/g, '-');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
-    res.sendFile(absPath);
+    sendCvFileIfExists(res, cvRecord);
   })
 );
 

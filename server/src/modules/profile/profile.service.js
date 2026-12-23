@@ -1,8 +1,24 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { splitFullName } from '../../lib/names.js';
 import { normalizeSkill } from '../../lib/skills.js';
+import {
+  findMatchingCertificate,
+  findMatchingEducation,
+  findMatchingExperience,
+  findMatchingLanguage,
+  findMatchingProject,
+  mergeCertificateData,
+  mergeEducationData,
+  mergeExperienceData,
+  mergeProjectData,
+  normalizeProficiency,
+  pickHigherProficiency
+} from './profile.merge.js';
 import { syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { photoUrlFor } from './profile.storage.js';
 
@@ -798,88 +814,299 @@ async function importFromParsedCv(userId, parsed = {}) {
   }
 
   const fallbackMonth = new Date().toISOString().slice(0, 7);
-  const existingExpKeys = new Set(
-    (existing.experiences ?? []).map(
-      (item) => `${String(item.company ?? '').toLowerCase()}::${String(item.title ?? '').toLowerCase()}`
-    )
-  );
+
+  const currentExperiences = [...(existing.experiences ?? [])];
   for (const exp of parsed.experiences ?? []) {
     const company = String(exp?.company ?? '').trim().slice(0, 140);
     const title = String(exp?.role ?? exp?.title ?? '').trim().slice(0, 140);
     if (!company || !title) continue;
-    const key = `${company.toLowerCase()}::${title.toLowerCase()}`;
-    if (existingExpKeys.has(key)) continue;
-    existingExpKeys.add(key);
+
+    const incoming = {
+      company,
+      title,
+      location: String(exp?.location ?? '').trim().slice(0, 120),
+      startDate: exp?.startDate,
+      endDate: exp?.endDate,
+      description: exp?.description ? String(exp.description).slice(0, 2000) : ''
+    };
+    const match = findMatchingExperience(currentExperiences, incoming);
+    if (match) {
+      const merged = mergeExperienceData(match, incoming, fallbackMonth);
+      await updateExperience(userId, match.id, merged);
+      Object.assign(match, merged);
+      continue;
+    }
 
     const startMonth = /^\d{4}-\d{2}$/.test(String(exp.startDate ?? '')) ? exp.startDate : fallbackMonth;
     const endMonth = /^\d{4}-\d{2}$/.test(String(exp.endDate ?? '')) ? exp.endDate : null;
-    await createExperience(userId, {
+    const created = {
       title,
       employmentType: 'full_time',
       company,
-      location: '',
+      location: incoming.location,
       locationType: 'on_site',
       startMonth,
       endMonth,
       isCurrent: Boolean(exp.startDate && !endMonth),
-      description: exp.description ? String(exp.description).slice(0, 2000) : ''
-    });
+      description: incoming.description
+    };
+    const updatedProfile = await createExperience(userId, created);
+    currentExperiences.splice(0, currentExperiences.length, ...(updatedProfile?.experiences ?? []));
   }
 
-  const existingEduKeys = new Set(
-    (existing.educations ?? []).map(
-      (item) => `${String(item.school ?? '').toLowerCase()}::${String(item.degree ?? '').toLowerCase()}`
-    )
-  );
+  const currentEducations = [...(existing.educations ?? [])];
   for (const edu of parsed.education ?? []) {
     const school = String(edu?.school ?? '').trim().slice(0, 140);
     if (!school) continue;
     const degree = String(edu?.degree ?? '').trim().slice(0, 120);
-    const key = `${school.toLowerCase()}::${degree.toLowerCase()}`;
-    if (existingEduKeys.has(key)) continue;
-    existingEduKeys.add(key);
+    const fieldOfStudy = edu.field ? String(edu.field).trim().slice(0, 140) : '';
+
+    const incoming = {
+      school,
+      degree,
+      fieldOfStudy,
+      startDate: edu?.startDate,
+      endDate: edu?.endDate,
+      grade: String(edu?.grade ?? '').trim().slice(0, 40),
+      description: edu?.description ? String(edu.description).slice(0, 2000) : ''
+    };
+    const match = findMatchingEducation(currentEducations, incoming);
+    if (match) {
+      const merged = mergeEducationData(match, incoming, fallbackMonth);
+      await updateEducation(userId, match.id, merged);
+      Object.assign(match, merged);
+      continue;
+    }
 
     const startMonth = /^\d{4}-\d{2}$/.test(String(edu.startDate ?? '')) ? edu.startDate : fallbackMonth;
     const endMonth = /^\d{4}-\d{2}$/.test(String(edu.endDate ?? '')) ? edu.endDate : null;
-    await createEducation(userId, {
+    const updatedProfile = await createEducation(userId, {
       school,
       degree,
-      fieldOfStudy: edu.field ? String(edu.field).trim().slice(0, 140) : '',
+      fieldOfStudy,
       startMonth,
       endMonth,
       isCurrent: false,
-      grade: '',
-      description: edu.description ? String(edu.description).slice(0, 2000) : ''
+      grade: incoming.grade,
+      description: incoming.description
     });
+    currentEducations.splice(0, currentEducations.length, ...(updatedProfile?.educations ?? []));
   }
 
-  const existingProjKeys = new Set(
-    (existing.projects ?? []).map((item) => String(item.name ?? '').toLowerCase())
-  );
+  const currentProjects = [...(existing.projects ?? [])];
   for (const proj of parsed.projects ?? []) {
     const name = String(proj?.name ?? '').trim().slice(0, 140);
     if (!name) continue;
-    const key = name.toLowerCase();
-    if (existingProjKeys.has(key)) continue;
-    existingProjKeys.add(key);
 
-    await createProject(userId, {
+    const incoming = {
       name,
-      description: proj.description ? String(proj.description).slice(0, 2000) : '',
-      technologies: Array.isArray(proj.technologies) ? proj.technologies.slice(0, 30) : [],
-      url: proj.url ? String(proj.url).slice(0, 500) : '',
-      startMonth: null,
-      endMonth: null,
+      description: proj?.description ? String(proj.description).slice(0, 2000) : '',
+      technologies: Array.isArray(proj?.technologies) ? proj.technologies.slice(0, 30) : [],
+      url: proj?.url ? String(proj.url).slice(0, 500) : '',
+      startDate: proj?.startDate ?? null,
+      endDate: proj?.endDate ?? null
+    };
+    const match = findMatchingProject(currentProjects, incoming);
+    if (match) {
+      const merged = mergeProjectData(match, incoming);
+      await updateProject(userId, match.id, merged);
+      Object.assign(match, merged);
+      continue;
+    }
+
+    const startMonth = /^\d{4}-\d{2}$/.test(String(incoming.startDate ?? '')) ? incoming.startDate : null;
+    const endMonth = /^\d{4}-\d{2}$/.test(String(incoming.endDate ?? '')) ? incoming.endDate : null;
+    const updatedProfile = await createProject(userId, {
+      name,
+      description: incoming.description,
+      technologies: incoming.technologies,
+      url: incoming.url,
+      startMonth,
+      endMonth,
       isCurrent: false
     });
+    currentProjects.splice(0, currentProjects.length, ...(updatedProfile?.projects ?? []));
+  }
+
+  const currentCertificates = [...(existing.certificates ?? [])];
+  for (const cert of parsed.certificates ?? []) {
+    const name = String(cert?.name ?? '').trim().slice(0, 160);
+    const issuer = String(cert?.issuer ?? '').trim().slice(0, 160);
+    if (!name || !issuer) continue;
+
+    const incoming = {
+      name,
+      issuer,
+      issueDate: cert?.issueDate ?? cert?.issueMonth ?? null,
+      expirationDate: cert?.expirationDate ?? cert?.expirationMonth ?? null,
+      credentialId: cert?.credentialId ? String(cert.credentialId).trim().slice(0, 120) : '',
+      credentialUrl: cert?.credentialUrl ? String(cert.credentialUrl).trim().slice(0, 500) : ''
+    };
+    const match = findMatchingCertificate(currentCertificates, incoming);
+    if (match) {
+      const merged = mergeCertificateData(match, incoming);
+      await updateCertificate(userId, match.id, merged);
+      Object.assign(match, merged);
+      continue;
+    }
+
+    const updatedProfile = await createCertificate(userId, {
+      name,
+      issuer,
+      issueMonth: /^\d{4}-\d{2}$/.test(String(incoming.issueDate ?? '')) ? incoming.issueDate : null,
+      expirationMonth: /^\d{4}-\d{2}$/.test(String(incoming.expirationDate ?? '')) ? incoming.expirationDate : null,
+      credentialId: incoming.credentialId,
+      credentialUrl: incoming.credentialUrl
+    });
+    currentCertificates.splice(0, currentCertificates.length, ...(updatedProfile?.certificates ?? []));
+  }
+
+  const currentLanguages = [...(existing.languages ?? [])];
+  for (const lang of parsed.languages ?? []) {
+    const language = String(lang?.language ?? lang?.name ?? '').trim().slice(0, 100);
+    if (!language) continue;
+    const proficiency = normalizeProficiency(lang?.proficiency ?? lang?.level);
+
+    const match = findMatchingLanguage(currentLanguages, { language });
+    if (match) {
+      const best = pickHigherProficiency(match.proficiency, proficiency);
+      if (best !== match.proficiency) {
+        await updateLanguage(userId, match.id, { language: match.language, proficiency: best });
+        match.proficiency = best;
+      }
+      continue;
+    }
+
+    const updatedProfile = await createLanguage(userId, { language, proficiency });
+    currentLanguages.splice(0, currentLanguages.length, ...(updatedProfile?.languages ?? []));
   }
 
   return getProfileAndSyncCv(userId);
 }
 
+async function resetProfile(userId) {
+  const existing = await getProfile(userId);
+  if (!existing) {
+    throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
+  }
+
+  const timestamp = new Date().toISOString().slice(0, 23).replace('T', ' ');
+  const [rows] = await pool.execute(
+    'SELECT privacy_settings FROM candidate_profiles WHERE user_id = ? LIMIT 1',
+    [userId]
+  );
+  let nextPrivacy = {};
+  if (rows[0]?.privacy_settings) {
+    try {
+      const parsed =
+        typeof rows[0].privacy_settings === 'string'
+          ? JSON.parse(rows[0].privacy_settings)
+          : rows[0].privacy_settings;
+      if (parsed?.nameParts) {
+        nextPrivacy = { nameParts: parsed.nameParts };
+      }
+    } catch {
+      nextPrivacy = {};
+    }
+  }
+
+  const [cvRows] = await pool.execute(
+    'SELECT id, file_path FROM cvs WHERE candidate_id = ?',
+    [userId]
+  );
+  const filePathsToRemove = cvRows.map((row) => row.file_path).filter(Boolean);
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      `UPDATE candidate_profiles
+       SET headline = NULL,
+           summary = NULL,
+           city_id = NULL,
+           district = NULL,
+           postal_code = NULL,
+           country = NULL,
+           region = NULL,
+           industry = NULL,
+           linkedin_url = NULL,
+           github_url = NULL,
+           portfolio_url = NULL,
+           phone = NULL,
+           phone_type = 'mobile',
+           address = NULL,
+           birthday = NULL,
+           website_type = 'portfolio',
+           privacy_settings = ?,
+           updated_at = ?
+       WHERE user_id = ?`,
+      [JSON.stringify(nextPrivacy), timestamp, userId]
+    );
+    await connection.execute('DELETE FROM candidate_skills WHERE candidate_id = ?', [userId]);
+    await connection.execute('DELETE FROM candidate_experiences WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM candidate_educations WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM candidate_projects WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM candidate_certificates WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM candidate_languages WHERE user_id = ?', [userId]);
+
+    for (const cvRow of cvRows) {
+      const [appRefs] = await connection.execute(
+        'SELECT 1 FROM applications WHERE cv_id = ? LIMIT 1',
+        [cvRow.id]
+      );
+      if (appRefs.length > 0) {
+        await connection.execute(
+          `UPDATE cvs
+           SET headline = NULL,
+               summary = NULL,
+               skills = '[]',
+               experiences = '[]',
+               education = '[]',
+               projects = '[]',
+               raw_text = NULL,
+               parsed_json = NULL,
+               file_original_name = NULL,
+               file_stored_name = NULL,
+               file_mime_type = NULL,
+               file_size_bytes = NULL,
+               file_path = NULL,
+               is_active = 0,
+               updated_at = ?
+           WHERE id = ? AND candidate_id = ?`,
+          [timestamp, cvRow.id, userId]
+        );
+      } else {
+        await connection.execute(
+          'DELETE FROM cvs WHERE id = ? AND candidate_id = ?',
+          [cvRow.id, userId]
+        );
+      }
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const uploadsRoot = path.resolve(serverRoot, 'uploads');
+  for (const relPath of filePathsToRemove) {
+    const absPath = path.resolve(serverRoot, relPath);
+    if (absPath.startsWith(uploadsRoot)) {
+      await fs.unlink(absPath).catch(() => {});
+    }
+  }
+
+  return getProfile(userId);
+}
+
 export const profileService = {
   getProfile,
   updateProfile,
+  resetProfile,
   importFromParsedCv,
   setPhoto,
   getPhotoMap,
