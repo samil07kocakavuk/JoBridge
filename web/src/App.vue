@@ -9,6 +9,7 @@ import hi from 'element-plus/es/locale/lang/hi';
 import es from 'element-plus/es/locale/lang/es';
 import fr from 'element-plus/es/locale/lang/fr';
 import { useAuthStore } from './stores/auth';
+import { TOKEN_KEY, USER_KEY } from './api/client';
 import { getMyCompany, getProfile, getUnreadNotificationCount, updateProfile } from './api';
 import { useLocale } from './composables/useLocale';
 import { useTheme } from './composables/useTheme';
@@ -306,6 +307,50 @@ function handleKeydown(event) {
   if (notificationsOpen.value) notificationsOpen.value = false;
 }
 
+function redirectForCurrentRole() {
+  if (auth.isAdmin) return router.replace({ name: 'admin' });
+  if (auth.isEmployer) return router.replace({ name: 'employer-home' });
+  if (auth.isCandidate) return router.replace({ name: 'candidate-home' });
+  return router.replace({ name: 'login' });
+}
+
+async function handleStorageChange(event) {
+  if (event.key !== TOKEN_KEY && event.key !== USER_KEY && event.key !== null) return;
+  const result = await auth.syncFromStorage();
+  if (!result.changed) return;
+
+  userMenuOpen.value = false;
+  notificationsOpen.value = false;
+  ElMessage.closeAll();
+
+  if (!result.authenticated) {
+    stopRealtime();
+    profilePhotoUrl.value = '';
+    employerCompanyName.value = '';
+    unreadNotifications.value = 0;
+    if (route.meta.requiresAuth) {
+      router.replace({ name: 'login' });
+    }
+    return;
+  }
+
+  stopRealtime();
+  startRealtime();
+  await Promise.all([refreshUnread(), refreshProfileAvatar()]);
+
+  const meta = route.meta || {};
+  const roleMismatch =
+    (meta.candidate && !auth.isCandidate) ||
+    (meta.employer && !auth.isEmployer) ||
+    (meta.admin && !auth.isAdmin) ||
+    (meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin)) ||
+    (meta.analytics && !(auth.isEmployer || auth.isAdmin));
+
+  if (result.roleChanged || roleMismatch) {
+    redirectForCurrentRole();
+  }
+}
+
 watch(
   () => route.fullPath,
   (nextFull, prevFull) => {
@@ -334,6 +379,7 @@ onMounted(async () => {
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
   window.addEventListener('profile:updated', handleProfileUpdated);
+  window.addEventListener('storage', handleStorageChange);
   document.addEventListener('mousedown', handleDocumentClick);
   window.addEventListener('keydown', handleKeydown);
   offRealtime = subscribeRealtime(({ event }) => {
@@ -374,6 +420,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('auth:unauthorized', handleUnauthorized);
   window.removeEventListener('notifications:refresh', refreshUnread);
   window.removeEventListener('profile:updated', handleProfileUpdated);
+  window.removeEventListener('storage', handleStorageChange);
   document.removeEventListener('mousedown', handleDocumentClick);
   window.removeEventListener('keydown', handleKeydown);
   if (offRealtime) offRealtime();

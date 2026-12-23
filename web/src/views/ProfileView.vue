@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import SlidingSelect from '../components/SlidingSelect.vue';
 
 const privacySelectOptions = [
@@ -1392,12 +1392,89 @@ async function saveExperience(addAnother = false) {
   }
 }
 
+async function confirmDeleteAction(message, title = 'Silme onayı') {
+  try {
+    await ElMessageBox.confirm(message, title, {
+      confirmButtonText: 'Sil',
+      cancelButtonText: 'Vazgeç',
+      type: 'warning',
+      confirmButtonClass: 'el-button--danger'
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function clearCard(card, label) {
+  if (savingCard.value) return;
+  const confirmed = await confirmDeleteAction(
+    `${label} silmek istediğine emin misin?`,
+    'Bilgiyi sil'
+  );
+  if (!confirmed) return;
+
+  savingCard.value = card;
+  try {
+    let payload = {};
+    if (card === 'summary') {
+      payload = { summary: '' };
+    } else if (card === 'address') {
+      payload = { country: '', region: '', city: '', district: '', postalCode: '', address: '' };
+    } else if (card === 'links') {
+      payload = { githubUrl: '', linkedinUrl: '', customLinks: [] };
+    }
+    profile.value = await updateProfile(payload);
+    fillForm(profile.value);
+    if (editingCard.value === card) {
+      editingCard.value = '';
+    }
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
+    ElMessage.success(`${label} silindi`);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function clearSkills() {
+  if (savingSkills.value) return;
+  const confirmed = await confirmDeleteAction(
+    'Tüm yetkinliklerini silmek istediğine emin misin?',
+    'Yetkinlikleri sil'
+  );
+  if (!confirmed) return;
+
+  savingSkills.value = true;
+  try {
+    profile.value = await updateProfileSkills([]);
+    skillsDraft.value = [];
+    if (editingCard.value === 'skills') {
+      editingCard.value = '';
+    }
+    ElMessage.success('Yetkinlikler silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingSkills.value = false;
+  }
+}
+
 async function removeExperience(expId) {
+  if (savingExperience.value) return;
+  const exp = (profile.value?.experiences ?? []).find((item) => item.id === expId);
+  const label = exp?.title ? `"${exp.title}" deneyimini` : 'Bu deneyimi';
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Deneyimi sil');
+  if (!confirmed) return;
+
   savingExperience.value = true;
   try {
     profile.value = await deleteProfileExperience(expId);
-    editingCard.value = '';
-    editingExperienceId.value = '';
+    if (editingExperienceId.value === expId) {
+      editingCard.value = '';
+      editingExperienceId.value = '';
+    }
     ElMessage.success('Deneyim silindi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -1586,11 +1663,19 @@ async function saveEducation() {
 }
 
 async function removeEducation(eduId) {
+  if (savingEducation.value) return;
+  const edu = (profile.value?.educations ?? []).find((item) => item.id === eduId);
+  const label = edu?.school ? `"${edu.school}" eğitim bilgisini` : 'Bu eğitim bilgisini';
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Eğitim bilgisini sil');
+  if (!confirmed) return;
+
   savingEducation.value = true;
   try {
     profile.value = await deleteProfileEducation(eduId);
-    editingCard.value = '';
-    editingEducationId.value = '';
+    if (editingEducationId.value === eduId) {
+      editingCard.value = '';
+      editingEducationId.value = '';
+    }
     ElMessage.success('Eğitim bilgisi silindi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -1887,11 +1972,18 @@ async function saveProject() {
 
 async function removeProject(projectId) {
   if (savingProject.value) return;
+  const proj = (profile.value?.projects ?? []).find((item) => item.id === projectId);
+  const label = proj?.name ? `"${proj.name}" projesini` : 'Bu projeyi';
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Projeyi sil');
+  if (!confirmed) return;
+
   savingProject.value = true;
   try {
     profile.value = await deleteProfileProject(projectId);
-    editingCard.value = '';
-    editingProjectId.value = '';
+    if (editingProjectId.value === projectId) {
+      editingCard.value = '';
+      editingProjectId.value = '';
+    }
     ElMessage.success('Proje silindi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -1974,11 +2066,18 @@ async function saveCertificate() {
 
 async function removeCertificate(certId) {
   if (savingCertificate.value) return;
+  const cert = (profile.value?.certificates ?? []).find((item) => item.id === certId);
+  const label = cert?.name ? `"${cert.name}" sertifikasını` : 'Bu sertifikayı';
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Sertifikayı sil');
+  if (!confirmed) return;
+
   savingCertificate.value = true;
   try {
     profile.value = await deleteProfileCertificate(certId);
-    editingCard.value = '';
-    editingCertificateId.value = '';
+    if (editingCertificateId.value === certId) {
+      editingCard.value = '';
+      editingCertificateId.value = '';
+    }
     ElMessage.success('Sertifika silindi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2044,11 +2143,18 @@ async function saveLanguage() {
 
 async function removeLanguage(langId) {
   if (savingLanguage.value) return;
+  const lang = (profile.value?.languages ?? []).find((item) => item.id === langId);
+  const label = lang?.language ? `"${lang.language}" dil bilgisini` : 'Bu dil bilgisini';
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Dil bilgisini sil');
+  if (!confirmed) return;
+
   savingLanguage.value = true;
   try {
     profile.value = await deleteProfileLanguage(langId);
-    editingCard.value = '';
-    editingLanguageId.value = '';
+    if (editingLanguageId.value === langId) {
+      editingCard.value = '';
+      editingLanguageId.value = '';
+    }
     ElMessage.success('Dil bilgisi silindi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2353,19 +2459,36 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <button
-            v-else-if="profile?.summary"
-            type="button"
-            class="panel__edit-btn identity-hero__edit"
-            aria-label="Özeti düzenle"
-            title="Özeti düzenle"
-            @click="startEditing('summary')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
+          <div v-else-if="profile?.summary" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Özeti düzenle"
+              title="Özeti düzenle"
+              @click="startEditing('summary')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Özeti sil"
+              title="Özeti sil"
+              :disabled="savingCard === 'summary'"
+              @click="clearCard('summary', 'Özet bilgisini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
@@ -2384,7 +2507,15 @@ onBeforeUnmount(() => {
             <Transition name="card-swap" mode="out-in">
               <div v-if="editingCard !== 'summary'" key="summary-view" class="summary-hero__view">
                 <span class="field__label">Özet</span>
-                <div class="summary-hero__box">
+                <div
+                  class="summary-hero__box"
+                  :class="{ 'section-box--clickable': !profile?.summary }"
+                  :role="!profile?.summary ? 'button' : undefined"
+                  :tabindex="!profile?.summary ? 0 : undefined"
+                  @click="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
+                  @keydown.enter.prevent="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
+                  @keydown.space.prevent="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
+                >
                   <p v-if="profile?.summary" class="address-hero__text" style="white-space: pre-line">
                     {{ profile.summary }}
                   </p>
@@ -2429,19 +2560,36 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <button
-            v-else-if="hasAddressInfo"
-            type="button"
-            class="panel__edit-btn identity-hero__edit"
-            aria-label="Adres bilgilerini düzenle"
-            title="Adres bilgilerini düzenle"
-            @click="startEditing('address')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
+          <div v-else-if="hasAddressInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Adres bilgilerini düzenle"
+              title="Adres bilgilerini düzenle"
+              @click="startEditing('address')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Adres bilgilerini sil"
+              title="Adres bilgilerini sil"
+              :disabled="savingCard === 'address'"
+              @click="clearCard('address', 'Adres bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
@@ -2459,7 +2607,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'address'" class="address-hero__view">
               <span class="field__label">Adres</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !formattedViewAddress }"
+                :role="!formattedViewAddress ? 'button' : undefined"
+                :tabindex="!formattedViewAddress ? 0 : undefined"
+                @click="!formattedViewAddress && startEditing('address')"
+                @keydown.enter.prevent="!formattedViewAddress && startEditing('address')"
+                @keydown.space.prevent="!formattedViewAddress && startEditing('address')"
+              >
                 <p v-if="formattedViewAddress" class="address-hero__text">{{ formattedViewAddress }}</p>
                 <p v-else class="muted small" style="margin: 0">Henüz adres bilgisi eklenmedi.</p>
               </div>
@@ -2990,18 +3146,36 @@ onBeforeUnmount(() => {
                     </p>
                     <p v-if="exp.description" class="exp-item__desc">{{ exp.description }}</p>
                   </div>
-                  <button
-                    type="button"
-                    class="panel__edit-btn exp-item__edit"
-                    title="Deneyimi düzenle"
-                    aria-label="Deneyimi düzenle"
-                    @click="startEditExperience(exp)"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      title="Deneyimi düzenle"
+                      aria-label="Deneyimi düzenle"
+                      @click="startEditExperience(exp)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      title="Deneyimi sil"
+                      aria-label="Deneyimi sil"
+                      :disabled="savingExperience"
+                      @click="removeExperience(exp.id)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                 </article>
               </div>
             </form>
@@ -3021,22 +3195,49 @@ onBeforeUnmount(() => {
                   </p>
                   <p v-if="exp.description" class="exp-item__desc">{{ exp.description }}</p>
                 </div>
-                <button
-                  type="button"
-                  class="panel__edit-btn exp-item__edit"
-                  title="Deneyimi düzenle"
-                  aria-label="Deneyimi düzenle"
-                  @click="startEditExperience(exp)"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                  </svg>
-                </button>
+                <div class="exp-item__actions">
+                  <button
+                    type="button"
+                    class="panel__edit-btn"
+                    title="Deneyimi düzenle"
+                    aria-label="Deneyimi düzenle"
+                    @click="startEditExperience(exp)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="panel__edit-btn panel__edit-btn--danger"
+                    title="Deneyimi sil"
+                    aria-label="Deneyimi sil"
+                    :disabled="savingExperience"
+                    @click="removeExperience(exp.id)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
+                    </svg>
+                  </button>
+                </div>
               </article>
             </div>
 
-            <div v-else key="exp-empty" class="section-box">
+            <div
+              v-else
+              key="exp-empty"
+              class="section-box section-box--clickable"
+              role="button"
+              tabindex="0"
+              @click="startAddExperience"
+              @keydown.enter.prevent="startAddExperience"
+              @keydown.space.prevent="startAddExperience"
+            >
               <p class="muted small" style="margin: 0">Henüz iş deneyimi eklenmedi.</p>
             </div>
             </Transition>
@@ -3227,22 +3428,49 @@ onBeforeUnmount(() => {
                     <p v-if="edu.grade" class="exp-item__sub">Not: {{ edu.grade }}</p>
                     <p v-if="edu.description" class="exp-item__desc">{{ edu.description }}</p>
                   </div>
-                  <button
-                    type="button"
-                    class="panel__edit-btn exp-item__edit"
-                    title="Eğitimi düzenle"
-                    aria-label="Eğitimi düzenle"
-                    @click="startEditEducation(edu)"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      title="Eğitimi düzenle"
+                      aria-label="Eğitimi düzenle"
+                      @click="startEditEducation(edu)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      title="Eğitimi sil"
+                      aria-label="Eğitimi sil"
+                      :disabled="savingEducation"
+                      @click="removeEducation(edu.id)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                 </article>
               </div>
 
-              <div v-else key="edu-empty" class="section-box">
+              <div
+                v-else
+                key="edu-empty"
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startAddEducation"
+                @keydown.enter.prevent="startAddEducation"
+                @keydown.space.prevent="startAddEducation"
+              >
                 <p class="muted small" style="margin: 0">Henüz eğitim bilgisi eklenmedi.</p>
               </div>
             </Transition>
@@ -3265,19 +3493,36 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <button
-            v-else-if="profile?.skills?.length"
-            type="button"
-            class="panel__edit-btn identity-hero__edit"
-            aria-label="Yetkinlikleri düzenle"
-            title="Yetkinlikleri düzenle"
-            @click="startEditingSkills"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
+          <div v-else-if="profile?.skills?.length" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Yetkinlikleri düzenle"
+              title="Yetkinlikleri düzenle"
+              @click="startEditingSkills"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Yetkinlikleri sil"
+              title="Yetkinlikleri sil"
+              :disabled="savingSkills"
+              @click="clearSkills"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
@@ -3319,7 +3564,16 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else class="section-box">
+              <div
+                v-else
+                class="section-box"
+                :class="{ 'section-box--clickable': !profile?.skills?.length }"
+                :role="!profile?.skills?.length ? 'button' : undefined"
+                :tabindex="!profile?.skills?.length ? 0 : undefined"
+                @click="!profile?.skills?.length && startEditingSkills()"
+                @keydown.enter.prevent="!profile?.skills?.length && startEditingSkills()"
+                @keydown.space.prevent="!profile?.skills?.length && startEditingSkills()"
+              >
                 <div v-if="profile?.skills?.length" class="skills">
                   <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
                 </div>
@@ -3468,21 +3722,47 @@ onBeforeUnmount(() => {
                     </div>
                     <p v-if="proj.description" class="exp-item__desc">{{ proj.description }}</p>
                   </div>
-                  <button
-                    type="button"
-                    class="panel__edit-btn exp-item__edit"
-                    aria-label="Projeyi düzenle"
-                    title="Projeyi düzenle"
-                    @click="startEditProject(proj)"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Projeyi düzenle"
+                      title="Projeyi düzenle"
+                      @click="startEditProject(proj)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Projeyi sil"
+                      title="Projeyi sil"
+                      :disabled="savingProject"
+                      @click="removeProject(proj.id)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                 </article>
               </div>
-              <div v-else class="section-box">
+              <div
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startAddProject"
+                @keydown.enter.prevent="startAddProject"
+                @keydown.space.prevent="startAddProject"
+              >
                 <p class="muted small" style="margin: 0">Henüz proje eklenmedi.</p>
               </div>
             </div>
@@ -3602,21 +3882,47 @@ onBeforeUnmount(() => {
                     <p class="exp-item__meta">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></p>
                     <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
                   </div>
-                  <button
-                    type="button"
-                    class="panel__edit-btn exp-item__edit"
-                    aria-label="Sertifikayı düzenle"
-                    title="Sertifikayı düzenle"
-                    @click="startEditCertificate(cert)"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Sertifikayı düzenle"
+                      title="Sertifikayı düzenle"
+                      @click="startEditCertificate(cert)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Sertifikayı sil"
+                      title="Sertifikayı sil"
+                      :disabled="savingCertificate"
+                      @click="removeCertificate(cert.id)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                 </article>
               </div>
-              <div v-else class="section-box">
+              <div
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startAddCertificate"
+                @keydown.enter.prevent="startAddCertificate"
+                @keydown.space.prevent="startAddCertificate"
+              >
                 <p class="muted small" style="margin: 0">Henüz sertifika eklenmedi.</p>
               </div>
             </div>
@@ -3691,21 +3997,47 @@ onBeforeUnmount(() => {
                       <span class="exp-item__dates">{{ LANGUAGE_PROFICIENCY_LABELS[lang.proficiency] ?? lang.proficiency }}</span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    class="panel__edit-btn exp-item__edit"
-                    aria-label="Dili düzenle"
-                    title="Dili düzenle"
-                    @click="startEditLanguage(lang)"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Dili düzenle"
+                      title="Dili düzenle"
+                      @click="startEditLanguage(lang)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Dili sil"
+                      title="Dili sil"
+                      :disabled="savingLanguage"
+                      @click="removeLanguage(lang.id)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                 </article>
               </div>
-              <div v-else class="section-box">
+              <div
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startAddLanguage"
+                @keydown.enter.prevent="startAddLanguage"
+                @keydown.space.prevent="startAddLanguage"
+              >
                 <p class="muted small" style="margin: 0">Henüz dil bilgisi eklenmedi.</p>
               </div>
             </div>
@@ -3727,19 +4059,36 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <button
-            v-else-if="hasLinksInfo"
-            type="button"
-            class="panel__edit-btn identity-hero__edit"
-            aria-label="Bağlantıları düzenle"
-            title="Bağlantıları düzenle"
-            @click="startEditing('links')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
+          <div v-else-if="hasLinksInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Bağlantıları düzenle"
+              title="Bağlantıları düzenle"
+              @click="startEditing('links')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Bağlantıları sil"
+              title="Bağlantıları sil"
+              :disabled="savingCard === 'links'"
+              @click="clearCard('links', 'Bağlantı bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
@@ -3757,7 +4106,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'links'" class="links-hero__view">
               <span class="field__label">Bağlantılar</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !hasLinksInfo }"
+                :role="!hasLinksInfo ? 'button' : undefined"
+                :tabindex="!hasLinksInfo ? 0 : undefined"
+                @click="!hasLinksInfo && startEditing('links')"
+                @keydown.enter.prevent="!hasLinksInfo && startEditing('links')"
+                @keydown.space.prevent="!hasLinksInfo && startEditing('links')"
+              >
                 <dl v-if="hasLinksInfo" class="profile-kv-grid">
                   <div v-if="profile?.githubUrl" data-flip-id="lnk-gh" class="profile-kv">
                     <dt>GitHub</dt>
@@ -4168,7 +4525,8 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 
-.identity-hero__edit {
+.identity-hero__edit,
+.identity-hero__actions {
   position: absolute;
   top: 16px;
   right: 20px;
@@ -4178,15 +4536,24 @@ onBeforeUnmount(() => {
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
+.identity-hero__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .identity-hero:hover .identity-hero__edit,
-.identity-hero:focus-within .identity-hero__edit {
+.identity-hero:focus-within .identity-hero__edit,
+.identity-hero:hover .identity-hero__actions,
+.identity-hero:focus-within .identity-hero__actions {
   opacity: 1;
   transform: translateX(0) scale(1);
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .identity-hero__edit {
+  .identity-hero__edit,
+  .identity-hero__actions {
     opacity: 1;
     transform: none;
     pointer-events: auto;
@@ -4194,7 +4561,8 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .identity-hero__edit {
+  .identity-hero__edit,
+  .identity-hero__actions {
     transition: none;
   }
 }
@@ -4217,6 +4585,15 @@ onBeforeUnmount(() => {
   background: transparent;
   border-color: transparent;
   color: var(--ink);
+}
+
+.panel__edit-btn--danger:hover {
+  color: var(--danger, #dc2626);
+}
+
+.panel__edit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .panel__edit-btn.is-active:hover {
@@ -4375,6 +4752,17 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.section-box--clickable {
+  cursor: pointer;
+}
+
+.section-box--clickable:hover,
+.section-box--clickable:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
 }
 
 .address-hero__preview {
@@ -4996,7 +5384,7 @@ onBeforeUnmount(() => {
 
 .exp-item:hover .exp-item__body,
 .exp-item:focus-within .exp-item__body {
-  padding-right: 36px;
+  padding-right: 68px;
 }
 
 .exp-item__top {
@@ -5014,7 +5402,8 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.exp-item__edit {
+.exp-item__edit,
+.exp-item__actions {
   position: absolute;
   right: 0;
   top: 50%;
@@ -5026,12 +5415,21 @@ onBeforeUnmount(() => {
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
 }
 
-.exp-item:not(.section-box):not(:last-child) .exp-item__edit {
+.exp-item__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.exp-item:not(.section-box):not(:last-child) .exp-item__edit,
+.exp-item:not(.section-box):not(:last-child) .exp-item__actions {
   top: calc(50% - 7px);
 }
 
 .exp-item:hover .exp-item__edit,
-.exp-item:focus-within .exp-item__edit {
+.exp-item:focus-within .exp-item__edit,
+.exp-item:hover .exp-item__actions,
+.exp-item:focus-within .exp-item__actions {
   opacity: 1;
   transform: translateY(-50%) translateX(0) scale(1);
   pointer-events: auto;
@@ -5039,10 +5437,11 @@ onBeforeUnmount(() => {
 
 @media (hover: none) {
   .exp-item__body {
-    padding-right: 36px;
+    padding-right: 68px;
   }
 
-  .exp-item__edit {
+  .exp-item__edit,
+  .exp-item__actions {
     opacity: 1;
     transform: translateY(-50%);
     pointer-events: auto;
