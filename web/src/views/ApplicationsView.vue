@@ -210,6 +210,21 @@ onMounted(load);
                 İşveren bu mülakat için katılımını onaylamadı. Durum değişirse tekrar kontrol et.
               </p>
             </div>
+
+            <div
+              v-else-if="application.status === 'interview'"
+              style="
+                margin-top: 12px;
+                padding: 10px 12px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--line);
+                background: var(--surface-2);
+              "
+            >
+              <p class="small muted" style="margin: 0">
+                Başvurun mülakat aşamasında. İşveren Google Meet davetini oluşturduğunda bağlantı ve bildirim burada görünecek.
+              </p>
+            </div>
           </div>
 
           <div class="ledger__aside">

@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
+import { pool } from '../../db.js';
+import { createNotification } from '../notifications/notifications.service.js';
 import { meetRepository } from './meet.repository.js';
 import {
   assertGoogleConfigured,
@@ -139,7 +141,7 @@ export async function createMeetMeeting(input, { employerId, applicationId = nul
     organizer: event.organizer,
     attendees: event.attendees,
     status: 'scheduled',
-    joinStatus: 'pending',
+    joinStatus: applicationId ? 'approved' : 'pending',
     createdAt: nowIso,
     updatedAt: nowIso
   };
@@ -149,6 +151,33 @@ export async function createMeetMeeting(input, { employerId, applicationId = nul
     persisted = (await meetRepository.upsertInterview(record)) ?? record;
   } catch {
     // Keep returning live Meet result
+  }
+
+  if (applicationId && persisted?.meetLink) {
+    try {
+      const [rows] = await pool.execute(
+        'SELECT candidate_id FROM applications WHERE id = ? LIMIT 1',
+        [applicationId]
+      );
+      const candidateId = rows[0]?.candidate_id;
+      if (candidateId) {
+        const startText = persisted.startAt
+          ? new Date(persisted.startAt).toLocaleString('tr-TR', {
+              dateStyle: 'medium',
+              timeStyle: 'short'
+            })
+          : '';
+        await createNotification({
+          userId: candidateId,
+          type: 'interview',
+          title: 'Yeni Google Meet mülakat daveti',
+          body: `${persisted.title}${startText ? ` · ${startText}` : ''} · Meet: ${persisted.meetLink}`,
+          link: '/applications'
+        });
+      }
+    } catch {
+      // Notification is best-effort.
+    }
   }
 
   return persisted;
