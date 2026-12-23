@@ -21,4 +21,7 @@ RUN mkdir -p /app/server/uploads/profile /app/server/uploads/company /app/server
 WORKDIR /app/server
 EXPOSE 3100
 
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:3100/health/db').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
 CMD ["sh", "-c", "node scripts/migrate.js && node src/index.js"]
