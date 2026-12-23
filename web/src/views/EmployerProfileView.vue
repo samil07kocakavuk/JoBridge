@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { deleteCompanyLogo, getMyCompany, updateMyCompany, uploadCompanyLogo } from '../api';
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
@@ -330,6 +330,53 @@ async function saveCroppedLogo() {
   }
 }
 
+async function confirmDeleteAction(message, title = 'Silme onayı') {
+  try {
+    await ElMessageBox.confirm(message, title, {
+      confirmButtonText: 'Sil',
+      cancelButtonText: 'Vazgeç',
+      type: 'warning',
+      confirmButtonClass: 'el-button--danger'
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function clearCompanySection(card, label) {
+  if (savingCard.value) return;
+  const confirmed = await confirmDeleteAction(
+    `${label} silmek istediğine emin misin?`,
+    'Bilgiyi sil'
+  );
+  if (!confirmed) return;
+
+  savingCard.value = card;
+  try {
+    let payload = {};
+    if (card === 'about') {
+      payload = { about: '' };
+    } else if (card === 'location') {
+      payload = { city: '', address: '' };
+    } else if (card === 'contact') {
+      payload = { email: '', phone: '' };
+    } else if (card === 'links') {
+      payload = { website: '', linkedinUrl: '', githubUrl: '', customLinks: [] };
+    }
+
+    company.value = await updateMyCompany(payload);
+    fillForm(company.value);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    if (editingCard.value === card) editingCard.value = '';
+    ElMessage.success(`${label} silindi`);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
 async function removeLogo() {
   if (logoUploading.value) return;
   logoUploading.value = true;
@@ -645,23 +692,62 @@ onMounted(load);
               <path d="m6 6 12 12" />
             </svg>
           </button>
+          <div v-else-if="company.about" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Şirket hakkında düzenle"
+              title="Şirket hakkında düzenle"
+              @click="startEditing('about')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Şirket hakkında bilgisini sil"
+              title="Şirket hakkında bilgisini sil"
+              :disabled="savingCard === 'about'"
+              @click="clearCompanySection('about', 'Şirket hakkında bilgisini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Şirket hakkında düzenle"
+            aria-label="Şirket hakkında ekle"
+            title="Şirket hakkında ekle"
             @click="startEditing('about')"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
             </svg>
           </button>
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'about'" class="summary-hero__view">
               <span class="field__label">Şirket Hakkında</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !company.about }"
+                :role="!company.about ? 'button' : undefined"
+                :tabindex="!company.about ? 0 : undefined"
+                @click="!company.about && startEditing('about')"
+                @keydown.enter.prevent="!company.about && startEditing('about')"
+                @keydown.space.prevent="!company.about && startEditing('about')"
+              >
                 <p v-if="company.about" style="margin: 0; white-space: pre-line">{{ company.about }}</p>
                 <p v-else class="muted small" style="margin: 0">Henüz şirket hakkında bilgi eklenmedi.</p>
               </div>
@@ -695,23 +781,62 @@ onMounted(load);
               <path d="m6 6 12 12" />
             </svg>
           </button>
+          <div v-else-if="hasLocationInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Konumu düzenle"
+              title="Konumu düzenle"
+              @click="startEditing('location')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Konum bilgilerini sil"
+              title="Konum bilgilerini sil"
+              :disabled="savingCard === 'location'"
+              @click="clearCompanySection('location', 'Konum ve adres bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Konumu düzenle"
+            aria-label="Konum ekle"
+            title="Konum ekle"
             @click="startEditing('location')"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
             </svg>
           </button>
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'location'" class="address-hero__view">
               <span class="field__label">Konum &amp; İş Yeri Adresi</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !hasLocationInfo }"
+                :role="!hasLocationInfo ? 'button' : undefined"
+                :tabindex="!hasLocationInfo ? 0 : undefined"
+                @click="!hasLocationInfo && startEditing('location')"
+                @keydown.enter.prevent="!hasLocationInfo && startEditing('location')"
+                @keydown.space.prevent="!hasLocationInfo && startEditing('location')"
+              >
                 <dl v-if="hasLocationInfo" class="profile-kv-grid">
                   <div v-if="company.city" class="profile-kv">
                     <dt>Şehir</dt>
@@ -761,23 +886,62 @@ onMounted(load);
               <path d="m6 6 12 12" />
             </svg>
           </button>
+          <div v-else-if="hasContactInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="İletişimi düzenle"
+              title="İletişimi düzenle"
+              @click="startEditing('contact')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="İletişim bilgilerini sil"
+              title="İletişim bilgilerini sil"
+              :disabled="savingCard === 'contact'"
+              @click="clearCompanySection('contact', 'Kurumsal iletişim bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="İletişimi düzenle"
+            aria-label="İletişim bilgisi ekle"
+            title="İletişim bilgisi ekle"
             @click="startEditing('contact')"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
             </svg>
           </button>
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'contact'" class="contact-hero__view">
               <span class="field__label">Kurumsal İletişim</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !hasContactInfo }"
+                :role="!hasContactInfo ? 'button' : undefined"
+                :tabindex="!hasContactInfo ? 0 : undefined"
+                @click="!hasContactInfo && startEditing('contact')"
+                @keydown.enter.prevent="!hasContactInfo && startEditing('contact')"
+                @keydown.space.prevent="!hasContactInfo && startEditing('contact')"
+              >
                 <dl v-if="hasContactInfo" class="profile-kv-grid">
                   <div v-if="company.email" class="profile-kv">
                     <dt>E-posta</dt>
@@ -827,23 +991,62 @@ onMounted(load);
               <path d="m6 6 12 12" />
             </svg>
           </button>
+          <div v-else-if="hasLinksInfo" class="identity-hero__actions">
+            <button
+              type="button"
+              class="panel__edit-btn"
+              aria-label="Bağlantıları düzenle"
+              title="Bağlantıları düzenle"
+              @click="startEditing('links')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="panel__edit-btn panel__edit-btn--danger"
+              aria-label="Bağlantıları sil"
+              title="Bağlantıları sil"
+              :disabled="savingCard === 'links'"
+              @click="clearCompanySection('links', 'Bağlantı bilgilerini')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+          </div>
           <button
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Bağlantıları düzenle"
+            aria-label="Bağlantı ekle"
+            title="Bağlantı ekle"
             @click="startEditing('links')"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
             </svg>
           </button>
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'links'" class="links-hero__view">
               <span class="field__label">Bağlantılar</span>
-              <div class="section-box">
+              <div
+                class="section-box"
+                :class="{ 'section-box--clickable': !hasLinksInfo }"
+                :role="!hasLinksInfo ? 'button' : undefined"
+                :tabindex="!hasLinksInfo ? 0 : undefined"
+                @click="!hasLinksInfo && startEditing('links')"
+                @keydown.enter.prevent="!hasLinksInfo && startEditing('links')"
+                @keydown.space.prevent="!hasLinksInfo && startEditing('links')"
+              >
                 <dl v-if="hasLinksInfo" class="profile-kv-grid">
                   <div v-if="company.website" class="profile-kv">
                     <dt>Web Sitesi</dt>
@@ -1077,7 +1280,8 @@ onMounted(load);
   color: var(--ink);
 }
 
-.identity-hero__edit {
+.identity-hero__edit,
+.identity-hero__actions {
   position: absolute;
   top: 16px;
   right: 20px;
@@ -1087,15 +1291,24 @@ onMounted(load);
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
+.identity-hero__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .identity-hero:hover .identity-hero__edit,
-.identity-hero:focus-within .identity-hero__edit {
+.identity-hero:focus-within .identity-hero__edit,
+.identity-hero:hover .identity-hero__actions,
+.identity-hero:focus-within .identity-hero__actions {
   opacity: 1;
   transform: translateX(0) scale(1);
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .identity-hero__edit {
+  .identity-hero__edit,
+  .identity-hero__actions {
     opacity: 1;
     transform: none;
     pointer-events: auto;
@@ -1103,7 +1316,8 @@ onMounted(load);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .identity-hero__edit {
+  .identity-hero__edit,
+  .identity-hero__actions {
     transition: none;
   }
 }
@@ -1126,6 +1340,15 @@ onMounted(load);
   background: transparent;
   border-color: transparent;
   color: var(--ink);
+}
+
+.panel__edit-btn--danger:hover {
+  color: var(--danger, #dc2626);
+}
+
+.panel__edit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .panel__edit-btn.is-active:hover {
@@ -1284,6 +1507,17 @@ onMounted(load);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.section-box--clickable {
+  cursor: pointer;
+}
+
+.section-box--clickable:hover,
+.section-box--clickable:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
 }
 
 .address-hero__preview {

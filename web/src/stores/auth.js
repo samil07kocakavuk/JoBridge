@@ -60,6 +60,37 @@ export const useAuthStore = defineStore('auth', {
       syncGoogleHintFromSession(this.user);
     },
 
+    async syncFromStorage() {
+      const nextToken = getToken();
+      const nextUser = getStoredUser();
+      const tokenChanged = nextToken !== this.token;
+      const userChanged = nextUser?.id !== this.user?.id || nextUser?.role !== this.user?.role;
+
+      if (!nextToken) {
+        this.token = '';
+        this.user = null;
+        return { changed: tokenChanged || Boolean(this.user), roleChanged: false, authenticated: false };
+      }
+
+      const prevRole = this.user?.role;
+      this.token = nextToken;
+      if (tokenChanged || userChanged) {
+        this.user = nextUser && nextUser.id ? nextUser : this.user;
+        try {
+          await this.refreshMe();
+        } catch {
+          return { changed: true, roleChanged: false, authenticated: Boolean(this.token) };
+        }
+        return {
+          changed: true,
+          roleChanged: prevRole !== this.user?.role,
+          authenticated: Boolean(this.token)
+        };
+      }
+
+      return { changed: false, roleChanged: false, authenticated: true };
+    },
+
     logout() {
       this.token = '';
       this.user = null;
