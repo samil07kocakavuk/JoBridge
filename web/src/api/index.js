@@ -289,6 +289,12 @@ export function createJob(data) {
   return apiFetch('/jobs', { method: 'POST', body: data });
 }
 
+export function importJobFromDocument(file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiFetch('/jobs/import-document', { method: 'POST', body });
+}
+
 export function updateJob(id, data) {
   return apiFetch(`/jobs/${id}`, { method: 'PATCH', body: data });
 }
@@ -422,6 +428,10 @@ export function previewConversationTarget(target) {
 
 export function listMessages(conversationId) {
   return apiFetch(`/conversations/${conversationId}/messages`);
+}
+
+export function getConversationCandidateProfile(conversationId) {
+  return apiFetch(`/conversations/${conversationId}/candidate-profile`);
 }
 
 export function sendMessage(conversationId, body) {

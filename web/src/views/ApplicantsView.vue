@@ -118,6 +118,10 @@ async function setStatus(applicant, status) {
   try {
     await updateApplicationStatus(applicant.id, status);
     ElMessage.success('Başvuru durumu güncellendi');
+    if (status === 'interview') {
+      router.push({ name: 'meet', query: { applicationId: applicant.id } });
+      return;
+    }
     await load();
   } catch (error) {
     ElMessage.error(error.message);

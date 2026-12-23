@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   deleteMessage as deleteMessageRequest,
+  getConversationCandidateProfile,
   listConversations,
   listMessages,
   markConversationRead,
@@ -548,6 +549,36 @@ async function removeMessage(message) {
   }
 }
 
+const candidateProfileOpen = ref(false);
+const candidateProfileLoading = ref(false);
+const candidateProfile = ref(null);
+
+async function openCandidateProfile(conv) {
+  if (!auth.isEmployer || !conv) return;
+  if (conv.applicationId && conv.jobId) {
+    router.push({
+      name: 'applicant-detail',
+      params: { jobId: conv.jobId, applicationId: conv.applicationId }
+    });
+    return;
+  }
+  if (!conv.id || conv.id === '__draft__') {
+    ElMessage.info('Önce sohbeti başlatın');
+    return;
+  }
+  candidateProfileOpen.value = true;
+  candidateProfileLoading.value = true;
+  candidateProfile.value = null;
+  try {
+    candidateProfile.value = await getConversationCandidateProfile(conv.id);
+  } catch (error) {
+    ElMessage.error(error.message || 'Aday profili yüklenemedi');
+    candidateProfileOpen.value = false;
+  } finally {
+    candidateProfileLoading.value = false;
+  }
+}
+
 function handleRealtime({ event, data }) {
   if (event === 'message.deleted' && data?.messageId) {
     applyMessageRemoval(data.messageId, data.conversationId);
@@ -730,6 +761,15 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+            <button
+              v-if="auth.isEmployer"
+              type="button"
+              class="btn btn--sm btn--ghost"
+              style="margin-left: auto; flex-shrink: 0"
+              @click="openCandidateProfile(selected)"
+            >
+              Profili gör
+            </button>
           </header>
 
           <div
@@ -886,6 +926,76 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+
+    <el-dialog
+      v-model="candidateProfileOpen"
+      title="Aday Profili"
+      width="560px"
+      append-to-body
+    >
+      <div v-if="candidateProfileLoading" class="stack-sm">
+        <div class="skeleton skeleton--line" style="width: 60%"></div>
+        <div class="skeleton skeleton--row"></div>
+      </div>
+      <div v-else-if="candidateProfile" class="stack">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <img
+            v-if="candidateProfile.photoUrl"
+            :src="candidateProfile.photoUrl"
+            alt="Aday fotoğrafı"
+            class="person-avatar person-avatar--sm"
+          />
+          <div>
+            <h3 style="margin: 0; font-size: 1.05rem">{{ candidateProfile.name }}</h3>
+            <p v-if="candidateProfile.headline" class="muted small" style="margin: 2px 0 0">
+              {{ candidateProfile.headline }}
+            </p>
+            <p v-if="candidateProfile.city || candidateProfile.country" class="muted small" style="margin: 2px 0 0">
+              {{ [candidateProfile.city, candidateProfile.country].filter(Boolean).join(', ') }}
+            </p>
+          </div>
+        </div>
+
+        <p v-if="candidateProfile.summary" style="margin: 0; white-space: pre-line">
+          {{ candidateProfile.summary }}
+        </p>
+
+        <div v-if="candidateProfile.email || candidateProfile.phone" class="stack-xs">
+          <span class="field__label">İletişim</span>
+          <p v-if="candidateProfile.email" class="small" style="margin: 0">{{ candidateProfile.email }}</p>
+          <p v-if="candidateProfile.phone" class="small" style="margin: 0">{{ candidateProfile.phone }}</p>
+        </div>
+
+        <div v-if="candidateProfile.skills?.length" class="stack-xs">
+          <span class="field__label">Yetkinlikler</span>
+          <div class="skills">
+            <span v-for="skill in candidateProfile.skills" :key="skill" class="skill">{{ skill }}</span>
+          </div>
+        </div>
+
+        <div v-if="candidateProfile.experiences?.length" class="stack-xs">
+          <span class="field__label">Deneyim</span>
+          <div v-for="exp in candidateProfile.experiences" :key="exp.id" class="small">
+            <strong>{{ exp.title }}</strong> · {{ exp.company }}
+            <span v-if="exp.startMonth" class="muted"> ({{ exp.startMonth }} – {{ exp.isCurrent ? 'Devam' : exp.endMonth || '' }})</span>
+          </div>
+        </div>
+
+        <div v-if="candidateProfile.educations?.length" class="stack-xs">
+          <span class="field__label">Eğitim</span>
+          <div v-for="edu in candidateProfile.educations" :key="edu.id" class="small">
+            <strong>{{ edu.school }}</strong>
+            <span v-if="edu.degree || edu.fieldOfStudy" class="muted"> · {{ [edu.degree, edu.fieldOfStudy].filter(Boolean).join(' · ') }}</span>
+          </div>
+        </div>
+
+        <div v-if="candidateProfile.linkedinUrl || candidateProfile.githubUrl || candidateProfile.portfolioUrl" style="display: flex; gap: 12px; flex-wrap: wrap">
+          <a v-if="candidateProfile.linkedinUrl" :href="candidateProfile.linkedinUrl" target="_blank" rel="noopener noreferrer" class="text-link small">LinkedIn</a>
+          <a v-if="candidateProfile.githubUrl" :href="candidateProfile.githubUrl" target="_blank" rel="noopener noreferrer" class="text-link small">GitHub</a>
+          <a v-if="candidateProfile.portfolioUrl" :href="candidateProfile.portfolioUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Portfolyo</a>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 

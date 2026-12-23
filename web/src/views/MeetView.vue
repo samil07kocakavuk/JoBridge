@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import {
   createMeet,
   disconnectMeet,
+  getApplicantDetail,
   getMeetOauthUrl,
   getMeetStatus,
   listMeetInterviews
@@ -27,6 +28,7 @@ const status = ref({
 
 const createdMeeting = ref(null);
 const pastInterviews = ref([]);
+const linkedApplication = ref(null);
 
 function toLocalDateTimeInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -164,7 +166,8 @@ async function handleSubmit() {
       description: form.description,
       startAt,
       endAt,
-      attendees
+      attendees,
+      applicationId: linkedApplication.value?.id || undefined
     });
     createdMeeting.value = result;
     pastInterviews.value = [result, ...pastInterviews.value.filter((i) => i.id !== result.id)];
@@ -186,8 +189,34 @@ async function copyMeetLink() {
   }
 }
 
+async function prefillFromApplication(applicationId) {
+  if (!applicationId) return;
+  try {
+    const detail = await getApplicantDetail(applicationId);
+    if (!detail) return;
+    linkedApplication.value = detail;
+    const candidateName = detail.candidateName || detail.candidateEmail || 'Aday';
+    const jobTitle = detail.job?.title || 'Pozisyon';
+    const company = detail.job?.company || '';
+    form.title = `Mülakat: ${jobTitle} — ${candidateName}`;
+    form.description = [
+      [company, jobTitle].filter(Boolean).join(' · '),
+      `Aday: ${candidateName}${detail.candidateEmail ? ` (${detail.candidateEmail})` : ''}`
+    ].filter(Boolean).join('\n');
+    if (detail.candidateEmail) {
+      form.attendeesRaw = detail.candidateEmail;
+    }
+    ElMessage.info(`${candidateName} için mülakat bilgileri aktarıldı`);
+  } catch (error) {
+    ElMessage.warning(error.message || 'Başvuru bilgileri aktarılamadı');
+  }
+}
+
 onMounted(async () => {
   await loadStatus();
+  if (typeof route.query.applicationId === 'string' && route.query.applicationId) {
+    await prefillFromApplication(route.query.applicationId);
+  }
   if (route.query.connected === '1') {
     ElMessage.success('Google hesabı başarıyla bağlandı');
     router.replace({ name: 'meet' });

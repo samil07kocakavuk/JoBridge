@@ -123,6 +123,9 @@ async function setStatus(status) {
     await updateApplicationStatus(application.value.id, status);
     await load();
     ElMessage.success('Başvuru durumu güncellendi');
+    if (status === 'interview') {
+      router.push({ name: 'meet', query: { applicationId: application.value.id } });
+    }
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -353,6 +356,14 @@ onMounted(load);
               <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
               <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
               <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>
+              <router-link
+                v-if="application.status === 'interview'"
+                :to="{ name: 'meet', query: { applicationId: application.id } }"
+                class="btn btn--sm btn--accent btn--block"
+                style="text-align: center"
+              >
+                Mülakat daveti oluştur
+              </router-link>
             </div>
           </div>
 

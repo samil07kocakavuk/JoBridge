@@ -97,7 +97,12 @@ onBeforeUnmount(() => {
       <template #actions>
         <router-link to="/employer/applications" class="btn btn--ghost">Başvurular</router-link>
         <router-link v-if="isAcademyScope" to="/employer/research/new" class="btn btn--primary">Akademik ilan ver</router-link>
-        <router-link v-else to="/jobs/new" class="btn btn--primary">Yeni ilan</router-link>
+        <template v-else>
+          <router-link :to="{ name: 'job-new', query: { import: '1' } }" class="btn btn--ghost">
+            Dökümandan doldur
+          </router-link>
+          <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan</router-link>
+        </template>
       </template>
     </PageHeader>
 

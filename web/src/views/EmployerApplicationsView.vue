@@ -187,20 +187,29 @@ onMounted(load);
               <td>{{ application.matchScore }}</td>
               <td>{{ application.technicalScore ?? '—' }}</td>
               <td>{{ formatDate(application.appliedAt) }}</td>
-              <td class="table-actions">
-                <router-link
-                  :to="{ name: 'applicant-detail', params: { jobId: application.jobId, applicationId: application.id } }"
-                  class="btn btn--sm"
-                >
-                  Karne
-                </router-link>
-                <button
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
-                >
-                  Mesaj
-                </button>
+              <td class="employer-app-actions-cell">
+                <div class="employer-app-actions">
+                  <router-link
+                    :to="{ name: 'applicant-detail', params: { jobId: application.jobId, applicationId: application.id } }"
+                    class="btn btn--sm"
+                  >
+                    Karne
+                  </router-link>
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+                  >
+                    Mesaj
+                  </button>
+                  <router-link
+                    v-if="application.status === 'interview'"
+                    :to="{ name: 'meet', query: { applicationId: application.id } }"
+                    class="btn btn--sm btn--accent"
+                  >
+                    Mülakat
+                  </router-link>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -209,3 +218,21 @@ onMounted(load);
     </template>
   </div>
 </template>
+
+<style scoped>
+.employer-app-actions-cell {
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.employer-app-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+</style>
