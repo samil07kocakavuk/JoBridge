@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { profileService } from '../profile/profile.service.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
@@ -397,4 +398,48 @@ export async function deleteMessage(user, conversationId, messageId) {
   publishToUser(user.sub, 'message.deleted', payload);
 
   return payload;
+}
+
+function canEmployerSeeField(visibility) {
+  return visibility === 'employers' || visibility === 'everyone';
+}
+
+export async function getConversationCandidateProfile(user, conversationId) {
+  if (user.role !== 'employer' && user.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 'Bu işlem sadece işverenler içindir', 403);
+  }
+  const conversation = await getConversationForUser(conversationId, user.sub);
+  const profile = await profileService.getProfile(conversation.candidate_id);
+  if (!profile) {
+    throw new AppError('PROFILE_NOT_FOUND', 'Aday profili bulunamadı', 404);
+  }
+
+  const privacy = profile.privacy ?? {};
+  return {
+    userId: profile.userId,
+    name: profile.name,
+    headline: profile.headline || '',
+    summary: profile.summary || '',
+    photoUrl: profile.photoUrl || '',
+    city: profile.city || '',
+    country: profile.country || '',
+    industry: profile.industry || '',
+    isSeeking: Boolean(profile.isSeeking),
+    email: canEmployerSeeField(privacy.email ?? 'employers') ? profile.email : '',
+    phone: canEmployerSeeField(privacy.phone ?? 'employers') ? profile.phone : '',
+    address: canEmployerSeeField(privacy.address ?? 'only_me') ? profile.address : '',
+    birthday: canEmployerSeeField(privacy.birthday ?? 'only_me') ? profile.birthday : '',
+    linkedinUrl: profile.linkedinUrl || '',
+    githubUrl: profile.githubUrl || '',
+    portfolioUrl: profile.portfolioUrl || '',
+    customLinks: profile.customLinks ?? [],
+    skills: profile.skills ?? [],
+    experiences: profile.experiences ?? [],
+    educations: profile.educations ?? [],
+    projects: profile.projects ?? [],
+    certificates: profile.certificates ?? [],
+    languages: profile.languages ?? [],
+    applicationId: conversation.application_id ?? null,
+    jobId: conversation.job_id ?? null
+  };
 }

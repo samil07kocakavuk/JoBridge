@@ -58,6 +58,14 @@ router.post(
   })
 );
 
+router.get(
+  '/:id/candidate-profile',
+  asyncHandler(async (req, res) => {
+    const profile = await messagesService.getConversationCandidateProfile(req.user, req.params.id);
+    res.json({ data: profile });
+  })
+);
+
 router.delete(
   '/:id/messages/:messageId',
   asyncHandler(async (req, res) => {

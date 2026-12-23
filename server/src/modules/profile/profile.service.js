@@ -1068,7 +1068,7 @@ async function resetProfile(userId) {
                file_original_name = NULL,
                file_stored_name = NULL,
                file_mime_type = NULL,
-               file_size_bytes = NULL,
+               file_size = NULL,
                file_path = NULL,
                is_active = 0,
                updated_at = ?

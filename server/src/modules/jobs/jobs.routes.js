@@ -15,6 +15,8 @@ import { applySchema, matchQuerySchema } from '../applications/applications.sche
 import * as applicationsService from '../applications/applications.service.js';
 import * as jobActivitiesService from './job-activities.service.js';
 import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
+import { cvImportUpload } from '../cv/cv.storage.js';
+import { parseJobFromDocument } from './job-document-import.service.js';
 
 const router = Router();
 
@@ -186,6 +188,17 @@ router.get(
       req.params.id
     );
     res.json({ data: applicants });
+  })
+);
+
+router.post(
+  '/import-document',
+  requireAuth,
+  requireRole('employer'),
+  cvImportUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    const parsed = await parseJobFromDocument(req.file);
+    res.json({ data: parsed });
   })
 );
 

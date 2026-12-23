@@ -2,17 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { createJob, getJob, updateJob } from '../api';
+import { createJob, getJob, getMyCompany, importJobFromDocument, updateJob } from '../api';
 import { CITY_OPTIONS } from '../data/cities';
 import { extractJobSuggestions } from '../utils/jobDescriptionParser';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
-
-const citySelectOptions = [
-  { label: 'Şehir seç', value: '' },
-  { label: 'Uzaktan', value: 'Uzaktan' },
-  ...CITY_OPTIONS.map((city) => ({ label: city, value: city }))
-];
 
 const statusSelectOptions = [
   { label: 'Açık', value: 'open' },
@@ -26,6 +20,10 @@ const id = computed(() => route.params.id);
 const isEdit = computed(() => Boolean(id.value));
 const loading = ref(false);
 const saving = ref(false);
+const importingDoc = ref(false);
+const docDragOver = ref(false);
+const docInputRef = ref(null);
+const importedMeta = ref(null);
 const skillDraft = ref('');
 
 const form = reactive({
@@ -37,6 +35,19 @@ const form = reactive({
   description: '',
   skills: [],
   status: 'open'
+});
+
+const citySelectOptions = computed(() => {
+  const base = [
+    { label: 'Şehir seç', value: '' },
+    { label: 'Uzaktan', value: 'Uzaktan' },
+    ...CITY_OPTIONS.map((city) => ({ label: city, value: city }))
+  ];
+  const current = String(form.city ?? '').trim();
+  if (current && !base.some((opt) => opt.value === current)) {
+    base.splice(2, 0, { label: current, value: current });
+  }
+  return base;
 });
 
 const parsedSuggestions = computed(() => extractJobSuggestions(form.title, form.description));
@@ -108,8 +119,69 @@ function removeSkill(index) {
   form.skills.splice(index, 1);
 }
 
+const ALLOWED_DOC_EXT = /\.(pdf|md|txt|docx)$/i;
+
+async function handleDocumentImport(file) {
+  if (!file || importingDoc.value) return;
+  if (!ALLOWED_DOC_EXT.test(file.name || '')) {
+    ElMessage.error('Sadece PDF, MD, TXT veya DOCX dosyası yükleyebilirsin');
+    return;
+  }
+
+  importingDoc.value = true;
+  try {
+    const parsed = await importJobFromDocument(file);
+    if (parsed?.title) form.title = parsed.title;
+    if (parsed?.company) form.company = parsed.company;
+    if (parsed?.city) form.city = parsed.city;
+    if (parsed?.salary) form.salary = parsed.salary;
+    if (parsed?.employmentType) form.employmentType = parsed.employmentType;
+    if (parsed?.description) form.description = parsed.description;
+    if (Array.isArray(parsed?.skills)) {
+      for (const skill of parsed.skills) {
+        approveSkillSuggestion(skill);
+      }
+    }
+    importedMeta.value = {
+      filename: file.name,
+      source: parsed?.meta?.source || 'heuristic'
+    };
+    ElMessage.success('İlan bilgileri dökümandan dolduruldu; kontrol edip kaydedebilirsin');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    importingDoc.value = false;
+  }
+}
+
+async function onDocFileChange(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) await handleDocumentImport(file);
+}
+
+async function onDocDrop(event) {
+  docDragOver.value = false;
+  const file = event.dataTransfer?.files?.[0];
+  if (file) await handleDocumentImport(file);
+}
+
 async function load() {
-  if (!isEdit.value) return;
+  if (!isEdit.value) {
+    try {
+      const company = await getMyCompany();
+      if (company) {
+        if (!form.company && company.name) form.company = company.name;
+        if (!form.city && company.city) form.city = company.city;
+      }
+    } catch {
+      // Prefill is best-effort.
+    }
+    if (route.query.import === '1') {
+      window.setTimeout(() => docInputRef.value?.click(), 120);
+    }
+    return;
+  }
 
   loading.value = true;
   try {
@@ -307,6 +379,53 @@ onMounted(load);
         </div>
       </section>
 
+      <section v-if="!isEdit" class="panel" style="margin-bottom: 18px">
+        <div class="panel__head">
+          <h2 class="panel__title">Dökümandan ilan doldur</h2>
+          <span class="mono small muted">PDF · MD · TXT · DOCX</span>
+        </div>
+        <div class="panel__body">
+          <input
+            ref="docInputRef"
+            type="file"
+            accept=".pdf,.md,.txt,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            hidden
+            @change="onDocFileChange"
+          />
+          <div
+            class="doc-import-box"
+            :class="{ 'is-dragover': docDragOver }"
+            role="button"
+            tabindex="0"
+            @dragover.prevent="docDragOver = true"
+            @dragleave="docDragOver = false"
+            @drop.prevent="onDocDrop"
+            @click="docInputRef?.click()"
+            @keydown.enter.prevent="docInputRef?.click()"
+            @keydown.space.prevent="docInputRef?.click()"
+          >
+            <div class="doc-import-box__info">
+              <strong v-if="importingDoc">Döküman analiz ediliyor…</strong>
+              <strong v-else-if="importedMeta">
+                {{ importedMeta.filename }} yüklendi
+              </strong>
+              <strong v-else>PDF, MD, TXT veya DOCX dosyası yükle</strong>
+              <span class="muted small">
+                <template v-if="importedMeta">
+                  Alanlar {{ importedMeta.source === 'gemini' ? 'yapay zekâ' : 'otomatik analiz' }} ile dolduruldu. Başka dosya seçmek için tıkla.
+                </template>
+                <template v-else>
+                  Sürükle bırak veya tıklayarak seç; başlık, şehir, maaş, açıklama ve yetkinlikler otomatik doldurulur.
+                </template>
+              </span>
+            </div>
+            <button type="button" class="btn btn--sm btn--accent" :disabled="importingDoc" @click.stop="docInputRef?.click()">
+              {{ importingDoc ? 'Analiz ediliyor…' : importedMeta ? 'Dosya değiştir' : 'Dosya seç' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div class="form-actions">
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">İptal</button>
         <button type="submit" class="btn btn--accent" :disabled="saving">
@@ -318,6 +437,36 @@ onMounted(load);
 </template>
 
 <style scoped>
+.doc-import-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.doc-import-box:hover,
+.doc-import-box:focus-visible,
+.doc-import-box.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.doc-import-box__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
 .suggest-bar {
   display: flex;
   align-items: center;

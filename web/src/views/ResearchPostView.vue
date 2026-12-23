@@ -1,8 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { createResearchOpportunity } from '../api';
+import { createResearchOpportunity, getMyCompany } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
 
@@ -57,6 +57,19 @@ async function submit() {
     saving.value = false;
   }
 }
+onMounted(async () => {
+  try {
+    const company = await getMyCompany();
+    if (!company) return;
+    if (!form.institutionName && company.name) form.institutionName = company.name;
+    if (!form.institutionCity && company.city) form.institutionCity = company.city;
+    if (!form.institutionCountry && company.city) form.institutionCountry = 'Türkiye';
+    if (!form.institutionWebsite && company.website) form.institutionWebsite = company.website;
+    if (!form.institutionAbout && company.about) form.institutionAbout = company.about;
+  } catch {
+    // Prefill is best-effort.
+  }
+});
 </script>
 
 <template>

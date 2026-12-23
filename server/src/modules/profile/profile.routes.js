@@ -558,7 +558,7 @@ router.delete(
          SET file_original_name = NULL,
              file_stored_name = NULL,
              file_mime_type = NULL,
-             file_size_bytes = NULL,
+             file_size = NULL,
              file_path = NULL,
              raw_text = NULL,
              updated_at = NOW(3)
