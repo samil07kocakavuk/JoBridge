@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
@@ -27,7 +28,7 @@ import { startGrpcServer } from './grpc/cv-grpc-server.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-app.use(cors({ origin: config.corsOrigin }));
+app.use(cors({ origin: config.corsOrigin.includes('*') ? true : config.corsOrigin }));
 app.use('/uploads/profile', express.static(path.resolve(here, '../uploads/profile')));
 app.use('/uploads/company', express.static(path.resolve(here, '../uploads/company')));
 app.use(express.json({ limit: '1mb' }));
@@ -70,6 +71,22 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/meet', meetApiRouter);
 app.use('/api/events', eventsRoutes);
 app.use('/api/ai', aiRoutes);
+
+const webDistDir = path.resolve(here, '../../web/dist');
+if (fs.existsSync(path.join(webDistDir, 'index.html'))) {
+  app.use(express.static(webDistDir));
+  app.get('*', (req, res, next) => {
+    if (
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/auth') ||
+      req.path.startsWith('/uploads') ||
+      req.path.startsWith('/health')
+    ) {
+      return next();
+    }
+    return res.sendFile(path.join(webDistDir, 'index.html'));
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);

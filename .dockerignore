@@ -1,0 +1,13 @@
+.git
+.env
+.mysql
+node_modules
+server/node_modules
+server/uploads
+web/node_modules
+web/dist
+docs
+soa
+Veritabanı
+*.pptx
+*.pdf
