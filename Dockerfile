@@ -1,0 +1,24 @@
+FROM node:20-alpine AS web-builder
+WORKDIR /app/web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY server/package*.json ./server/
+RUN cd server && npm ci --omit=dev
+
+COPY server/ ./server/
+COPY db/migrations/ ./db/migrations/
+COPY --from=web-builder /app/web/dist ./web/dist/
+
+RUN mkdir -p /app/server/uploads/profile /app/server/uploads/company /app/server/uploads/cv
+
+WORKDIR /app/server
+EXPOSE 3100
+
+CMD ["sh", "-c", "node scripts/migrate.js && node src/index.js"]
