@@ -17,6 +17,7 @@ const loading = ref(true);
 const company = ref(null);
 const editingCard = ref('');
 const savingCard = ref('');
+const resettingProfile = ref(false);
 const logoUploading = ref(false);
 const logoInputRef = ref(null);
 const cropImgRef = ref(null);
@@ -374,6 +375,43 @@ async function clearCompanySection(card, label) {
     ElMessage.error(error.message);
   } finally {
     savingCard.value = '';
+  }
+}
+
+async function resetAllCompanyData() {
+  if (resettingProfile.value) return;
+  const confirmed = await confirmDeleteAction(
+    'Slogan, sektör, hakkında, konum, iletişim ve bağlantı bilgileri temizlenecek. Şirket logosu, şirket adı ve hesap giriş bilgilerin korunur. Devam etmek istiyor musun?',
+    'Profil verilerini sıfırla'
+  );
+  if (!confirmed) return;
+
+  resettingProfile.value = true;
+  try {
+    company.value = await updateMyCompany({
+      tagline: '',
+      industry: '',
+      companySize: '',
+      foundedYear: null,
+      about: '',
+      city: '',
+      address: '',
+      email: '',
+      phone: '',
+      website: '',
+      linkedinUrl: '',
+      githubUrl: '',
+      customLinks: []
+    });
+    fillForm(company.value);
+    resetLogoEditorState();
+    editingCard.value = '';
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    ElMessage.success('Şirket profil verileri sıfırlandı');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    resettingProfile.value = false;
   }
 }
 
@@ -1124,6 +1162,32 @@ onMounted(load);
                 </button>
               </div>
             </form>
+          </div>
+        </section>
+
+        <!-- Profil Verilerini Sıfırla -->
+        <section class="identity-hero">
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <div class="section-box profile-cv-bar">
+                <div class="profile-cv-bar__info">
+                  <span class="field__label" style="margin: 0">Profil Verilerini Sıfırla</span>
+                  <span class="profile-cv-bar__hint">
+                    İsteğe bağlı şirket profil alanlarını temizler; şirket logosu ve adı korunur.
+                  </span>
+                </div>
+                <div class="profile-cv-bar__actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="resettingProfile"
+                    @click="resetAllCompanyData"
+                  >
+                    {{ resettingProfile ? 'Sıfırlanıyor…' : 'Profil Verilerini Sıfırla' }}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </div>
