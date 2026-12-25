@@ -1,11 +1,11 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { changePassword, deleteAccount, getGoogleAuthUrl, getMyCompany, requestAccountDataEmail } from '../api';
+import { changePassword, deleteAccount, getGoogleAuthUrl, requestAccountDataEmail } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useTheme } from '../composables/useTheme';
-import { useLocale } from '../composables/useLocale';
+import { LOCALE_SEARCH_NAMES, useLocale } from '../composables/useLocale';
 import { useTimezone } from '../composables/useTimezone';
 import { useDateFormat } from '../composables/useDateFormat';
 import { useUnitSystem } from '../composables/useUnitSystem';
@@ -16,17 +16,6 @@ import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
 const router = useRouter();
-const companyName = ref('');
-
-onMounted(async () => {
-  if (!auth.isEmployer) return;
-  try {
-    const company = await getMyCompany();
-    companyName.value = company?.name || '';
-  } catch {
-    companyName.value = '';
-  }
-});
 const { theme, setTheme } = useTheme();
 const { locale, setLocale, t, localeOptions } = useLocale();
 const LOCALE_FLAGS = {
@@ -37,12 +26,40 @@ const LOCALE_FLAGS = {
   es: 'es',
   fr: 'fr'
 };
-const localeSelectOptions = computed(() =>
-  localeOptions.map((item) => ({
-    ...item,
-    flag: LOCALE_FLAGS[item.value] || 'tr'
-  }))
-);
+const LOCALE_PRIMARY_LOCALIZED = {
+  tr: { tr: 'Türkçe', en: 'İngilizce', zh: 'Çince', hi: 'Hintçe', es: 'İspanyolca', fr: 'Fransızca' },
+  en: { tr: 'Turkish', en: 'English', zh: 'Chinese', hi: 'Hindi', es: 'Spanish', fr: 'French' },
+  zh: { tr: '土耳其语', en: '英语', zh: '中文', hi: '印地语', es: '西班牙语', fr: '法语' },
+  hi: { tr: 'तुर्की', en: 'अंग्रेज़ी', zh: 'चीनी', hi: 'हिन्दी', es: 'स्पेनिश', fr: 'फ्रेंच' },
+  es: { tr: 'Turco', en: 'Inglés', zh: 'Chino', hi: 'Hindi', es: 'Español', fr: 'Francés' },
+  fr: { tr: 'Turc', en: 'Anglais', zh: 'Chinois', hi: 'Hindi', es: 'Espagnol', fr: 'Français' }
+};
+const localeQuery = ref('');
+const localeSelectOptions = computed(() => {
+  const searchNames = LOCALE_SEARCH_NAMES[locale.value] || LOCALE_SEARCH_NAMES.tr;
+  const displayNames = LOCALE_PRIMARY_LOCALIZED[locale.value] || LOCALE_PRIMARY_LOCALIZED.tr;
+  const q = localeQuery.value.trim().toLocaleLowerCase(locale.value === 'tr' ? 'tr-TR' : undefined);
+  return localeOptions
+    .map((item) => {
+      const localName = displayNames[item.value] || '';
+      const searchText = `${item.label} ${searchNames[item.value] || ''} ${item.value}`.toLocaleLowerCase(
+        locale.value === 'tr' ? 'tr-TR' : undefined
+      );
+      return {
+        ...item,
+        flag: LOCALE_FLAGS[item.value] || 'tr',
+        localName: localName && localName !== item.label ? localName : '',
+        searchText
+      };
+    })
+    .filter((item) => !q || item.searchText.includes(q));
+});
+function filterLocaleOptions(query) {
+  localeQuery.value = String(query ?? '');
+}
+function onLocaleDropdownVisibleChange(visible) {
+  if (!visible) localeQuery.value = '';
+}
 const { timezone, setTimezone, timezoneOptions } = useTimezone();
 const { dateFormat, setDateFormat, dateFormatOptions, formatDate } = useDateFormat();
 const { unitSystem, setUnitSystem } = useUnitSystem();
@@ -508,79 +525,61 @@ const exportCopy = computed(() => {
   const loc = locale.value;
   if (loc === 'en') {
     return {
-      title: 'Your Data',
-      heading: 'Download or receive your data as PDF',
-      note: 'Collects your profile, contact info, experience, education, CVs, and applications into a single PDF file.',
-      downloadBtn: 'Download PDF',
-      downloadingBtn: 'Preparing…',
+      title: 'Data Report',
+      heading: 'Receive your account data by email',
+      note: 'Collects your profile, contact info, experience, education, CVs, and applications into a single PDF attachment sent to your email.',
       emailBtn: 'Send via Email',
       emailingBtn: 'Sending…',
-      downloadDone: 'PDF downloaded',
-      emailDone: `Data report sent as PDF to ${auth.user?.email || 'your email'}`
+      emailDone: `Data report sent to ${auth.user?.email || 'your email'}`
     };
   }
   if (loc === 'zh') {
     return {
-      title: '下载我的数据',
-      heading: '下载或通过邮件接收 PDF 数据报告',
-      note: '将您的个人资料、联系方式、工作经历、教育背景、简历和申请记录汇总为一份 PDF 文件。',
-      downloadBtn: '下载 PDF',
-      downloadingBtn: '生成中…',
+      title: '数据报告',
+      heading: '通过邮件接收账号数据报告',
+      note: '将您的个人资料、联系方式、工作经历、教育背景、简历和申请记录整理为附件发送至您的邮箱。',
       emailBtn: '发送到邮箱',
       emailingBtn: '发送中…',
-      downloadDone: 'PDF 已下载',
-      emailDone: `数据报告 PDF 已发送至 ${auth.user?.email || '您的邮箱'}`
+      emailDone: `数据报告已发送至 ${auth.user?.email || '您的邮箱'}`
     };
   }
   if (loc === 'hi') {
     return {
-      title: 'अपना डेटा डाउनलोड करें',
-      heading: 'अपना डेटा PDF के रूप में डाउनलोड या ईमेल करें',
-      note: 'आपकी प्रोफ़ाइल, संपर्क, अनुभव, शिक्षा, सीवी और आवेदन एक PDF फ़ाइल में एकत्र किए जाएँगे।',
-      downloadBtn: 'PDF डाउनलोड करें',
-      downloadingBtn: 'तैयार हो रहा है…',
+      title: 'डेटा रिपोर्ट',
+      heading: 'अपना डेटा रिपोर्ट ईमेल पर प्राप्त करें',
+      note: 'आपकी प्रोफ़ाइल, संपर्क, अनुभव, शिक्षा, सीवी और आवेदन एक फ़ाइल में संकलित होकर आपके ईमेल पर भेजे जाएँगे।',
       emailBtn: 'ईमेल पर भेजें',
       emailingBtn: 'भेजा जा रहा है…',
-      downloadDone: 'PDF डाउनलोड हो गया',
-      emailDone: `डेटा रिपोर्ट PDF ${auth.user?.email || 'आपके ईमेल'} पर भेजी गई`
+      emailDone: `डेटा रिपोर्ट ${auth.user?.email || 'आपके ईमेल'} पर भेजी गई`
     };
   }
   if (loc === 'es') {
     return {
-      title: 'Descargar tus datos',
-      heading: 'Descarga o recibe tus datos en PDF',
-      note: 'Reúne tu perfil, contacto, experiencia, formación, CV y postulaciones en un único archivo PDF.',
-      downloadBtn: 'Descargar PDF',
-      downloadingBtn: 'Preparando…',
+      title: 'Informe de datos',
+      heading: 'Recibe tus datos por correo electrónico',
+      note: 'Reúne tu perfil, contacto, experiencia, formación, CV y postulaciones y los envía a tu correo electrónico.',
       emailBtn: 'Enviar por correo',
       emailingBtn: 'Enviando…',
-      downloadDone: 'PDF descargado',
-      emailDone: `Informe PDF enviado a ${auth.user?.email || 'tu correo'}`
+      emailDone: `Informe enviado a ${auth.user?.email || 'tu correo'}`
     };
   }
   if (loc === 'fr') {
     return {
-      title: 'Télécharger vos données',
-      heading: 'Téléchargez ou recevez vos données en PDF',
-      note: 'Rassemble votre profil, coordonnées, expériences, formation, CV et candidatures dans un seul fichier PDF.',
-      downloadBtn: 'Télécharger PDF',
-      downloadingBtn: 'Préparation…',
+      title: 'Rapport de données',
+      heading: 'Recevoir vos données par e-mail',
+      note: 'Rassemble votre profil, coordonnées, expériences, formation, CV et candidatures et les envoie à votre adresse e-mail.',
       emailBtn: 'Envoyer par e-mail',
       emailingBtn: 'Envoi…',
-      downloadDone: 'PDF téléchargé',
-      emailDone: `Rapport PDF envoyé à ${auth.user?.email || 'votre e-mail'}`
+      emailDone: `Rapport envoyé à ${auth.user?.email || 'votre e-mail'}`
     };
   }
   return {
-    title: 'Verilerini İndir',
-    heading: 'Verilerini PDF olarak indir veya e-posta ile al',
-    note: 'Profil, iletişim, deneyim, eğitim, CV ve başvuru kayıtların toplanıp tek bir PDF dosyası olarak hazırlanır.',
-    downloadBtn: 'PDF İndir',
-    downloadingBtn: 'Hazırlanıyor…',
+    title: 'Veri Raporu',
+    heading: 'Hesap verilerini e-posta ile al',
+    note: 'Profil, iletişim, deneyim, eğitim, CV ve başvuru kayıtların toplanıp e-posta adresine gönderilir.',
     emailBtn: 'E-posta ile Gönder',
     emailingBtn: 'Gönderiliyor…',
-    downloadDone: 'PDF indirildi',
-    emailDone: `Veri raporun PDF olarak ${auth.user?.email || 'e-posta adresine'} gönderildi`
+    emailDone: `Veri raporun ${auth.user?.email || 'e-posta adresine'} gönderildi`
   };
 });
 
@@ -686,22 +685,6 @@ async function confirmDeleteAccount() {
 <template>
   <div class="page page--form">
     <div class="stack account-cards-stack">
-      <section v-if="auth.isEmployer" class="account-section">
-        <div class="section-header">
-          <h2 class="panel__title">Hesap Bilgileri</h2>
-        </div>
-        <div class="section-box stack-sm">
-          <div>
-            <span class="field__label">Ad soyad</span>
-            <p class="small" style="margin: 4px 0 0">{{ auth.user?.name || '—' }}</p>
-          </div>
-          <div>
-            <span class="field__label">Şirket adı</span>
-            <p class="small" style="margin: 4px 0 0">{{ companyName || '—' }}</p>
-          </div>
-        </div>
-      </section>
-
       <section class="account-section">
         <div class="section-header">
           <h2 class="panel__title">{{ securityCopy.connectionsTitle }}</h2>
@@ -823,7 +806,9 @@ async function confirmDeleteAccount() {
               :model-value="locale"
               :options="localeSelectOptions"
               filterable
+              :filter-method="filterLocaleOptions"
               style="width: 100%"
+              @visible-change="onLocaleDropdownVisibleChange"
               @change="setLocale"
             >
               <template #prefix>
@@ -833,6 +818,7 @@ async function confirmDeleteAccount() {
                 <span class="locale-option">
                   <span :class="['fi', `fi-${item.flag}`, 'locale-flag']" aria-hidden="true"></span>
                   <span>{{ item.label }}</span>
+                  <span v-if="item.localName" class="muted small">({{ item.localName }})</span>
                 </span>
               </template>
             </el-select-v2>
