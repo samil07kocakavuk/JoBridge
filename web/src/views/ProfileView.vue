@@ -1,8 +1,10 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ResearchProfileView from './ResearchProfileView.vue';
 const panel = ref(new URLSearchParams(location.search).get('panel') === 'academic' ? 'academic' : 'career');
+const academic = computed(() => panel.value === 'academic');
+const academicView = ref(null);
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatAddressByCountry } from '../utils/addressFormat';
 import SlidingSelect from '../components/SlidingSelect.vue';
@@ -820,6 +822,7 @@ async function openCardAndFocus(card, cardRef, inputRef) {
 }
 
 const todoItems = computed(() => {
+  if (academic.value) return academicView.value?.checklist ?? [];
   const hasEducation = Boolean(
     (profile.value?.educations?.length ?? 0) > 0 ||
       researchProfile.value?.university ||
@@ -1375,7 +1378,10 @@ async function clearCard(card, label) {
 
 async function resetAllProfileData() {
   if (resettingProfile.value) return;
+  const target = academic.value ? academicView.value : null;
+  if (academic.value && (!target || target.busy || target.loading)) return;
   const confirmed = await confirmDeleteAction(
+    target ? 'Akademik profilin, ORCID bağlantın ve tüm kayıtlı yayınların silinecek. Mesleki profilin, yüklediğin PDF dosyaları ve geçmiş başvuruların korunur. Devam etmek istiyor musun?' :
     'Özet, adres, iletişim detayları, deneyim, eğitim, yetkinlik, proje, sertifika, dil, bağlantı ve mevcut CV bilgilerin silinecek. Profil fotoğrafın ve hesap giriş bilgilerin korunur. Devam etmek istiyor musun?',
     'Profil verilerini sıfırla'
   );
@@ -1383,6 +1389,15 @@ async function resetAllProfileData() {
 
   resettingProfile.value = true;
   try {
+    if (target) {
+      await target.reset();
+      closeCvPreview();
+      closeFillPanel();
+      revokeCvPreviewUrl();
+      fillText.value = '';
+      ElMessage.success('Akademik profil sıfırlandı');
+      return;
+    }
     profile.value = await resetProfile();
     cvs.value = [];
     closeCvPreview();
@@ -1656,6 +1671,22 @@ const fillText = ref('');
 const fillTextImporting = ref(false);
 const fillDragOver = ref(false);
 const hasSideRail = computed(() => cvPreviewOpen.value || fillPanelOpen.value);
+watch(panel, () => {
+  closeCvPreview();
+  closeFillPanel();
+  revokeCvPreviewUrl();
+  cvCustomName.value = '';
+  fillText.value = '';
+  fillMode.value = 'file';
+});
+
+function currentPdf() {
+  if (academic.value) return academicView.value.pdf();
+  return downloadProfileCvPdf({
+    title: cvCustomName.value.trim(),
+    headline: (profile.value?.headline || '').trim()
+  });
+}
 
 function revokeCvPreviewUrl() {
   if (cvPdfBlobUrl.value) {
@@ -1667,10 +1698,9 @@ function revokeCvPreviewUrl() {
 async function loadCvPreviewPdf() {
   cvPreviewLoading.value = true;
   try {
-    const blob = await downloadProfileCvPdf({
-      title: cvCustomName.value.trim(),
-      headline: (profile.value?.headline || '').trim()
-    });
+    const active = panel.value;
+    const blob = await currentPdf();
+    if (panel.value !== active || !cvPreviewOpen.value) return;
     revokeCvPreviewUrl();
     cvPdfBlobUrl.value = URL.createObjectURL(blob);
   } catch (error) {
@@ -1683,7 +1713,7 @@ async function loadCvPreviewPdf() {
 async function openCvPreview() {
   fillPanelOpen.value = false;
   if (!cvCustomName.value) {
-    cvCustomName.value = `${displayFullName.value || 'Ozgecmis'} - CV`;
+    cvCustomName.value = `${displayFullName.value || 'Ozgecmis'} - ${academic.value ? 'Akademik CV' : 'CV'}`;
   }
   cvPreviewOpen.value = true;
   await loadCvPreviewPdf();
@@ -1857,6 +1887,14 @@ async function fillProfileFromUploadedCvs() {
   if (aiImporting.value) return;
   aiImporting.value = true;
   try {
+    if (academic.value) {
+      const target = academicView.value;
+      const files = await Promise.all(uploadedCvFiles.value.map(async item =>
+        new File([await getProfileCvFileBlob(item.id)], item.file.originalName, { type: 'application/pdf' })
+      ));
+      await target.importFiles(files);
+      return;
+    }
     const result = await importProfileFromUploadedCvs();
     const count = result?.processedCount ?? uploadedCvFiles.value.length;
     await applyImportedProfileResult(
@@ -1876,6 +1914,10 @@ async function importProfileDocFile(file) {
   if (!file || aiImporting.value) return;
   aiImporting.value = true;
   try {
+    if (academic.value) {
+      await academicView.value.importFiles([file]);
+      return;
+    }
     const result = await importProfileFromCv(file);
     await applyImportedProfileResult(result, 'Profil dosya bilgileriyle dolduruldu');
   } catch (error) {
@@ -1911,6 +1953,10 @@ async function fillProfileFromText() {
   if (fillTextImporting.value || aiImporting.value) return;
   fillTextImporting.value = true;
   try {
+    if (academic.value) {
+      await academicView.value.importFiles([new File([text], 'profil.txt', { type: 'text/plain' })]);
+      return;
+    }
     const result = await importProfileFromText(text);
     await applyImportedProfileResult(result, 'Profil metin bilgileriyle dolduruldu');
   } catch (error) {
@@ -1985,10 +2031,7 @@ async function downloadProfileCv() {
   if (downloadingProfileCv.value) return;
   downloadingProfileCv.value = true;
   try {
-    const blob = await downloadProfileCvPdf({
-      title: cvCustomName.value.trim(),
-      headline: (profile.value?.headline || '').trim()
-    });
+    const blob = await currentPdf();
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -2361,8 +2404,7 @@ onBeforeUnmount(() => {
     <label><input v-model="panel" type="radio" value="career" /> Mesleki profil</label>
     <label><input v-model="panel" type="radio" value="academic" /> Akademik profil</label>
   </div>
-  <ResearchProfileView v-if="panel === 'academic'" />
-  <div v-show="panel === 'career'" class="page page--form" :class="{ 'page--cv-wide': hasSideRail }">
+  <div class="page page--form" :class="{ 'page--cv-wide': hasSideRail }">
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
@@ -2581,7 +2623,7 @@ onBeforeUnmount(() => {
                       </template>
                       <template v-else>
                         <h1 class="identity-hero__name">{{ displayFullName }}</h1>
-                        <p v-if="profile?.headline" class="identity-hero__headline">{{ profile.headline }}</p>
+                        <p v-if="academic || profile?.headline" class="identity-hero__headline">{{ academic ? 'Akademik özgeçmiş' : profile.headline }}</p>
                       </template>
                     </div>
                     <div v-if="editingCard !== 'identity'" class="identity-hero__cv-actions">
@@ -2647,6 +2689,8 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <ResearchProfileView v-if="academic" ref="academicView" :career="profile" />
+        <template v-else>
         <!-- Özet (kart dışı özet bloğu) -->
         <section ref="summaryCardRef" class="identity-hero summary-hero" :class="{ 'identity-hero--editing': editingCard === 'summary' }">
           <button
@@ -4597,6 +4641,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        </template>
         <!-- Profil Verilerini Sıfırla -->
         <section class="identity-hero">
           <div class="identity-hero__body">
@@ -4605,14 +4650,14 @@ onBeforeUnmount(() => {
                 <div class="profile-cv-bar__info">
                   <span class="field__label" style="margin: 0">Profil Verilerini Sıfırla</span>
                   <span class="profile-cv-bar__hint">
-                    Tüm profil alanlarını ve mevcut CV’yi temizler; profil fotoğrafın ve hesap giriş bilgilerin korunur.
+                    {{ academic ? 'Akademik bilgilerini, ORCID bağlantını ve yayınlarını temizler. Mesleki profilin, yüklenen PDF’ler ve başvuruların korunur.' : 'Tüm profil alanlarını ve mevcut CV’yi temizler; profil fotoğrafın ve hesap giriş bilgilerin korunur.' }}
                   </span>
                 </div>
                 <div class="profile-cv-bar__actions">
                   <button
                     type="button"
                     class="btn btn--sm btn--danger"
-                    :disabled="resettingProfile"
+                    :disabled="resettingProfile || (academic && (academicView?.busy || academicView?.loading))"
                     @click="resetAllProfileData"
                   >
                     {{ resettingProfile ? 'Sıfırlanıyor…' : 'Profil Verilerini Sıfırla' }}
@@ -4737,7 +4782,7 @@ onBeforeUnmount(() => {
                 </svg>
                 <strong v-if="aiImporting">Döküman analiz ediliyor…</strong>
                 <strong v-else>Özgeçmiş dosyanı sürükle veya seç</strong>
-                <span class="small muted">PDF, DOCX, TXT veya MD · deneyim, eğitim ve yetkinlikler otomatik doldurulur</span>
+                <span class="small muted">{{ academic ? 'PDF, DOCX, TXT veya MD · en fazla 8 MB. Önerileri kontrol edip kaydet.' : 'PDF, DOCX, TXT veya MD · deneyim, eğitim ve yetkinlikler otomatik doldurulur' }}</span>
                 <button
                   type="button"
                   class="btn btn--sm btn--primary"
@@ -4750,6 +4795,7 @@ onBeforeUnmount(() => {
 
               <div class="profile-fill-multi stack-sm">
                 <div class="profile-fill-multi__head">
+                  <small v-if="academic">PDF arşivi mesleki profille ortaktır.</small>
                   <span class="field__label" style="margin: 0">Çoklu PDF Birleştir</span>
                   <span class="mono small muted">{{ uploadedCvFiles.length }}/{{ MAX_UPLOADED_CVS }}</span>
                 </div>

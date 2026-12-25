@@ -700,8 +700,8 @@ export function listSavedResearch() {
   return apiFetch('/research/saved');
 }
 
-export function applyResearchOpportunity(id, note = '') {
-  return apiFetch(`/research/opportunities/${id}/apply`, { method: 'POST', body: { note } });
+export function applyResearchOpportunity(id, note, revision) {
+  return apiFetch(`/research/opportunities/${id}/apply`, { method: 'POST', body: { note, revision } });
 }
 
 export function listResearchApplications() {
