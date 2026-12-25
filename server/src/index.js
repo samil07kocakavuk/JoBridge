@@ -22,7 +22,7 @@ import eventsRoutes from './modules/events/events.routes.js';
 import aiRoutes from './modules/ai/ai.routes.js';
 import { googleCallbackRouter, meetApiRouter } from './modules/meet/meet.routes.js';
 import { errorHandler, notFound } from './middleware/error.js';
-import { startSoapServer } from './soap/cv-soap-server.js';
+import { getWsdlXml, startSoapServer } from './soap/cv-soap-server.js';
 import { startGrpcServer } from './grpc/cv-grpc-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,11 @@ app.get('/health/db', async (req, res) => {
       message: error.message
     });
   }
+});
+
+app.get('/api/soap/wsdl', (req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(getWsdlXml());
 });
 
 app.use('/auth', googleCallbackRouter);

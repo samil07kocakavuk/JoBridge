@@ -116,6 +116,9 @@ export async function previewMatch(candidateId, jobId, cvId) {
 
 export async function applyToJob(user, jobId, cvId) {
   const job = await getJobOrThrow(jobId);
+  if (job.employerId === user.sub) {
+    throw new AppError('OWN_JOB', 'Kendi ilanına başvuramazsın', 409);
+  }
 
   if (job.status === 'closed') {
     throw new AppError('JOB_CLOSED', 'Bu ilan başvuruya kapalı', 400);

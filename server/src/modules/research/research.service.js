@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { listWorks } from './academic.service.js';
 
 function nowSql() {
   return new Date().toISOString().slice(0, 23).replace('T', ' ');
@@ -13,6 +14,7 @@ function toIso(value) {
 function rowToOpportunity(row) {
   return {
     id: row.id,
+    createdBy: row.created_by,
     title: row.title,
     type: row.type,
     field: row.field,
@@ -165,6 +167,9 @@ export async function listSaved(candidateId) {
 
 export async function applyToOpportunity(candidateId, opportunityId, note = '') {
   const opportunity = await getOpportunity(opportunityId);
+  if (opportunity.createdBy === candidateId) {
+    throw new AppError('OWN_OPPORTUNITY', 'Kendi ilanına başvuramazsın', 409);
+  }
   if (opportunity.status !== 'open') {
     throw new AppError('RESEARCH_OPPORTUNITY_CLOSED', 'Bu fırsat başvuruya kapalı', 409);
   }
@@ -175,12 +180,17 @@ export async function applyToOpportunity(candidateId, opportunityId, note = '') 
   if (existing[0]) {
     throw new AppError('RESEARCH_APPLICATION_EXISTS', 'Bu fırsata zaten başvurdun', 409);
   }
+  const profile = await getProfile(candidateId);
+  if (!profile.degreeLevel.trim() || !profile.researchInterests.trim()) {
+    throw new AppError('ACADEMIC_PROFILE_REQUIRED', 'Akademik profilinde derece ve araştırma alanlarını doldur.', 422);
+  }
+  const snapshot = { ...profile, works: await listWorks(candidateId) };
   const timestamp = nowSql();
   const id = crypto.randomUUID();
   await pool.execute(
-    `INSERT INTO research_applications (id, opportunity_id, candidate_id, status, note, created_at, updated_at)
-     VALUES (?, ?, ?, 'applied', ?, ?, ?)`,
-    [id, opportunityId, candidateId, note || null, timestamp, timestamp]
+    `INSERT INTO research_applications (id, opportunity_id, candidate_id, status, note, academic_snapshot, created_at, updated_at)
+     VALUES (?, ?, ?, 'applied', ?, ?, ?, ?)`,
+    [id, opportunityId, candidateId, note || null, JSON.stringify(snapshot), timestamp, timestamp]
   );
   return { id, opportunityId, status: 'applied', note: note || '' };
 }
@@ -218,6 +228,10 @@ export async function getProfile(userId) {
   );
   const row = rows[0];
   return {
+    academicTitle: row?.academic_title ?? '',
+    institution: row?.institution ?? '',
+    department: row?.department ?? '',
+    biography: row?.biography ?? '',
     field: row?.field ?? '',
     degreeLevel: row?.degree_level ?? '',
     researchInterests: row?.research_interests ?? '',
@@ -231,6 +245,10 @@ export async function getProfile(userId) {
 
 export async function updateProfile(userId, input) {
   const fields = {
+    academic_title: input.academicTitle,
+    institution: input.institution,
+    department: input.department,
+    biography: input.biography,
     field: input.field,
     degree_level: input.degreeLevel,
     research_interests: input.researchInterests,
@@ -326,4 +344,14 @@ export async function listEmployerOpportunities(employerId) {
     [employerId]
   );
   return rows.map((row) => rowToOpportunity(row));
+}
+
+export async function employerApplications(employerId) {
+  const [rows] = await pool.execute(
+    `SELECT a.id, a.note, a.academic_snapshot AS profile, u.name, o.title, o.id AS opportunityId
+     FROM research_applications a JOIN research_opportunities o ON o.id = a.opportunity_id
+     JOIN users u ON u.id = a.candidate_id
+     WHERE o.created_by = ? ORDER BY a.created_at DESC`, [employerId]
+  );
+  return rows;
 }

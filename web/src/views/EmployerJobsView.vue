@@ -1,4 +1,5 @@
 <script setup>
+import AcademicApplications from '../components/AcademicApplications.vue';
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { listJobs } from '../api';
@@ -40,6 +41,7 @@ onMounted(load);
         </div>
       </template>
       <template #actions>
+        <router-link to="/employer/research/new" class="btn btn--ghost">Akademik ilan aç</router-link>
         <router-link to="/jobs/new" class="btn btn--primary">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 5v14" />
@@ -49,6 +51,7 @@ onMounted(load);
         </router-link>
       </template>
     </PageHeader>
+    <AcademicApplications v-if="auth.user?.role === 'employer'" />
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>

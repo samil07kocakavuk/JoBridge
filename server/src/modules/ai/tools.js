@@ -8,6 +8,7 @@ import * as jobsService from '../jobs/jobs.service.js';
 import * as meetService from '../meet/meet.service.js';
 import * as researchService from '../research/research.service.js';
 import * as aiService from './ai.service.js';
+import { workspaceTools } from './workspace-tools.js';
 
 const uuid = z.string().uuid();
 const eventDate = z.string().trim().min(10).max(80);
@@ -105,6 +106,25 @@ function assertWindow(startAt, endAt) {
 }
 
 const TOOLS = {
+  ...workspaceTools,
+  navigate: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'İlgili sayfaya gitmek için bağlantı göster.',
+    parameters: { page: 'profile | jobs | academic | messages | applications' },
+    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'messages', 'applications']) }),
+    run: async ({ user, args }) => {
+      const employer = user.role === 'employer';
+      const links = {
+        profile: employer ? '/employer/profile' : '/profile',
+        jobs: '/jobs',
+        academic: employer ? '/employer/research/new' : '/profile?panel=academic',
+        messages: '/messages',
+        applications: employer ? '/employer/jobs' : '/applications'
+      };
+      return { path: links[args.page] };
+    }
+  },
   list_job_applicants: {
     roles: ['employer'],
     sideEffect: false,
@@ -240,7 +260,7 @@ const TOOLS = {
     run: async ({ user }) => {
       const conversations = await messagesService.listConversations(user.sub);
       return {
-        conversations: conversations.slice(0, 20).map((item) => ({
+        conversations: conversations.filter(item => item[`${user.role}Id`] === user.sub).slice(0, 20).map((item) => ({
           id: item.id,
           applicationId: item.applicationId,
           jobTitle: item.jobTitle,
@@ -477,7 +497,7 @@ const TOOLS = {
   apply_to_job: {
     roles: ['candidate'],
     sideEffect: true,
-    description: 'Adayın seçili CV’siyle bir ilana başvurmasını sağlar.',
+    description: 'Adayın profiliyle bir ilana başvurmasını sağlar.',
     parameters: { jobId: 'uuid', cvId: 'uuid?' },
     schema: applyArgs,
     run: async ({ user, args }) => ({

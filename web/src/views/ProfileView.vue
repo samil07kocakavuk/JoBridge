@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import ResearchProfileView from './ResearchProfileView.vue';
+const panel = ref(new URLSearchParams(location.search).get('panel') === 'academic' ? 'academic' : 'career');
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatAddressByCountry } from '../utils/addressFormat';
 import SlidingSelect from '../components/SlidingSelect.vue';
@@ -66,9 +68,13 @@ import {
   deleteProfilePhoto,
   deleteProfileProject,
   downloadProfileCvPdf,
+  getGrpcAnalysis,
   getProfile,
+  getProfileCv,
   getProfileCvFileBlob,
   getResearchProfile,
+  getSoapSummary,
+  getSoapValidation,
   importProfileFromCv,
   importProfileFromText,
   importProfileFromUploadedCvs,
@@ -1918,6 +1924,63 @@ function closeCvPreview() {
   cvPreviewOpen.value = false;
 }
 
+const soaLoading = ref('');
+const soaResult = ref(null);
+const soaLabel = ref('');
+
+async function resolveSyncedProfileId() {
+  const res = await getProfileCv();
+  if (!res?.cvId) {
+    throw new Error('Senkronize profil kaydı bulunamadı');
+  }
+  return res.cvId;
+}
+
+async function runSoapSummary() {
+  if (soaLoading.value) return;
+  soaLoading.value = 'soap-summary';
+  try {
+    const id = await resolveSyncedProfileId();
+    const data = await getSoapSummary(id);
+    soaLabel.value = 'SOAP Özet Yanıtı (port 8081 · WSDL)';
+    soaResult.value = data;
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    soaLoading.value = '';
+  }
+}
+
+async function runSoapValidation() {
+  if (soaLoading.value) return;
+  soaLoading.value = 'soap-validation';
+  try {
+    const id = await resolveSyncedProfileId();
+    const data = await getSoapValidation(id);
+    soaLabel.value = 'SOAP Doğrulama Yanıtı (port 8081 · WSDL)';
+    soaResult.value = data;
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    soaLoading.value = '';
+  }
+}
+
+async function runGrpcAnalysis() {
+  if (soaLoading.value) return;
+  soaLoading.value = 'grpc-analysis';
+  try {
+    const id = await resolveSyncedProfileId();
+    const data = await getGrpcAnalysis(id);
+    soaLabel.value = 'gRPC Analiz Yanıtı (port 50051 · Protobuf)';
+    soaResult.value = data;
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    soaLoading.value = '';
+  }
+}
+
 async function downloadProfileCv() {
   if (downloadingProfileCv.value) return;
   downloadingProfileCv.value = true;
@@ -2294,7 +2357,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page page--form" :class="{ 'page--cv-wide': hasSideRail }">
+  <div class="profile-switch" role="radiogroup" aria-label="Profil görünümü">
+    <label><input v-model="panel" type="radio" value="career" /> Mesleki profil</label>
+    <label><input v-model="panel" type="radio" value="academic" /> Akademik profil</label>
+  </div>
+  <ResearchProfileView v-if="panel === 'academic'" />
+  <div v-show="panel === 'career'" class="page page--form" :class="{ 'page--cv-wide': hasSideRail }">
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
@@ -4463,6 +4531,72 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <!-- Servis Protokol Kanıtı (SOA: SOAP / WSDL & gRPC) -->
+        <section class="identity-hero">
+          <div class="identity-hero__body">
+            <div class="experience-hero__view">
+              <div class="section-box stack-sm">
+                <div class="profile-cv-bar">
+                  <div class="profile-cv-bar__info">
+                    <span class="field__label" style="margin: 0">Servis Protokol Kanıtı (SOA)</span>
+                    <span class="profile-cv-bar__hint">
+                      Profil özeti, doğrulama ve analiz servislerini canlı SOAP (WSDL) ve gRPC üzerinden test et.
+                    </span>
+                  </div>
+                  <div class="profile-cv-bar__actions">
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="Boolean(soaLoading)"
+                      @click="runSoapSummary"
+                    >
+                      {{ soaLoading === 'soap-summary' ? 'SOAP çalışıyor…' : 'SOAP Özet' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="Boolean(soaLoading)"
+                      @click="runSoapValidation"
+                    >
+                      {{ soaLoading === 'soap-validation' ? 'SOAP çalışıyor…' : 'SOAP Doğrulama' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="Boolean(soaLoading)"
+                      @click="runGrpcAnalysis"
+                    >
+                      {{ soaLoading === 'grpc-analysis' ? 'gRPC çalışıyor…' : 'gRPC Analiz' }}
+                    </button>
+                    <a
+                      href="/api/soap/wsdl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn--sm btn--ghost"
+                    >
+                      WSDL (XML)
+                    </a>
+                  </div>
+                </div>
+                <div v-if="soaResult" class="soa-output">
+                  <div class="soa-output__head">
+                    <span class="mono small muted">{{ soaLabel }}</span>
+                    <button
+                      type="button"
+                      class="text-link small"
+                      style="background: transparent; border: 0; padding: 0"
+                      @click="soaResult = null"
+                    >
+                      Temizle
+                    </button>
+                  </div>
+                  <pre class="code soa-output__pre">{{ JSON.stringify(soaResult, null, 2) }}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Profil Verilerini Sıfırla -->
         <section class="identity-hero">
           <div class="identity-hero__body">
@@ -4774,6 +4908,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.profile-switch { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem auto; width: fit-content; }
+.profile-switch label { cursor: pointer; padding: .6rem; }
+.profile-switch label:has(:checked) { font-weight: 650; border-bottom: 2px solid currentColor; }
 .profile-cards-stack {
   gap: 6px;
 }
@@ -6189,6 +6326,26 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.soa-output {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.soa-output__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.soa-output__pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
 }
 
 .skill-remove {

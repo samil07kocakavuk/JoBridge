@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 export const researchProfileSchema = z.object({
+  academicTitle: z.string().trim().max(100).optional(),
+  institution: z.string().trim().max(200).optional(),
+  department: z.string().trim().max(200).optional(),
+  biography: z.string().trim().max(4000).optional(),
   field: z.string().trim().max(150).optional(),
   degreeLevel: z.string().trim().max(60).optional(),
   researchInterests: z.string().trim().max(4000).optional(),

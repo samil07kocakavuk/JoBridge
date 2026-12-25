@@ -148,7 +148,7 @@ async function getProfile(userId) {
      FROM users u
      LEFT JOIN candidate_profiles cp ON cp.user_id = u.id
      LEFT JOIN cities c ON c.id = cp.city_id
-     WHERE u.id = ? AND u.role = 'candidate'
+     WHERE u.id = ? AND u.role IN ('candidate', 'employer')
      LIMIT 1`,
     [userId]
   );

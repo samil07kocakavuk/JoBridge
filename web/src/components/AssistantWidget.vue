@@ -162,7 +162,10 @@ async function send(text = input.value) {
   if (!message || sending.value) return;
   const history = messages.value
     .slice(-10)
-    .map((item) => ({ role: item.role, text: item.text }));
+    .map((item) => {
+      const refs = item.data?.items?.map(({ id, title, name }) => ({ id, title, name }));
+      return { role: item.role, text: `${item.text}${refs ? JSON.stringify(refs) : ''}`.slice(0, 3000) };
+    });
   input.value = '';
   messages.value.push({ role: 'user', text: message });
   sending.value = true;
@@ -789,6 +792,16 @@ onBeforeUnmount(() => {
             </a>
           </div>
 
+          <router-link v-if="message.data?.type === 'navigation'" class="text-link" :to="message.data.path">Sayfayı aç</router-link>
+          <div v-if="message.data?.type === 'records'" class="assistant__list">
+            <p v-if="!message.data.items.length">Kayıt bulunamadı.</p>
+            <details v-for="(record, index) in message.data.items" :key="index" :open="message.data.items.length === 1">
+              <summary>{{ record.title || record.name || record.headline || `Sonuç ${index + 1}` }}</summary>
+              <div v-for="(value, key) in record" :key="key" style="overflow-wrap:anywhere">
+                <small v-if="value != null && value !== ''">{{ key }}: {{ value }}</small>
+              </div>
+            </details>
+          </div>
           <div v-if="message.data?.type === 'plan_result'" class="assistant__list">
             <div v-for="(item, resultIndex) in message.data.results" :key="resultIndex" class="assistant__row">
               <span>{{ item.step.label }}</span>
@@ -844,6 +857,10 @@ onBeforeUnmount(() => {
                   <input v-model="step.selected" type="checkbox" />
                   <span>{{ step.label }}</span>
                 </label>
+                <small v-if="step.tool === 'apply_research'">Akademik profilin ve kayıtlı tüm yayınların ilan sahibiyle paylaşılacak.</small>
+                <div v-for="(value, key) in step.args" :key="key" style="overflow-wrap:anywhere">
+                  <small>{{ key }}: {{ value }}</small>
+                </div>
                 <textarea
                   v-if="step.tool === 'send_application_message'"
                   v-model="step.args.body"

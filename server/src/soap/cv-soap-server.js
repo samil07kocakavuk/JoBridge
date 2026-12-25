@@ -76,6 +76,10 @@ const service = {
   }
 };
 
+export function getWsdlXml() {
+  return wsdlXml;
+}
+
 export async function startSoapServer(port = 8081) {
   const app = express();
   soap.listen(app, '/cv', service, wsdlXml);

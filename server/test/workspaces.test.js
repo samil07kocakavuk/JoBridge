@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateToolStep } from '../src/modules/ai/tools.js';
+import { researchProfileSchema } from '../src/modules/research/research.schemas.js';
+
+test('research profile retains academic identity fields', () => {
+  const fields = { institution: 'İTÜ', department: 'Bilgisayar', academicTitle: 'Doçent', biography: 'Yapay zeka' };
+  assert.deepEqual(researchProfileSchema.parse(fields), fields);
+});
+
+test('academic applications require confirmation and the candidate workspace', () => {
+  const step = { tool: 'apply_research', args: { opportunityId: 'a265b95f-1633-414b-b168-c193913f1331' } };
+  assert.equal(validateToolStep({ role: 'candidate' }, step).sideEffect, true);
+  assert.throws(() => validateToolStep({ role: 'employer' }, step), { code: 'AI_TOOL_FORBIDDEN' });
+});
