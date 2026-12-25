@@ -17,7 +17,6 @@ const TechnicalTestView = () => import('../views/TechnicalTestView.vue');
 const MessagesView = () => import('../views/MessagesView.vue');
 const AnalyticsView = () => import('../views/AnalyticsView.vue');
 const AdminView = () => import('../views/AdminView.vue');
-const ApplicantsView = () => import('../views/ApplicantsView.vue');
 const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
 const EmployerProfileView = () => import('../views/EmployerProfileView.vue');
@@ -26,13 +25,14 @@ const ResearchDetailView = () => import('../views/ResearchDetailView.vue');
 const ResearchApplicationsView = () => import('../views/ResearchApplicationsView.vue');
 const ResearchPostView = () => import('../views/ResearchPostView.vue');
 const HelpCenterView = () => import('../views/HelpCenterView.vue');
+const NotFoundView = () => import('../views/NotFoundView.vue');
 
 const routes = [
   { path: '/', name: 'home', component: HomeView },
   { path: '/candidate', name: 'candidate-home', component: HomeView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer', name: 'employer-home', component: HomeView, meta: { requiresAuth: true, employer: true } },
   { path: '/login', name: 'login', component: LoginView },
-  { path: '/employer-start', name: 'employer-start', component: EmployerStartView },
+  { path: '/employer-start', name: 'employer-start', alias: '/employer/start', component: EmployerStartView },
   { path: '/verify-email', name: 'verify-email', component: VerifyEmailView, meta: { requiresAuth: true } },
   { path: '/account', name: 'account', component: AccountView, meta: { requiresAuth: true } },
   { path: '/help', name: 'help', component: HelpCenterView, meta: { requiresAuth: true } },
@@ -46,9 +46,9 @@ const routes = [
   { path: '/employer/jobs/:id', name: 'employer-job-detail', component: EmployerJobDetailView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/new', name: 'job-new', component: JobFormView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id', name: 'job-detail', component: JobsView },
-  { path: '/jobs/:id/applicants', name: 'job-applicants', component: ApplicantsView, meta: { requiresAuth: true, employer: true } },
+  { path: '/jobs/:id/applicants', name: 'job-applicants', redirect: (to) => ({ name: 'employer-job-detail', params: { id: to.params.id } }) },
   { path: '/jobs/:id/gap', name: 'job-gap', component: GapReportView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/jobs/:jobId/applicants/:applicationId', name: 'applicant-detail', component: ApplicantDetailView, meta: { requiresAuth: true, employer: true } },
+  { path: '/jobs/:jobId/applicants/:applicationId', name: 'applicant-detail', alias: ['/applicants/:applicationId', '/employer/applicants/:applicationId'], component: ApplicantDetailView, meta: { requiresAuth: true, employer: true } },
   { path: '/jobs/:id/edit', name: 'job-edit', component: JobFormView, meta: { requiresAuth: true, employer: true } },
   { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/applications/:id/test', name: 'technical-test', component: TechnicalTestView, meta: { requiresAuth: true, candidate: true } },
@@ -70,15 +70,34 @@ const routes = [
   { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer/profile', name: 'employer-profile', component: EmployerProfileView, meta: { requiresAuth: true, employer: true } },
-  { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } }
+  { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView }
 ];
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    if (savedPosition) return savedPosition;
+    const container =
+      typeof document !== 'undefined'
+        ? document.querySelector('.workspace-island__scroll')
+        : null;
+
+    if (savedPosition) {
+      if (container && typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          container.scrollTo({ left: savedPosition.left ?? 0, top: savedPosition.top ?? 0 });
+        });
+      }
+      return savedPosition;
+    }
+    if (to.hash) {
+      return { el: to.hash, behavior: 'smooth' };
+    }
     if (to.path === from.path) return false;
+    if (container) {
+      container.scrollTo({ top: 0, left: 0 });
+    }
     return { top: 0 };
   }
 });
@@ -127,11 +146,7 @@ router.beforeEach((to) => {
     return { name: 'home' };
   }
 
-  if (to.name === 'home' && auth.isAdmin) {
-    return { name: 'admin' };
-  }
-
-  if (to.name === 'login' && auth.isAuthenticated) {
+  if ((to.name === 'login' || to.name === 'employer-start') && auth.isAuthenticated) {
     if (auth.isAdmin) return { name: 'admin' };
     return auth.isCandidate ? { name: 'candidate-home' } : { name: 'employer-home' };
   }

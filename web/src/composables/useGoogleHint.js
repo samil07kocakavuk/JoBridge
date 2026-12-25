@@ -94,7 +94,11 @@ function loadGisScript() {
     script.defer = true;
     script.dataset.googleGsi = '1';
     script.onload = () => resolve(Boolean(window.google?.accounts?.id));
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      gisPromise = null;
+      script.remove();
+      resolve(false);
+    };
     document.head.appendChild(script);
   });
 
@@ -103,7 +107,10 @@ function loadGisScript() {
 
 async function fetchGoogleClientId() {
   if (!gisConfigPromise) {
-    gisConfigPromise = getGoogleAuthConfig().catch(() => ({ enabled: false, clientId: null }));
+    gisConfigPromise = getGoogleAuthConfig().catch(() => {
+      gisConfigPromise = null;
+      return { enabled: false, clientId: null };
+    });
   }
   const cfg = await gisConfigPromise;
   return cfg?.enabled && cfg?.clientId ? cfg.clientId : null;
