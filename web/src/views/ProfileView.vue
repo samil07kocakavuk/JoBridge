@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { formatAddressByCountry } from '../utils/addressFormat';
 import SlidingSelect from '../components/SlidingSelect.vue';
+import DriveLogo from '../components/DriveLogo.vue';
 
 const privacySelectOptions = [
   { label: 'Sadece ben', value: 'only_me' },
@@ -68,6 +70,7 @@ import {
   getProfileCvFileBlob,
   getResearchProfile,
   importProfileFromCv,
+  importProfileFromText,
   importProfileFromUploadedCvs,
   importProfilePhotoFromDrive,
   listCvs,
@@ -75,7 +78,6 @@ import {
   listLocationCountries,
   listLocationDistricts,
   listLocationRegions,
-  resendVerificationEmail,
   resetProfile,
   searchLocationCities,
   updateProfile,
@@ -86,16 +88,17 @@ import {
   updateProfileProject,
   updateProfileSkills,
   uploadProfileCvFile,
-  uploadProfilePhoto,
-  verifyEmail
+  uploadProfilePhoto
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { DEGREE_OPTIONS, FIELD_OF_STUDY_OPTIONS, SCHOOL_OPTIONS } from '../data/education';
 
 const router = useRouter();
 const auth = useAuthStore();
 const { formatDate } = useDateFormat();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const loading = ref(true);
 const savingCard = ref('');
 const editingCard = ref('');
@@ -133,13 +136,6 @@ const cityInput = ref(null);
 const addressTextarea = ref(null);
 const summaryInput = ref(null);
 const linkedinInput = ref(null);
-
-const verifyModalOpen = ref(false);
-const verifyCode = ref('');
-const verifyingEmail = ref(false);
-const resendingCode = ref(false);
-const verifyCooldown = ref(0);
-let verifyTimer = null;
 
 const phoneTypeLabels = {
   mobile: 'Mobil',
@@ -274,38 +270,6 @@ const locationSchema = ref({
   postalPlaceholder: 'Posta kodu',
   addressFormat: 'default'
 });
-
-function formatAddressByCountry(source, format = 'default') {
-  const country = source?.country?.trim() || '';
-  const region = source?.region?.trim() || '';
-  const city = source?.city?.trim() || '';
-  const district = source?.district?.trim() || '';
-  const postal = source?.postalCode?.trim() || '';
-  const street = source?.address?.trim() || '';
-
-  if (format === 'tr') {
-    const cityPart = [district, city].filter(Boolean).join(' / ');
-    const line2 = [postal, cityPart].filter(Boolean).join(' ');
-    return [street, line2, country].filter(Boolean).join(', ');
-  }
-  if (format === 'us') {
-    const stateZip = [region, postal].filter(Boolean).join(' ');
-    return [street, city, stateZip, country].filter(Boolean).join(', ');
-  }
-  if (format === 'uk') {
-    return [street, city, postal, region, country].filter(Boolean).join(', ');
-  }
-  if (format === 'eu') {
-    const postalCity = [postal, city].filter(Boolean).join(' ');
-    return [street, postalCity, region, country].filter(Boolean).join(', ');
-  }
-  if (format === 'jp') {
-    const jpPostal = postal ? `〒${postal}` : '';
-    const line = [jpPostal, region, city, street].filter(Boolean).join(' ');
-    return [line, country].filter(Boolean).join(', ');
-  }
-  return [street, city, region, postal, country].filter(Boolean).join(', ');
-}
 
 const formattedViewAddress = computed(() =>
   formatAddressByCountry(profile.value || {}, locationSchema.value.addressFormat)
@@ -484,15 +448,6 @@ function onSlugInput(event) {
   const raw = String(event?.target?.value ?? form.profileSlug);
   const cleaned = raw.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase().slice(0, 80);
   form.profileSlug = cleaned;
-  if (event?.target && event.target.value !== cleaned) {
-    event.target.value = cleaned;
-  }
-}
-
-function onVerifyCodeInput(event) {
-  const raw = String(event?.target?.value ?? verifyCode.value);
-  const cleaned = raw.replace(/\D/g, '').slice(0, 6);
-  verifyCode.value = cleaned;
   if (event?.target && event.target.value !== cleaned) {
     event.target.value = cleaned;
   }
@@ -901,7 +856,7 @@ const todoItems = computed(() => {
           done: Boolean(auth.user?.emailVerified),
           action: () => {
             contactCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            if (!isEmailVerified.value) verifyModalOpen.value = true;
+            if (!isEmailVerified.value) openProfileEmailVerification();
           }
         }
       ]
@@ -997,46 +952,9 @@ const isProfileComplete = computed(
   () => totalTodoCount.value > 0 && completedCount.value === totalTodoCount.value
 );
 
-function startVerifyCooldown(seconds = 60) {
-  verifyCooldown.value = seconds;
-  if (verifyTimer) window.clearInterval(verifyTimer);
-  verifyTimer = window.setInterval(() => {
-    verifyCooldown.value = Math.max(0, verifyCooldown.value - 1);
-    if (!verifyCooldown.value) window.clearInterval(verifyTimer);
-  }, 1000);
-}
-
-async function sendVerificationCode() {
-  if (verifyCooldown.value > 0 || resendingCode.value) return;
-  resendingCode.value = true;
-  try {
-    await resendVerificationEmail();
-    startVerifyCooldown();
-    ElMessage.success('Doğrulama kodu gönderildi');
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    resendingCode.value = false;
-  }
-}
-
-async function submitEmailVerification() {
-  if (!/^\d{6}$/.test(verifyCode.value)) {
-    ElMessage.warning('6 haneli doğrulama kodunu gir');
-    return;
-  }
-  verifyingEmail.value = true;
-  try {
-    await verifyEmail(verifyCode.value);
-    await auth.refreshMe();
-    ElMessage.success('E-posta doğrulandı');
-    verifyCode.value = '';
-    verifyModalOpen.value = false;
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    verifyingEmail.value = false;
-  }
+async function openProfileEmailVerification() {
+  if (isEmailVerified.value || verifyPromptOpen.value) return;
+  await ensureVerifiedEmail({ autoSend: true });
 }
 
 async function load() {
@@ -1726,7 +1644,12 @@ const cvPreviewOpen = ref(false);
 const cvPreviewLoading = ref(false);
 const cvPdfBlobUrl = ref('');
 const cvCustomName = ref('');
-const cvCustomHeadline = ref('');
+const fillPanelOpen = ref(false);
+const fillMode = ref('file');
+const fillText = ref('');
+const fillTextImporting = ref(false);
+const fillDragOver = ref(false);
+const hasSideRail = computed(() => cvPreviewOpen.value || fillPanelOpen.value);
 
 function revokeCvPreviewUrl() {
   if (cvPdfBlobUrl.value) {
@@ -1740,7 +1663,7 @@ async function loadCvPreviewPdf() {
   try {
     const blob = await downloadProfileCvPdf({
       title: cvCustomName.value.trim(),
-      headline: cvCustomHeadline.value.trim()
+      headline: (profile.value?.headline || '').trim()
     });
     revokeCvPreviewUrl();
     cvPdfBlobUrl.value = URL.createObjectURL(blob);
@@ -1752,14 +1675,90 @@ async function loadCvPreviewPdf() {
 }
 
 async function openCvPreview() {
+  fillPanelOpen.value = false;
   if (!cvCustomName.value) {
     cvCustomName.value = `${displayFullName.value || 'Ozgecmis'} - CV`;
   }
-  if (!cvCustomHeadline.value && profile.value?.headline) {
-    cvCustomHeadline.value = profile.value.headline;
-  }
   cvPreviewOpen.value = true;
   await loadCvPreviewPdf();
+}
+
+function toggleCvPreview() {
+  if (cvPreviewOpen.value) {
+    closeCvPreview();
+    return;
+  }
+  openCvPreview();
+}
+
+function openFillPanel() {
+  cvPreviewOpen.value = false;
+  fillPanelOpen.value = true;
+}
+
+function closeFillPanel() {
+  fillPanelOpen.value = false;
+}
+
+function toggleFillPanel() {
+  if (fillPanelOpen.value) {
+    closeFillPanel();
+    return;
+  }
+  openFillPanel();
+}
+
+const swapSavedHeights = new WeakMap();
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+function onCardBeforeLeave(el) {
+  const host = el?.parentElement;
+  if (!host || prefersReducedMotion()) return;
+  swapSavedHeights.set(host, host.getBoundingClientRect().height);
+}
+
+function onCardEnter(el) {
+  const host = el?.parentElement;
+  if (!host || prefersReducedMotion()) return;
+  const fromHeight = swapSavedHeights.get(host);
+  swapSavedHeights.delete(host);
+  if (fromHeight === undefined) return;
+  const toHeight = el.getBoundingClientRect().height;
+  if (Math.abs(toHeight - fromHeight) < 2) return;
+  host.style.overflow = 'hidden';
+  host.style.height = `${fromHeight}px`;
+  void host.offsetHeight;
+  host.style.transition = 'height 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+  host.style.height = `${toHeight}px`;
+}
+
+function clearCardHostHeight(el) {
+  const host = el?.parentElement;
+  if (!host) return;
+  host.style.height = '';
+  host.style.overflow = '';
+  host.style.transition = '';
+}
+
+function onCvPreviewWheel(event) {
+  const card = event.currentTarget?.querySelector?.('.rail-card');
+  if (!card) {
+    event.preventDefault();
+    return;
+  }
+  const canScroll = card.scrollHeight > card.clientHeight + 2;
+  if (!canScroll) {
+    event.preventDefault();
+    return;
+  }
+  const atTop = card.scrollTop <= 0 && event.deltaY < 0;
+  const atBottom = card.scrollTop + card.clientHeight >= card.scrollHeight - 1 && event.deltaY > 0;
+  if (atTop || atBottom) {
+    event.preventDefault();
+  }
 }
 
 const MAX_UPLOADED_CVS = 3;
@@ -1835,6 +1834,15 @@ async function removeUploadedProfilePdf(cvItem) {
   }
 }
 
+async function applyImportedProfileResult(result, successMessage) {
+  if (result?.profile) {
+    profile.value = result.profile;
+    fillForm(profile.value);
+  }
+  cvs.value = await listCvs();
+  ElMessage.success(successMessage);
+}
+
 async function fillProfileFromUploadedCvs() {
   if (!uploadedCvFiles.value.length) {
     aiImportInputRef.value?.click();
@@ -1844,13 +1852,9 @@ async function fillProfileFromUploadedCvs() {
   aiImporting.value = true;
   try {
     const result = await importProfileFromUploadedCvs();
-    if (result?.profile) {
-      profile.value = result.profile;
-      fillForm(profile.value);
-    }
-    cvs.value = await listCvs();
     const count = result?.processedCount ?? uploadedCvFiles.value.length;
-    ElMessage.success(
+    await applyImportedProfileResult(
+      result,
       count > 1
         ? `${count} CV birleştirilerek profil dolduruldu`
         : 'Profil yüklü CV bilgileriyle dolduruldu'
@@ -1862,24 +1866,51 @@ async function fillProfileFromUploadedCvs() {
   }
 }
 
-async function onAiImportProfileChange(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
+async function importProfileDocFile(file) {
+  if (!file || aiImporting.value) return;
   aiImporting.value = true;
   try {
-    await importProfileFromCv(file).then((result) => {
-      if (result?.profile) {
-        profile.value = result.profile;
-        fillForm(profile.value);
-      }
-    });
-    cvs.value = await listCvs();
-    ElMessage.success('Profil dosya bilgileriyle dolduruldu');
+    const result = await importProfileFromCv(file);
+    await applyImportedProfileResult(result, 'Profil dosya bilgileriyle dolduruldu');
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     aiImporting.value = false;
+  }
+}
+
+async function onAiImportProfileChange(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    await importProfileDocFile(file);
+  } finally {
     event.target.value = '';
+  }
+}
+
+async function onFillDocDrop(event) {
+  fillDragOver.value = false;
+  const file = event.dataTransfer?.files?.[0];
+  if (!file) return;
+  await importProfileDocFile(file);
+}
+
+async function fillProfileFromText() {
+  const text = fillText.value.trim();
+  if (text.length < 20) {
+    ElMessage.warning('Lütfen analiz için en az 20 karakterlik özgeçmiş metni gir');
+    return;
+  }
+  if (fillTextImporting.value || aiImporting.value) return;
+  fillTextImporting.value = true;
+  try {
+    const result = await importProfileFromText(text);
+    await applyImportedProfileResult(result, 'Profil metin bilgileriyle dolduruldu');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    fillTextImporting.value = false;
   }
 }
 
@@ -1893,7 +1924,7 @@ async function downloadProfileCv() {
   try {
     const blob = await downloadProfileCvPdf({
       title: cvCustomName.value.trim(),
-      headline: cvCustomHeadline.value.trim()
+      headline: (profile.value?.headline || '').trim()
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -2256,7 +2287,6 @@ async function removeLanguage(langId) {
 onMounted(load);
 
 onBeforeUnmount(() => {
-  if (verifyTimer) window.clearInterval(verifyTimer);
   if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
   revokeCvPreviewUrl();
   stopCropPointer();
@@ -2264,19 +2294,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page page--form">
+  <div class="page page--form" :class="{ 'page--cv-wide': hasSideRail }">
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <div v-else class="split split--profile" :class="{ 'is-complete': isProfileComplete && !cvPreviewOpen, 'has-cv-preview': cvPreviewOpen }">
+    <div v-else class="split split--profile" :class="{ 'is-complete': isProfileComplete && !hasSideRail, 'has-cv-preview': hasSideRail }">
       <div class="stack profile-cards-stack">
         <!-- Kimlik (kart dışı üst profil bloğu) -->
         <section
           ref="identityCardRef"
           class="identity-hero"
-          :class="{ 'identity-hero--editing': editingCard === 'photo' }"
+          :class="{ 'identity-hero--editing': editingCard === 'photo' || editingCard === 'identity' }"
         >
           <button
             v-if="editingCard === 'identity' || editingCard === 'photo'"
@@ -2295,7 +2325,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto" />
 
-            <div v-if="editingCard === 'photo'" class="photo-editor">
+            <Transition
+              name="card-swap"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
+              <div v-if="editingCard === 'photo'" key="photo-edit" class="photo-editor">
                 <div
                   ref="cropStageRef"
                   class="photo-editor__stage"
@@ -2355,10 +2393,11 @@ onBeforeUnmount(() => {
 
                     <button
                       type="button"
-                      class="btn btn--sm btn--ghost"
+                      class="btn btn--sm btn--ghost photo-editor__drive-btn"
                       @click="driveBoxOpen = !driveBoxOpen"
                     >
-                      Google Drive’dan yükle
+                      <DriveLogo :size="15" />
+                      <span>Google Drive’dan yükle</span>
                     </button>
 
                     <div v-if="driveBoxOpen" class="drive-import-box">
@@ -2402,10 +2441,8 @@ onBeforeUnmount(() => {
                     </button>
                   </div>
 
-                  <div class="card-edit-actions">
-                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Geri dön</button>
+                  <div v-if="cropPreviewUrl" class="card-edit-actions">
                     <button
-                      v-if="cropPreviewUrl"
                       type="button"
                       class="btn btn--sm btn--accent"
                       :disabled="photoUploading"
@@ -2420,7 +2457,9 @@ onBeforeUnmount(() => {
               <component
                 :is="editingCard === 'identity' ? 'form' : 'div'"
                 v-else
+                key="identity-view"
                 class="stack"
+                :class="{ 'editing-form': editingCard === 'identity' }"
                 @submit.prevent="editingCard === 'identity' && saveCard('identity')"
               >
                 <div class="identity-hero__row">
@@ -2478,16 +2517,21 @@ onBeforeUnmount(() => {
                       </template>
                     </div>
                     <div v-if="editingCard !== 'identity'" class="identity-hero__cv-actions">
-                      <button type="button" class="btn btn--sm btn--ghost" @click="openCvPreview">
-                        CV Görüntüle
+                      <button
+                        type="button"
+                        class="btn btn--sm"
+                        :class="cvPreviewOpen ? 'btn--accent is-active' : 'btn--ghost'"
+                        @click="toggleCvPreview"
+                      >
+                        {{ cvPreviewOpen ? 'Önizlemeyi Kapat' : 'CV Görüntüle' }}
                       </button>
                       <button
                         type="button"
-                        class="btn btn--sm btn--primary"
-                        :disabled="downloadingProfileCv"
-                        @click="downloadProfileCv"
+                        class="btn btn--sm"
+                        :class="fillPanelOpen ? 'btn--accent is-active' : 'btn--primary'"
+                        @click="toggleFillPanel"
                       >
-                        {{ downloadingProfileCv ? 'Hazırlanıyor…' : 'CV İndir' }}
+                        {{ fillPanelOpen ? 'Paneli Kapat' : 'Profilimi Doldur' }}
                       </button>
                     </div>
                   </div>
@@ -2531,11 +2575,12 @@ onBeforeUnmount(() => {
                   </div>
                 </template>
               </component>
+            </Transition>
           </div>
         </section>
 
         <!-- Özet (kart dışı özet bloğu) -->
-        <section ref="summaryCardRef" class="identity-hero summary-hero">
+        <section ref="summaryCardRef" class="identity-hero summary-hero" :class="{ 'identity-hero--editing': editingCard === 'summary' }">
           <button
             v-if="editingCard === 'summary'"
             type="button"
@@ -2594,7 +2639,14 @@ onBeforeUnmount(() => {
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="card-swap" mode="out-in">
+            <Transition
+              name="card-swap"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
               <div v-if="editingCard !== 'summary'" key="summary-view" class="summary-hero__view">
                 <span class="field__label">Özet</span>
                 <div
@@ -2609,10 +2661,12 @@ onBeforeUnmount(() => {
                   <p v-if="profile?.summary" class="address-hero__text" style="white-space: pre-line">
                     {{ profile.summary }}
                   </p>
-                  <p v-else class="muted small" style="margin: 0">Henüz profesyonel özet eklenmedi.</p>
+                  <p v-else class="muted small" style="margin: 0">
+                    Kısa profesyonel özetini ekleyerek işverenlerin seni ilk bakışta tanımasını sağla.
+                  </p>
                 </div>
               </div>
-              <form v-else key="summary-edit" class="stack" @submit.prevent="saveCard('summary')">
+              <form v-else key="summary-edit" class="stack editing-form" @submit.prevent="saveCard('summary')">
                 <label class="field">
                   <span class="field__label">Özet</span>
                   <textarea
@@ -2636,7 +2690,7 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Adres (kart dışı konum bloğu) -->
-        <section ref="addressCardRef" class="identity-hero address-hero">
+        <section ref="addressCardRef" class="identity-hero address-hero" :class="{ 'identity-hero--editing': editingCard === 'address' }">
           <button
             v-if="editingCard === 'address'"
             type="button"
@@ -2695,23 +2749,33 @@ onBeforeUnmount(() => {
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'address'" class="address-hero__view">
-              <span class="field__label">Adres</span>
-              <div
-                class="section-box"
-                :class="{ 'section-box--clickable': !formattedViewAddress }"
-                :role="!formattedViewAddress ? 'button' : undefined"
-                :tabindex="!formattedViewAddress ? 0 : undefined"
-                @click="!formattedViewAddress && startEditing('address')"
-                @keydown.enter.prevent="!formattedViewAddress && startEditing('address')"
-                @keydown.space.prevent="!formattedViewAddress && startEditing('address')"
-              >
-                <p v-if="formattedViewAddress" class="address-hero__text">{{ formattedViewAddress }}</p>
-                <p v-else class="muted small" style="margin: 0">Henüz adres bilgisi eklenmedi.</p>
+            <Transition
+              name="card-swap"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
+              <div v-if="editingCard !== 'address'" key="address-view" class="address-hero__view">
+                <span class="field__label">Adres</span>
+                <div
+                  class="section-box"
+                  :class="{ 'section-box--clickable': !formattedViewAddress }"
+                  :role="!formattedViewAddress ? 'button' : undefined"
+                  :tabindex="!formattedViewAddress ? 0 : undefined"
+                  @click="!formattedViewAddress && startEditing('address')"
+                  @keydown.enter.prevent="!formattedViewAddress && startEditing('address')"
+                  @keydown.space.prevent="!formattedViewAddress && startEditing('address')"
+                >
+                  <p v-if="formattedViewAddress" class="address-hero__text">{{ formattedViewAddress }}</p>
+                  <p v-else class="muted small" style="margin: 0">
+                    Yaşadığın ülkeyi ve şehri ekleyerek konumuna uygun ilanlarla öne çık.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <form v-else class="stack address-hero__form" @submit.prevent="saveCard('address')">
+              <form v-else key="address-edit" class="stack editing-form address-hero__form" @submit.prevent="saveCard('address')">
               <span class="field__label">Adres</span>
               <div class="field-grid">
                 <div data-flip-id="addr-country" class="field">
@@ -2812,11 +2876,12 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
         <!-- İletişim Bilgileri (kart dışı iletişim bloğu) -->
-        <section ref="contactCardRef" class="identity-hero contact-hero">
+        <section ref="contactCardRef" class="identity-hero contact-hero" :class="{ 'identity-hero--editing': editingCard === 'contact' }">
           <button
             v-if="editingCard === 'contact'"
             type="button"
@@ -2875,7 +2940,15 @@ onBeforeUnmount(() => {
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'contact'" class="contact-hero__view">
+            <Transition
+              name="card-swap"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
+              <div v-if="editingCard !== 'contact'" key="contact-view" class="contact-hero__view">
               <span class="field__label">İletişim Bilgileri</span>
               <div class="section-box">
                 <div class="contact-list">
@@ -2895,7 +2968,7 @@ onBeforeUnmount(() => {
                       v-else
                       type="button"
                       class="btn btn--sm btn--verify-warn"
-                      @click="verifyModalOpen = true"
+                      @click="openProfileEmailVerification"
                     >
                       Doğrula
                     </button>
@@ -2942,7 +3015,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <form v-else class="stack" @submit.prevent="saveCard('contact')">
+            <form v-else key="contact-edit" class="stack editing-form" @submit.prevent="saveCard('contact')">
               <span class="field__label">İletişim Bilgileri</span>
               <div data-flip-id="ct-email" class="sensitive-field">
                 <div class="sensitive-field__head">
@@ -2958,7 +3031,7 @@ onBeforeUnmount(() => {
                       <path d="M20 6 9 17l-5-5" transform="translate(0 -0.44)" />
                     </svg>
                   </span>
-                  <button v-else type="button" class="btn btn--sm btn--verify-warn" @click="verifyModalOpen = true">
+                  <button v-else type="button" class="btn btn--sm btn--verify-warn" @click="openProfileEmailVerification">
                     Doğrula
                   </button>
                 </div>
@@ -2971,7 +3044,7 @@ onBeforeUnmount(() => {
                     <SlidingSelect v-model="form.privacy.phone" compact :options="privacySelectOptions" aria-label="Telefon görünürlüğü" />
                   </div>
                 </div>
-                <div class="field-grid">
+                <div class="phone-field-row">
                   <div class="phone-input-group">
                     <el-select-v2
                       v-model="form.phoneCountry"
@@ -3085,11 +3158,12 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
         <!-- Deneyim (kart dışı deneyim bloğu) -->
-        <section ref="experienceCardRef" class="identity-hero experience-hero">
+        <section ref="experienceCardRef" class="identity-hero experience-hero" :class="{ 'identity-hero--editing': editingCard === 'experience' }">
           <button
             v-if="editingCard === 'experience'"
             type="button"
@@ -3120,8 +3194,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="experience-hero__wrap">
               <span class="field__label">Deneyim</span>
-              <Transition name="card-swap" mode="out-in">
-                <form v-if="editingCard === 'experience'" key="exp-edit" class="stack" @submit.prevent="saveExperience(false)">
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
+              >
+                <form v-if="editingCard === 'experience'" key="exp-edit" class="stack editing-form" @submit.prevent="saveExperience(false)">
               <div class="field-grid">
                 <label class="field">
                   <span class="field__label">Pozisyon / Unvan</span>
@@ -3358,7 +3439,9 @@ onBeforeUnmount(() => {
               @keydown.enter.prevent="startAddExperience"
               @keydown.space.prevent="startAddExperience"
             >
-              <p class="muted small" style="margin: 0">Henüz iş deneyimi eklenmedi.</p>
+              <p class="muted small" style="margin: 0">
+                Çalıştığın pozisyonları, şirketleri ve sorumluluklarını ekleyerek kariyer geçmişini paylaş.
+              </p>
             </div>
             </Transition>
             </div>
@@ -3366,7 +3449,7 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Eğitim (kart dışı eğitim bloğu) -->
-        <section ref="educationCardRef" class="identity-hero education-hero">
+        <section ref="educationCardRef" class="identity-hero education-hero" :class="{ 'identity-hero--editing': editingCard === 'education' }">
           <button
             v-if="editingCard === 'education'"
             type="button"
@@ -3397,8 +3480,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="education-hero__wrap">
               <span class="field__label">Eğitim</span>
-              <Transition name="card-swap" mode="out-in">
-                <form v-if="editingCard === 'education'" key="edu-edit" class="stack" @submit.prevent="saveEducation">
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
+              >
+                <form v-if="editingCard === 'education'" key="edu-edit" class="stack editing-form" @submit.prevent="saveEducation">
                 <div class="field-grid">
                   <div class="field">
                     <span class="field__label">Okul / Üniversite</span>
@@ -3591,7 +3681,9 @@ onBeforeUnmount(() => {
                 @keydown.enter.prevent="startAddEducation"
                 @keydown.space.prevent="startAddEducation"
               >
-                <p class="muted small" style="margin: 0">Henüz eğitim bilgisi eklenmedi.</p>
+                <p class="muted small" style="margin: 0">
+                  Okul, bölüm, derece ve not ortalamanı ekleyerek eğitim geçmişini tamamla.
+                </p>
               </div>
             </Transition>
             </div>
@@ -3660,45 +3752,57 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="experience-hero__view">
               <span class="field__label">Yetkinlikler</span>
-              <form v-if="editingCard === 'skills'" class="section-box stack" @submit.prevent="saveSkills">
-                <div style="display: flex; gap: 8px">
-                  <input
-                    v-model="skillInput"
-                    class="input"
-                    maxlength="100"
-                    placeholder="Örn: Node.js, Vue.js, SQL"
-                    @keydown.enter.prevent="addSkillDraft"
-                  />
-                  <button type="button" class="btn btn--sm" @click="addSkillDraft">Ekle</button>
-                </div>
-                <div v-if="skillsDraft.length" class="skills">
-                  <span v-for="(skill, idx) in skillsDraft" :key="skill" class="skill">
-                    {{ skill }}
-                    <button type="button" class="skill-remove" aria-label="Kaldır" @click="removeSkillDraft(idx)">×</button>
-                  </span>
-                </div>
-                <div class="card-edit-actions">
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
-                  <button type="submit" class="btn btn--sm btn--accent" :disabled="savingSkills">
-                    {{ savingSkills ? 'Kaydediliyor…' : 'Kaydet' }}
-                  </button>
-                </div>
-              </form>
-              <div
-                v-else
-                class="section-box"
-                :class="{ 'section-box--clickable': !profile?.skills?.length }"
-                :role="!profile?.skills?.length ? 'button' : undefined"
-                :tabindex="!profile?.skills?.length ? 0 : undefined"
-                @click="!profile?.skills?.length && startEditingSkills()"
-                @keydown.enter.prevent="!profile?.skills?.length && startEditingSkills()"
-                @keydown.space.prevent="!profile?.skills?.length && startEditingSkills()"
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
               >
-                <div v-if="profile?.skills?.length" class="skills">
-                  <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
+                <form v-if="editingCard === 'skills'" key="skills-edit" class="section-box stack editing-form" @submit.prevent="saveSkills">
+                  <div style="display: flex; gap: 8px">
+                    <input
+                      v-model="skillInput"
+                      class="input"
+                      maxlength="100"
+                      placeholder="Örn: Node.js, Vue.js, SQL"
+                      @keydown.enter.prevent="addSkillDraft"
+                    />
+                    <button type="button" class="btn btn--sm" @click="addSkillDraft">Ekle</button>
+                  </div>
+                  <div v-if="skillsDraft.length" class="skills">
+                    <span v-for="(skill, idx) in skillsDraft" :key="skill" class="skill">
+                      {{ skill }}
+                      <button type="button" class="skill-remove" aria-label="Kaldır" @click="removeSkillDraft(idx)">×</button>
+                    </span>
+                  </div>
+                  <div class="card-edit-actions">
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button type="submit" class="btn btn--sm btn--accent" :disabled="savingSkills">
+                      {{ savingSkills ? 'Kaydediliyor…' : 'Kaydet' }}
+                    </button>
+                  </div>
+                </form>
+                <div
+                  v-else
+                  key="skills-view"
+                  class="section-box"
+                  :class="{ 'section-box--clickable': !profile?.skills?.length }"
+                  :role="!profile?.skills?.length ? 'button' : undefined"
+                  :tabindex="!profile?.skills?.length ? 0 : undefined"
+                  @click="!profile?.skills?.length && startEditingSkills()"
+                  @keydown.enter.prevent="!profile?.skills?.length && startEditingSkills()"
+                  @keydown.space.prevent="!profile?.skills?.length && startEditingSkills()"
+                >
+                  <div v-if="profile?.skills?.length" class="skills">
+                    <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
+                  </div>
+                  <p v-else class="muted small" style="margin: 0">
+                    Bildiğin teknolojileri, araçları ve güçlü olduğun alanları etiket olarak ekle.
+                  </p>
                 </div>
-                <p v-else class="muted small" style="margin: 0">Henüz yetkinlik eklenmedi.</p>
-              </div>
+              </Transition>
             </div>
           </div>
         </section>
@@ -3735,7 +3839,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="experience-hero__view">
               <span class="field__label">Projeler</span>
-              <form v-if="editingCard === 'projects'" class="section-box stack" @submit.prevent="saveProject">
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
+              >
+              <form v-if="editingCard === 'projects'" key="projects-edit" class="section-box stack editing-form" @submit.prevent="saveProject">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Proje adı</span>
@@ -3827,7 +3939,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.projects?.length" class="section-box exp-list">
+              <div v-else-if="profile?.projects?.length" key="projects-list" class="section-box exp-list">
                 <article v-for="proj in profile.projects" :key="proj.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
                     <div class="exp-item__top">
@@ -3876,6 +3988,7 @@ onBeforeUnmount(() => {
               </div>
               <div
                 v-else
+                key="projects-empty"
                 class="section-box section-box--clickable"
                 role="button"
                 tabindex="0"
@@ -3883,8 +3996,11 @@ onBeforeUnmount(() => {
                 @keydown.enter.prevent="startAddProject"
                 @keydown.space.prevent="startAddProject"
               >
-                <p class="muted small" style="margin: 0">Henüz proje eklenmedi.</p>
+                <p class="muted small" style="margin: 0">
+                  Üzerinde çalıştığın projeleri, kullandığın teknolojileri ve canlı bağlantıları sergile.
+                </p>
               </div>
+              </Transition>
             </div>
           </div>
         </section>
@@ -3921,7 +4037,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="experience-hero__view">
               <span class="field__label">Sertifikalar</span>
-              <form v-if="editingCard === 'certificates'" class="section-box stack" @submit.prevent="saveCertificate">
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
+              >
+              <form v-if="editingCard === 'certificates'" key="certs-edit" class="section-box stack editing-form" @submit.prevent="saveCertificate">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Sertifika adı</span>
@@ -3980,7 +4104,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.certificates?.length" class="section-box exp-list">
+              <div v-else-if="profile?.certificates?.length" key="certs-list" class="section-box exp-list">
                 <article v-for="cert in profile.certificates" :key="cert.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
                     <div class="exp-item__top">
@@ -4036,6 +4160,7 @@ onBeforeUnmount(() => {
               </div>
               <div
                 v-else
+                key="certs-empty"
                 class="section-box section-box--clickable"
                 role="button"
                 tabindex="0"
@@ -4043,8 +4168,11 @@ onBeforeUnmount(() => {
                 @keydown.enter.prevent="startAddCertificate"
                 @keydown.space.prevent="startAddCertificate"
               >
-                <p class="muted small" style="margin: 0">Henüz sertifika eklenmedi.</p>
+                <p class="muted small" style="margin: 0">
+                  Aldığın sertifikaları, veren kurumları ve doğrulama bağlantılarını profiline ekle.
+                </p>
               </div>
+              </Transition>
             </div>
           </div>
         </section>
@@ -4081,7 +4209,15 @@ onBeforeUnmount(() => {
           <div class="identity-hero__body">
             <div class="experience-hero__view">
               <span class="field__label">Diller</span>
-              <form v-if="editingCard === 'languages'" class="section-box stack" @submit.prevent="saveLanguage">
+              <Transition
+                name="card-swap"
+                mode="out-in"
+                @before-leave="onCardBeforeLeave"
+                @enter="onCardEnter"
+                @after-enter="clearCardHostHeight"
+                @enter-cancelled="clearCardHostHeight"
+              >
+              <form v-if="editingCard === 'languages'" key="langs-edit" class="section-box stack editing-form" @submit.prevent="saveLanguage">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Dil</span>
@@ -4109,7 +4245,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.languages?.length" class="section-box exp-list">
+              <div v-else-if="profile?.languages?.length" key="langs-list" class="section-box exp-list">
                 <article v-for="lang in profile.languages" :key="lang.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
                     <div class="exp-item__top">
@@ -4151,6 +4287,7 @@ onBeforeUnmount(() => {
               </div>
               <div
                 v-else
+                key="langs-empty"
                 class="section-box section-box--clickable"
                 role="button"
                 tabindex="0"
@@ -4158,14 +4295,17 @@ onBeforeUnmount(() => {
                 @keydown.enter.prevent="startAddLanguage"
                 @keydown.space.prevent="startAddLanguage"
               >
-                <p class="muted small" style="margin: 0">Henüz dil bilgisi eklenmedi.</p>
+                <p class="muted small" style="margin: 0">
+                  Bildiğin yabancı dilleri ve seviyelerini ekleyerek çok dilli fırsatlara hazırlan.
+                </p>
               </div>
+              </Transition>
             </div>
           </div>
         </section>
 
         <!-- Bağlantılar (kart dışı bağlantılar bloğu) -->
-        <section ref="linksCardRef" class="identity-hero links-hero">
+        <section ref="linksCardRef" class="identity-hero links-hero" :class="{ 'identity-hero--editing': editingCard === 'links' }">
           <button
             v-if="editingCard === 'links'"
             type="button"
@@ -4224,7 +4364,15 @@ onBeforeUnmount(() => {
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'links'" class="links-hero__view">
+            <Transition
+              name="card-swap"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
+            <div v-if="editingCard !== 'links'" key="links-view" class="links-hero__view">
               <span class="field__label">Bağlantılar</span>
               <div
                 class="section-box"
@@ -4261,10 +4409,12 @@ onBeforeUnmount(() => {
                     </dd>
                   </div>
                 </dl>
-                <p v-else class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
+                <p v-else class="muted small" style="margin: 0">
+                  GitHub, LinkedIn, portfolyo veya diğer profil bağlantılarını tek yerde topla.
+                </p>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('links')">
+            <form v-else key="links-edit" class="stack editing-form" @submit.prevent="saveCard('links')">
               <span class="field__label">Bağlantılar</span>
               <label data-flip-id="lnk-gh" class="field">
                 <span class="field__label">GitHub</span>
@@ -4309,32 +4459,167 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
-        <!-- PDF CV & Profil Doldurma -->
-        <section class="identity-hero profile-cv-hero">
+        <!-- Profil Verilerini Sıfırla -->
+        <section class="identity-hero">
           <div class="identity-hero__body">
             <div class="experience-hero__view">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
-                <span class="field__label" style="margin: 0">PDF CV</span>
-                <span class="mono small muted">{{ uploadedCvFiles.length }}/{{ MAX_UPLOADED_CVS }}</span>
+              <div class="section-box profile-cv-bar">
+                <div class="profile-cv-bar__info">
+                  <span class="field__label" style="margin: 0">Profil Verilerini Sıfırla</span>
+                  <span class="profile-cv-bar__hint">
+                    Tüm profil alanlarını ve mevcut CV’yi temizler; profil fotoğrafın ve hesap giriş bilgilerin korunur.
+                  </span>
+                </div>
+                <div class="profile-cv-bar__actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--danger"
+                    :disabled="resettingProfile"
+                    @click="resetAllProfileData"
+                  >
+                    {{ resettingProfile ? 'Sıfırlanıyor…' : 'Profil Verilerini Sıfırla' }}
+                  </button>
+                </div>
               </div>
-              <input
-                ref="cvFileInputRef"
-                type="file"
-                accept="application/pdf"
-                hidden
-                @change="onUploadProfilePdfChange"
-              />
-              <input
-                ref="aiImportInputRef"
-                type="file"
-                accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-                hidden
-                @change="onAiImportProfileChange"
-              />
-              <div class="section-box stack-sm">
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <Transition name="rail-swap" mode="out-in">
+      <aside v-if="cvPreviewOpen" key="cv-preview-rail" class="rail profile-cv-preview-rail" @wheel="onCvPreviewWheel">
+        <div class="rail-card stack">
+          <div class="profile-todo-head">
+            <p class="rail-card__label">CV Önizleme</p>
+            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" title="Kapat" @click="closeCvPreview">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="stack-sm">
+            <div class="field">
+              <span class="field__label">CV Adı</span>
+              <div class="cv-name-refresh-row">
+                <input
+                  v-model="cvCustomName"
+                  class="input"
+                  maxlength="120"
+                  placeholder="Ad Soyad - CV"
+                  @keydown.enter.prevent="loadCvPreviewPdf"
+                />
+                <button
+                  type="button"
+                  class="cv-refresh-btn"
+                  :class="{ 'is-spinning': cvPreviewLoading }"
+                  :disabled="cvPreviewLoading"
+                  aria-label="Önizlemeyi güncelle"
+                  title="Önizlemeyi güncelle"
+                  @click="loadCvPreviewPdf"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div>
+              <button type="button" class="btn btn--sm btn--primary btn--block" :disabled="downloadingProfileCv" @click="downloadProfileCv">
+                {{ downloadingProfileCv ? 'Hazırlanıyor…' : 'CV İndir' }}
+              </button>
+            </div>
+          </div>
+
+          <Transition name="cv-preview-swap" mode="out-in">
+            <div v-if="cvPreviewLoading" key="cv-skeleton" class="skeleton" style="height: 460px; border-radius: var(--radius-control)"></div>
+            <iframe v-else-if="cvPdfBlobUrl" key="cv-frame" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
+          </Transition>
+        </div>
+      </aside>
+
+      <aside v-else-if="fillPanelOpen" key="profile-fill-rail" class="rail profile-cv-preview-rail profile-fill-rail" @wheel="onCvPreviewWheel">
+        <div class="rail-card stack">
+          <div class="profile-todo-head">
+            <p class="rail-card__label">Profilimi Doldur</p>
+            <button type="button" class="panel__edit-btn" aria-label="Profil doldurma panelini kapat" title="Kapat" @click="closeFillPanel">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="mode" role="tablist" aria-label="Profil doldurma yöntemi">
+            <button type="button" :class="{ 'is-active': fillMode === 'file' }" @click="fillMode = 'file'">
+              Döküman / PDF
+            </button>
+            <button type="button" :class="{ 'is-active': fillMode === 'text' }" @click="fillMode = 'text'">
+              Metin Yapıştır
+            </button>
+          </div>
+
+          <input
+            ref="aiImportInputRef"
+            type="file"
+            accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+            hidden
+            @change="onAiImportProfileChange"
+          />
+          <input
+            ref="cvFileInputRef"
+            type="file"
+            accept="application/pdf"
+            hidden
+            @change="onUploadProfilePdfChange"
+          />
+
+          <Transition name="cv-preview-swap" mode="out-in">
+            <div v-if="fillMode === 'file'" key="fill-file" class="stack-sm">
+              <div
+                class="doc-dropzone"
+                :class="{ 'is-dragover': fillDragOver }"
+                role="button"
+                tabindex="0"
+                @dragover.prevent="fillDragOver = true"
+                @dragleave="fillDragOver = false"
+                @drop.prevent="onFillDocDrop"
+                @click="aiImportInputRef?.click()"
+                @keydown.enter.prevent="aiImportInputRef?.click()"
+                @keydown.space.prevent="aiImportInputRef?.click()"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <strong v-if="aiImporting">Döküman analiz ediliyor…</strong>
+                <strong v-else>Özgeçmiş dosyanı sürükle veya seç</strong>
+                <span class="small muted">PDF, DOCX, TXT veya MD · deneyim, eğitim ve yetkinlikler otomatik doldurulur</span>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--primary"
+                  :disabled="aiImporting"
+                  @click.stop="aiImportInputRef?.click()"
+                >
+                  {{ aiImporting ? 'Analiz ediliyor…' : 'Dosya seç' }}
+                </button>
+              </div>
+
+              <div class="profile-fill-multi stack-sm">
+                <div class="profile-fill-multi__head">
+                  <span class="field__label" style="margin: 0">Çoklu PDF Birleştir</span>
+                  <span class="mono small muted">{{ uploadedCvFiles.length }}/{{ MAX_UPLOADED_CVS }}</span>
+                </div>
+
                 <div v-if="uploadedCvFiles.length" class="profile-cv-list">
                   <div v-for="cvItem in uploadedCvFiles" :key="cvItem.id" class="profile-cv-list__row">
                     <span class="profile-cv-bar__filename" :title="cvItem.file?.originalName || cvItem.title">
@@ -4369,7 +4654,7 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <span v-else class="profile-cv-bar__hint">
-                  En fazla 3 PDF CV ekleyebilir ve hepsini birleştirerek profilini doldurabilirsin.
+                  İstersen en fazla 3 PDF CV saklayıp tek tıkla birleştirerek profilini doldurabilirsin.
                 </span>
 
                 <div class="profile-cv-bar__actions" style="justify-content: flex-end">
@@ -4390,81 +4675,44 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     class="btn btn--sm btn--accent"
-                    :disabled="aiImporting"
+                    :disabled="aiImporting || !uploadedCvFiles.length"
                     @click="fillProfileFromUploadedCvs"
                   >
-                    {{ aiImporting ? 'Dolduruluyor…' : 'Profilimi Doldur' }}
+                    {{ aiImporting ? 'Dolduruluyor…' : 'Birleştirip Doldur' }}
                   </button>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
 
-        <!-- Profil Verilerini Sıfırla -->
-        <section class="identity-hero">
-          <div class="identity-hero__body">
-            <div class="experience-hero__view">
-              <div class="section-box profile-cv-bar">
-                <div class="profile-cv-bar__info">
-                  <span class="field__label" style="margin: 0">Profil Verilerini Sıfırla</span>
-                  <span class="profile-cv-bar__hint">
-                    Tüm profil alanlarını ve mevcut CV’yi temizler; profil fotoğrafın ve hesap giriş bilgilerin korunur.
-                  </span>
-                </div>
-                <div class="profile-cv-bar__actions">
-                  <button
-                    type="button"
-                    class="btn btn--sm btn--danger"
-                    :disabled="resettingProfile"
-                    @click="resetAllProfileData"
-                  >
-                    {{ resettingProfile ? 'Sıfırlanıyor…' : 'Profil Verilerini Sıfırla' }}
-                  </button>
-                </div>
+            <div v-else key="fill-text" class="stack-sm">
+              <label class="field">
+                <span class="field__label">Özgeçmiş veya profil metni</span>
+                <textarea
+                  v-model="fillText"
+                  class="textarea profile-fill-textarea"
+                  rows="7"
+                  maxlength="12000"
+                  placeholder="Özgeçmiş metnini, LinkedIn özetini, deneyimlerini veya notlarını buraya yapıştır…"
+                ></textarea>
+              </label>
+              <div class="profile-fill-text-meta">
+                <span class="small muted">En az 20 karakter</span>
+                <span class="mono small muted">{{ fillText.trim().length }} / 12000</span>
               </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <aside v-if="cvPreviewOpen" class="rail profile-cv-preview-rail">
-        <div class="rail-card stack">
-          <div class="profile-todo-head">
-            <p class="rail-card__label">CV Önizleme</p>
-            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" title="Kapat" @click="closeCvPreview">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="stack-sm">
-            <label class="field">
-              <span class="field__label">CV Adı</span>
-              <input v-model="cvCustomName" class="input" maxlength="120" placeholder="Ad Soyad - CV" />
-            </label>
-            <label class="field">
-              <span class="field__label">Ünvan / Başlık</span>
-              <input v-model="cvCustomHeadline" class="input" maxlength="200" placeholder="Yazılım Geliştirici" />
-            </label>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap">
-              <button type="button" class="btn btn--sm btn--ghost" :disabled="cvPreviewLoading" @click="loadCvPreviewPdf">
-                {{ cvPreviewLoading ? 'Güncelleniyor…' : 'Önizlemeyi Güncelle' }}
-              </button>
-              <button type="button" class="btn btn--sm btn--primary" :disabled="downloadingProfileCv" @click="downloadProfileCv">
-                {{ downloadingProfileCv ? 'Hazırlanıyor…' : 'CV İndir' }}
+              <button
+                type="button"
+                class="btn btn--primary btn--block"
+                :disabled="fillTextImporting || aiImporting || fillText.trim().length < 20"
+                @click="fillProfileFromText"
+              >
+                {{ fillTextImporting ? 'Alanlar çıkarılıyor…' : 'Metinden Profili Doldur' }}
               </button>
             </div>
-          </div>
-
-          <div v-if="cvPreviewLoading" class="skeleton" style="height: 460px; border-radius: var(--radius-surface)"></div>
-          <iframe v-else-if="cvPdfBlobUrl" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
+          </Transition>
         </div>
       </aside>
 
-      <aside v-else class="rail profile-todo-rail" :class="{ 'is-complete': isProfileComplete }" :aria-hidden="isProfileComplete">
+      <aside v-else key="profile-todo-rail" class="rail profile-todo-rail" :class="{ 'is-complete': isProfileComplete }" :aria-hidden="isProfileComplete">
         <div class="rail-card">
           <div class="profile-todo-head">
             <p class="rail-card__label">Profil tamamlama</p>
@@ -4520,60 +4768,8 @@ onBeforeUnmount(() => {
           </ul>
         </div>
       </aside>
+      </Transition>
     </div>
-
-    <el-dialog
-      v-model="verifyModalOpen"
-      title="E-posta doğrulama"
-      width="min(420px, 92vw)"
-      align-center
-    >
-      <div class="stack">
-        <p class="small muted" style="margin: 0">
-          <strong>{{ profile?.email || auth.user?.email }}</strong> adresine gelen 6 haneli kodu gir. Kod 10 dakika geçerlidir.
-        </p>
-
-        <label class="field">
-          <span class="field__label">6 haneli doğrulama kodu</span>
-          <input
-            :value="verifyCode"
-            class="input"
-            inputmode="numeric"
-            maxlength="6"
-            autocomplete="one-time-code"
-            placeholder="000000"
-            @input="onVerifyCodeInput"
-            @keyup.enter="submitEmailVerification"
-          />
-        </label>
-
-        <div class="verify-dialog-actions">
-          <button
-            type="button"
-            class="text-link small"
-            style="background: transparent; border: 0; padding: 0; box-shadow: none"
-            :disabled="resendingCode || verifyCooldown > 0"
-            @click="sendVerificationCode"
-          >
-            {{
-              verifyCooldown > 0
-                ? `Tekrar gönder (${verifyCooldown}s)`
-                : resendingCode
-                  ? 'Gönderiliyor…'
-                  : 'Doğrulama kodu gönder'
-            }}
-          </button>
-          <button
-            type="button"
-            class="btn btn--accent"
-            :disabled="verifyingEmail"
-            @click="submitEmailVerification"
-          >
-            {{ verifyingEmail ? 'Doğrulanıyor…' : 'Doğrula' }}
-          </button>
-        </div>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
@@ -4595,7 +4791,22 @@ onBeforeUnmount(() => {
 .identity-hero--editing {
   background: var(--surface);
   border-color: var(--line);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-sm);
+  padding: 16px 20px;
+}
+
+.editing-form {
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 42px;
+  box-sizing: border-box;
+}
+
+.editing-form :deep(.field-grid > *),
+.editing-form .field-grid > *,
+.editing-form .field {
+  min-width: 0;
 }
 
 .identity-hero__close {
@@ -4629,6 +4840,12 @@ onBeforeUnmount(() => {
   min-height: 68px;
   display: block;
   font-size: 1.35rem;
+}
+
+.profile-avatar--hero.profile-avatar--empty {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
 }
 
 .identity-hero__meta {
@@ -4935,8 +5152,9 @@ onBeforeUnmount(() => {
 
 .section-box--clickable:hover,
 .section-box--clickable:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+  box-shadow: var(--shadow-sm);
   outline: none;
 }
 
@@ -5001,11 +5219,29 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.phone-input-group {
+.phone-field-row {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(112px, 0.75fr);
   gap: 8px;
   align-items: center;
+}
+
+.phone-input-group {
+  display: grid;
+  grid-template-columns: 94px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.phone-input-group .input {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .phone-field-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .phone-code-chip {
@@ -5101,17 +5337,18 @@ onBeforeUnmount(() => {
   color: #ffffff;
 }
 
-.verify-dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.page--form {
+  transition: max-width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page--form.page--cv-wide {
+  max-width: min(1240px, 100%);
 }
 
 .split--profile {
   transition:
-    grid-template-columns 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    gap 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    grid-template-columns 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    gap 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .split--profile.is-complete {
@@ -5120,7 +5357,88 @@ onBeforeUnmount(() => {
 }
 
 .split--profile.has-cv-preview {
-  grid-template-columns: minmax(0, 1fr) 460px;
+  grid-template-columns: minmax(0, 1fr) 480px;
+}
+
+.profile-cv-preview-rail .rail-card {
+  max-height: calc(100vh - var(--topbar-h) - 56px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cv-name-refresh-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cv-name-refresh-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cv-refresh-btn {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease), transform 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .cv-refresh-btn:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+}
+
+.cv-refresh-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.cv-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.cv-refresh-btn.is-spinning svg {
+  animation: cvRefreshSpin 760ms linear infinite;
+}
+
+@keyframes cvRefreshSpin {
+  to { transform: rotate(360deg); }
+}
+
+.cv-preview-swap-enter-active,
+.cv-preview-swap-leave-active {
+  transition: opacity 220ms var(--ease), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cv-preview-swap-enter-from,
+.cv-preview-swap-leave-to {
+  opacity: 0;
+  transform: scale(0.985) translateY(4px);
+}
+
+.rail-swap-enter-active,
+.rail-swap-leave-active {
+  transition: opacity 240ms var(--ease), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rail-swap-enter-from {
+  opacity: 0;
+  transform: translateX(18px);
+}
+
+.rail-swap-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
 }
 
 .cv-pdf-frame {
@@ -5358,20 +5676,23 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 18px;
-  align-items: start;
-  padding-right: 42px;
+  align-items: stretch;
+  padding-right: 40px;
+  min-width: 0;
 }
 
 @media (max-width: 680px) {
   .photo-editor {
     grid-template-columns: 1fr;
+    padding-right: 0;
   }
 }
 
 .photo-editor__stage {
   position: relative;
+  min-width: 0;
   min-height: 240px;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-sm);
   border: 1.5px dashed var(--line-strong);
   background: var(--surface-2);
   display: grid;
@@ -5454,15 +5775,29 @@ onBeforeUnmount(() => {
 .photo-editor__controls {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.photo-editor__drive-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
 }
 
 .drive-import-box {
   display: flex;
   gap: 6px;
   align-items: center;
+  min-width: 0;
+}
+
+.drive-import-box .input {
+  flex: 1;
+  min-width: 0;
 }
 
 .crop-slider {
@@ -5703,10 +6038,59 @@ onBeforeUnmount(() => {
   }
 }
 
-.profile-cv-hero {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
+.profile-fill-rail .doc-dropzone {
+  padding: 20px 16px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--line-strong);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+
+@media (hover: hover) {
+  .profile-fill-rail .doc-dropzone:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+.profile-fill-rail .doc-dropzone:focus-visible,
+.profile-fill-rail .doc-dropzone.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.profile-fill-multi {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.profile-fill-multi__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-fill-textarea {
+  resize: none;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.profile-fill-text-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .custom-link-row {
@@ -5817,6 +6201,7 @@ onBeforeUnmount(() => {
   line-height: 1;
   padding: 0 2px;
   opacity: 0.7;
+  transition: opacity 150ms var(--ease);
 }
 
 .skill-remove:hover {
