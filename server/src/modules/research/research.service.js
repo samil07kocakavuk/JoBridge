@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { listWorks } from './academic.service.js';
+import { profileService } from '../profile/profile.service.js';
+import { combinedProfile } from './academic-cv.js';
 
 function nowSql() {
   return new Date().toISOString().slice(0, 23).replace('T', ' ');
@@ -165,7 +167,16 @@ export async function listSaved(candidateId) {
   return enrichForCandidate(rows, candidateId);
 }
 
-export async function applyToOpportunity(candidateId, opportunityId, note = '') {
+export async function academicCv(candidateId, opportunity) {
+  const [profile, works, career] = await Promise.all([
+    getProfile(candidateId), listWorks(candidateId), profileService.getProfile(candidateId)
+  ]);
+  const snapshot = combinedProfile(profile, works, career ?? {}, opportunity);
+  const revision = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+  return { snapshot, revision };
+}
+
+export async function applyToOpportunity(candidateId, opportunityId, note = '', previewRevision) {
   const opportunity = await getOpportunity(opportunityId);
   if (opportunity.createdBy === candidateId) {
     throw new AppError('OWN_OPPORTUNITY', 'Kendi ilanına başvuramazsın', 409);
@@ -180,11 +191,13 @@ export async function applyToOpportunity(candidateId, opportunityId, note = '') 
   if (existing[0]) {
     throw new AppError('RESEARCH_APPLICATION_EXISTS', 'Bu fırsata zaten başvurdun', 409);
   }
-  const profile = await getProfile(candidateId);
-  if (!profile.degreeLevel.trim() || !profile.researchInterests.trim()) {
+  const { snapshot, revision } = await academicCv(candidateId, opportunity);
+  if (previewRevision !== revision) {
+    throw new AppError('PREVIEW_CHANGED', 'Başvuru içeriği değişti. Önizlemeyi yenileyip tekrar onayla.', 409);
+  }
+  if (!snapshot.degreeLevel.trim() || !snapshot.researchInterests.trim()) {
     throw new AppError('ACADEMIC_PROFILE_REQUIRED', 'Akademik profilinde derece ve araştırma alanlarını doldur.', 422);
   }
-  const snapshot = { ...profile, works: await listWorks(candidateId) };
   const timestamp = nowSql();
   const id = crypto.randomUUID();
   await pool.execute(

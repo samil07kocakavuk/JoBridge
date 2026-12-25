@@ -78,18 +78,21 @@ export async function previewWorks(authorId) {
     throw new AppError('ACADEMIC_AUTHOR_INVALID', 'Geçerli bir OpenAlex yazar kimliği gerekli', 422);
   }
   const author = mapAuthor(await openAlex(`/authors/${encodeURIComponent(authorId.replace('https://openalex.org/', ''))}`));
-  const data = await openAlex(`/works?filter=author.id:${encodeURIComponent(authorId)}&per-page=50`);
-  return {
-    author,
-    works: (data.results ?? []).map(mapWork)
-  };
+  const works = [];
+  for (let page = 1; ; page++) {
+    const data = await openAlex(`/works?filter=author.id:${encodeURIComponent(authorId)}&per-page=100&page=${page}&select=id,title,display_name,doi,type,primary_location,publication_year,authorships,cited_by_count`);
+    const rows = data.results ?? [];
+    works.push(...rows.map(mapWork));
+    if (!rows.length || works.length >= data.meta.count) break;
+  }
+  return { author, works };
 }
 
 export async function importWorks(userId, { authorId, workIds = [] }) {
   const preview = await previewWorks(authorId);
   const selected = new Set((workIds ?? []).map(String));
-  const works = selected.size ? preview.works.filter((work) => selected.has(work.id)) : preview.works;
-  if (!works.length) {
+  const works = preview.works.filter(work => selected.has(work.id));
+  if (!works.length || works.length !== selected.size) {
     throw new AppError('ACADEMIC_WORK_EMPTY', 'İçe aktarılacak çalışma seçilmedi', 422);
   }
 
@@ -163,4 +166,20 @@ export async function listWorks(userId) {
 
 export async function removeWork(userId, id) {
   await pool.execute('DELETE FROM academic_works WHERE user_id = ? AND id = ?', [userId, id]);
+}
+
+export async function resetAcademicProfile(userId) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute('DELETE FROM academic_works WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM academic_identities WHERE user_id = ?', [userId]);
+    await connection.execute('DELETE FROM student_research_profiles WHERE user_id = ?', [userId]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
