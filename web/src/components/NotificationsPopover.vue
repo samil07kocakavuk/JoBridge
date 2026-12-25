@@ -10,13 +10,16 @@ import {
 } from '../api';
 import { subscribeRealtime } from '../realtime';
 import { useLocale } from '../composables/useLocale';
+import { useDateFormat } from '../composables/useDateFormat';
 
 const emit = defineEmits(['close']);
 const router = useRouter();
 const { t } = useLocale();
+const { formatDateTime } = useDateFormat();
 
 const notifications = ref([]);
 const loading = ref(true);
+const loadError = ref('');
 const markingAll = ref(false);
 const clearing = ref(false);
 let offRealtime = null;
@@ -24,21 +27,17 @@ let offRealtime = null;
 const unreadCount = computed(() => notifications.value.filter((item) => !item.readAt).length);
 
 function formatDate(value) {
-  if (!value) return '';
-  return new Date(value).toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  return formatDateTime(value);
 }
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
     notifications.value = await listNotifications();
   } catch (error) {
-    ElMessage.error(error.message);
+    loadError.value = error?.message || t('notifications.loadFailed');
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
@@ -110,6 +109,14 @@ onBeforeUnmount(() => {
         <div class="skeleton skeleton--row"></div>
         <div class="skeleton skeleton--row"></div>
         <div class="skeleton skeleton--row"></div>
+      </div>
+
+      <div v-else-if="loadError" class="notifications-popover__empty">
+        <strong>{{ t('notifications.loadFailedTitle') }}</strong>
+        <p>{{ loadError }}</p>
+        <button type="button" class="btn btn--sm btn--ghost" style="margin-top: 10px" @click="load">
+          {{ t('common.retry') }}
+        </button>
       </div>
 
       <div v-else-if="!notifications.length" class="notifications-popover__empty">

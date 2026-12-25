@@ -1,5 +1,8 @@
 <script setup>
 import { computed } from 'vue';
+import { useLocale } from '../composables/useLocale';
+
+const { t } = useLocale();
 
 const props = defineProps({
   status: { type: String, default: '' },
@@ -7,23 +10,25 @@ const props = defineProps({
   tone: { type: String, default: '' }
 });
 
-const labels = {
-  applied: 'Başvuruldu',
-  shortlisted: 'Kısa liste',
-  interview: 'Mülakat',
-  rejected: 'Reddedildi',
-  withdrawn: 'Geri çekildi',
-  open: 'Açık',
-  closed: 'Kapalı',
-  jooble: 'Jooble',
-  lever: 'Şirket kariyeri',
-  internal: 'Kurum içi',
-  active: 'Aktif',
-  passive: 'Pasif'
-};
+const KNOWN_STATUSES = new Set([
+  'applied',
+  'reviewing',
+  'shortlisted',
+  'interview',
+  'rejected',
+  'withdrawn',
+  'open',
+  'closed',
+  'jooble',
+  'lever',
+  'internal',
+  'active',
+  'passive'
+]);
 
 const tones = {
   applied: 'muted',
+  reviewing: 'info',
   shortlisted: 'success',
   interview: 'warning',
   rejected: 'danger',
@@ -37,7 +42,10 @@ const tones = {
   passive: 'muted'
 };
 
-const text = computed(() => props.label || labels[props.status] || props.status);
+const text = computed(() => {
+  if (props.label) return props.label;
+  return KNOWN_STATUSES.has(props.status) ? t(`status.${props.status}`) : props.status;
+});
 const tone = computed(() => props.tone || tones[props.status] || 'muted');
 </script>
 

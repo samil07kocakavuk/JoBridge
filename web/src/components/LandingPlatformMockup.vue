@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, ref } from 'vue';
 
 defineProps({
@@ -121,6 +122,8 @@ function scheduleMeet(id) {
 /* Interactive state for Tab 4: JoBot & Akademi */
 const demoScope = ref('academy');
 const jobotApplied = ref(false);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -177,7 +180,7 @@ const jobotApplied = ref(false);
                       {{ selectedDemoJob.rank }} <strong v-if="selectedDemoJob.rankStrong">{{ selectedDemoJob.rankStrong }}</strong>
                     </span>
                   </div>
-                  <div class="pmock__gauge" aria-label="Uyum skoru">
+                  <div class="pmock__gauge" :aria-label="t('ui.uyum_skoru_ugsp')">
                     <svg viewBox="0 0 80 48" width="76" height="46" aria-hidden="true">
                       <path
                         d="M 8 42 A 32 32 0 0 1 72 42"
@@ -361,7 +364,7 @@ const jobotApplied = ref(false);
               :class="{ 'is-active': demoScope === 'jobs' }"
               @click="demoScope = 'jobs'"
             >
-              İş İlanları
+              {{ t('ui.is_ilanlari_18ph') }}
             </button>
             <button
               type="button"
@@ -379,7 +382,7 @@ const jobotApplied = ref(false);
                 <strong>Yapay Zeka Lab Araştırmacısı</strong>
                 <span class="pmock__meta">İTÜ Bilişim Enstitüsü · Doktora / Burslu</span>
               </div>
-              <span class="pmock__pill-accent">Akademi</span>
+              <span class="pmock__pill-accent">{{ t('ui.akademi_bt7a') }}</span>
             </div>
             <div v-else key="scope-jobs" class="pmock__cand">
               <div>
