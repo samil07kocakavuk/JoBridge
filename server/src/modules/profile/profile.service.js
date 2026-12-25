@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { toIso } from '../../lib/formatters.js';
 import { splitFullName } from '../../lib/names.js';
 import { normalizeSkill } from '../../lib/skills.js';
 import {
@@ -29,10 +30,6 @@ const DEFAULT_PRIVACY = {
   birthday: 'only_me'
 };
 
-function toIso(value) {
-  return value instanceof Date ? value.toISOString() : value ? new Date(value).toISOString() : null;
-}
-
 function toDateOnly(value) {
   if (!value) return '';
   if (value instanceof Date) {
@@ -48,6 +45,19 @@ function nullIfEmpty(value) {
   if (value === undefined) return undefined;
   const text = String(value ?? '').trim();
   return text ? text : null;
+}
+
+function cleanHttpUrl(value, maxLength = 500) {
+  const text = nullIfEmpty(value);
+  if (!text) return null;
+  try {
+    const parsed = new URL(text.slice(0, maxLength));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const normalized = parsed.toString();
+    return normalized.length <= maxLength ? normalized : null;
+  } catch {
+    return null;
+  }
 }
 
 function parsePrivacy(raw) {
@@ -84,12 +94,12 @@ function parseCustomLinks(raw) {
   return parsed.customLinks
     .map((item) => ({
       label: String(item?.label ?? '').trim().slice(0, 60),
-      url: String(item?.url ?? '').trim().slice(0, 500)
+      url: cleanHttpUrl(item?.url, 500) || ''
     }))
     .filter((item) => item.label && item.url);
 }
 
-function parseNameParts(raw, fallbackName) {
+function parseNameParts(raw, fallbackName, additionalNameColumn = '') {
   let parsed = {};
   if (raw && typeof raw === 'string') {
     try {
@@ -101,12 +111,21 @@ function parseNameParts(raw, fallbackName) {
     parsed = raw;
   }
   if (parsed.nameParts && typeof parsed.nameParts === 'object') {
-    return {
-      firstName: String(parsed.nameParts.firstName ?? '').trim(),
-      additionalName: '',
-      lastName: String(parsed.nameParts.lastName ?? '').trim(),
-      hasExplicitParts: true
-    };
+    const firstName = String(parsed.nameParts.firstName ?? '').trim();
+    const lastName = String(parsed.nameParts.lastName ?? '').trim();
+    const reconstructed = [firstName, String(additionalNameColumn ?? '').trim(), lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    const dbName = String(fallbackName ?? '').trim();
+    if (!dbName || reconstructed === dbName) {
+      return {
+        firstName,
+        additionalName: '',
+        lastName,
+        hasExplicitParts: true
+      };
+    }
   }
   return {
     ...splitFullName(fallbackName),
@@ -156,9 +175,11 @@ async function getProfile(userId) {
   const row = rows[0];
   if (!row) return null;
 
-  const parsedName = parseNameParts(row.privacy_settings, row.name);
+  const parsedName = parseNameParts(row.privacy_settings, row.name, row.additional_name);
   const { firstName, lastName } = parsedName;
-  const additionalName = row.additional_name ?? (parsedName.hasExplicitParts ? '' : parsedName.additionalName);
+  const additionalName = parsedName.hasExplicitParts
+    ? (row.additional_name ?? '')
+    : (parsedName.additionalName || '');
   const fields = [
     row.headline,
     row.summary,
@@ -794,14 +815,17 @@ async function importFromParsedCv(userId, parsed = {}) {
   if (!existing.phone && parsed.contact?.phone) {
     profilePatch.phone = String(parsed.contact.phone).trim().slice(0, 40);
   }
-  if (!existing.linkedinUrl && parsed.contact?.linkedin) {
-    profilePatch.linkedinUrl = String(parsed.contact.linkedin).trim().slice(0, 500);
+  const linkedinUrl = cleanHttpUrl(parsed.contact?.linkedin, 500);
+  if (!existing.linkedinUrl && linkedinUrl) {
+    profilePatch.linkedinUrl = linkedinUrl;
   }
-  if (!existing.githubUrl && parsed.contact?.github) {
-    profilePatch.githubUrl = String(parsed.contact.github).trim().slice(0, 500);
+  const githubUrl = cleanHttpUrl(parsed.contact?.github, 500);
+  if (!existing.githubUrl && githubUrl) {
+    profilePatch.githubUrl = githubUrl;
   }
-  if (!existing.portfolioUrl && parsed.contact?.website) {
-    profilePatch.portfolioUrl = String(parsed.contact.website).trim().slice(0, 500);
+  const websiteUrl = cleanHttpUrl(parsed.contact?.website, 500);
+  if (!existing.portfolioUrl && websiteUrl) {
+    profilePatch.portfolioUrl = websiteUrl;
   }
 
   if (Object.keys(profilePatch).length > 0) {
@@ -902,7 +926,7 @@ async function importFromParsedCv(userId, parsed = {}) {
       name,
       description: proj?.description ? String(proj.description).slice(0, 2000) : '',
       technologies: Array.isArray(proj?.technologies) ? proj.technologies.slice(0, 30) : [],
-      url: proj?.url ? String(proj.url).slice(0, 500) : '',
+      url: cleanHttpUrl(proj?.url, 500) ?? '',
       startDate: proj?.startDate ?? null,
       endDate: proj?.endDate ?? null
     };
@@ -940,7 +964,7 @@ async function importFromParsedCv(userId, parsed = {}) {
       issueDate: cert?.issueDate ?? cert?.issueMonth ?? null,
       expirationDate: cert?.expirationDate ?? cert?.expirationMonth ?? null,
       credentialId: cert?.credentialId ? String(cert.credentialId).trim().slice(0, 120) : '',
-      credentialUrl: cert?.credentialUrl ? String(cert.credentialUrl).trim().slice(0, 500) : ''
+      credentialUrl: cleanHttpUrl(cert?.credentialUrl, 500) ?? ''
     };
     const match = findMatchingCertificate(currentCertificates, incoming);
     if (match) {
@@ -1095,7 +1119,7 @@ async function resetProfile(userId) {
   const uploadsRoot = path.resolve(serverRoot, 'uploads');
   for (const relPath of filePathsToRemove) {
     const absPath = path.resolve(serverRoot, relPath);
-    if (absPath.startsWith(uploadsRoot)) {
+    if (absPath.startsWith(uploadsRoot + path.sep)) {
       await fs.unlink(absPath).catch(() => {});
     }
   }

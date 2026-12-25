@@ -10,11 +10,54 @@ const serverRoot = path.resolve(here, '../../..');
 const uploadDir = path.resolve(serverRoot, 'uploads/profile');
 fs.mkdirSync(uploadDir, { recursive: true });
 
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+
 const extensions = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'image/webp': '.webp'
 };
+
+async function readResponseBufferWithLimit(response, maxBytes = MAX_PHOTO_BYTES) {
+  const contentLengthHeader = response.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await response.body?.cancel?.().catch(() => {});
+      throw new AppError('PHOTO_TOO_LARGE', 'Fotoğraf en fazla 3 MB olabilir', 413);
+    }
+  }
+
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || !value.byteLength) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new AppError('PHOTO_TOO_LARGE', 'Fotoğraf en fazla 3 MB olabilir', 413);
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+
+    return Buffer.concat(chunks, totalBytes);
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  if (arrayBuffer.byteLength > maxBytes) {
+    throw new AppError('PHOTO_TOO_LARGE', 'Fotoğraf en fazla 3 MB olabilir', 413);
+  }
+  return Buffer.from(arrayBuffer);
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
@@ -77,12 +120,16 @@ export async function savePhotoFromDrive(rawUrl) {
       400
     );
   }
-  const arrayBuffer = await response.arrayBuffer();
-  if (arrayBuffer.byteLength > 3 * 1024 * 1024) {
-    throw new AppError('PHOTO_TOO_LARGE', 'Fotoğraf en fazla 3 MB olabilir', 413);
+  const buffer = await readResponseBufferWithLimit(response, MAX_PHOTO_BYTES);
+  if (!buffer.byteLength) {
+    throw new AppError(
+      'DRIVE_NOT_IMAGE',
+      'Dosya herkese açık bir JPG, PNG veya WEBP görseli değil (Drive paylaşımını "Bağlantıya sahip olan herkes" yapın)',
+      400
+    );
   }
   const filename = `${crypto.randomUUID()}${ext}`;
-  fs.writeFileSync(path.join(uploadDir, filename), Buffer.from(arrayBuffer));
+  fs.writeFileSync(path.join(uploadDir, filename), buffer);
   return `uploads/profile/${filename}`;
 }
 
@@ -106,14 +153,17 @@ export async function savePhotoFromUrl(rawUrl) {
       .split(';')[0]
       .trim()
       .toLowerCase();
-    const ext = extensions[contentType] || '.jpg';
-    const arrayBuffer = await response.arrayBuffer();
-    if (!arrayBuffer.byteLength || arrayBuffer.byteLength > 3 * 1024 * 1024) {
+    if (!contentType.startsWith('image/')) return null;
+    const ext = extensions[contentType];
+    if (!ext) return null;
+
+    const buffer = await readResponseBufferWithLimit(response, MAX_PHOTO_BYTES);
+    if (!buffer.byteLength) {
       return null;
     }
 
     const filename = `${crypto.randomUUID()}${ext}`;
-    fs.writeFileSync(path.join(uploadDir, filename), Buffer.from(arrayBuffer));
+    fs.writeFileSync(path.join(uploadDir, filename), buffer);
     return `uploads/profile/${filename}`;
   } catch {
     return null;

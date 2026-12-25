@@ -2,19 +2,12 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { toIso, toSqlDate } from '../../lib/formatters.js';
 import { profileService } from '../profile/profile.service.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { publishToUser } from '../../realtime/event-bus.js';
-
-function toSqlDate(value) {
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function toIso(value) {
-  return value ? (value instanceof Date ? value.toISOString() : new Date(value).toISOString()) : null;
-}
 
 function rowToMessage(row) {
   return {
@@ -68,20 +61,44 @@ export async function startConversation(user, target) {
     const { application, job } = await getContext(input.applicationId, user);
 
     const [existing] = await pool.execute(
-      'SELECT id FROM conversations WHERE application_id = ? LIMIT 1',
-      [input.applicationId]
+      `SELECT id, application_id
+       FROM conversations
+       WHERE application_id = ?
+          OR (job_id = ? AND candidate_id = ?)
+       ORDER BY (application_id IS NOT NULL) DESC, created_at ASC
+       LIMIT 1`,
+      [input.applicationId, job.id, application.candidateId]
     );
-    if (existing[0]) return { id: existing[0].id, created: false };
+    if (existing[0]) {
+      if (!existing[0].application_id) {
+        await pool.execute(
+          'UPDATE conversations SET application_id = ? WHERE id = ? AND application_id IS NULL',
+          [input.applicationId, existing[0].id]
+        );
+      }
+      return { id: existing[0].id, created: false };
+    }
 
     const id = crypto.randomUUID();
     const timestamp = toSqlDate(new Date());
-    await pool.execute(
-      `INSERT INTO conversations
-         (id, application_id, job_id, candidate_id, employer_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.applicationId, job.id, application.candidateId, job.employerId, timestamp, timestamp]
-    );
-    return { id, created: true };
+    try {
+      await pool.execute(
+        `INSERT INTO conversations
+           (id, application_id, job_id, candidate_id, employer_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [id, input.applicationId, job.id, application.candidateId, job.employerId, timestamp, timestamp]
+      );
+      return { id, created: true };
+    } catch (error) {
+      if (error?.code === 'ER_DUP_ENTRY') {
+        const [concurrent] = await pool.execute(
+          'SELECT id FROM conversations WHERE application_id = ? LIMIT 1',
+          [input.applicationId]
+        );
+        if (concurrent[0]) return { id: concurrent[0].id, created: false };
+      }
+      throw error;
+    }
   }
 
   const jobId = input.jobId;
@@ -123,7 +140,24 @@ function companyLogoUrlFor(logoPath) {
   return logoPath ? `/uploads/company/${path.basename(logoPath)}` : '';
 }
 
-function rowToConversation(row) {
+function parseEmailVisibility(raw) {
+  let parsed = {};
+  if (raw && typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {};
+    }
+  } else if (raw && typeof raw === 'object') {
+    parsed = raw;
+  }
+  return parsed?.email || 'employers';
+}
+
+function rowToConversation(row, viewerUserId = null) {
+  const emailVisible =
+    viewerUserId === row.candidate_id ||
+    canEmployerSeeField(parseEmailVisibility(row.candidate_privacy));
   return {
     id: row.id,
     applicationId: row.application_id,
@@ -138,7 +172,7 @@ function rowToConversation(row) {
     companyName: row.company_name || row.job_company || '',
     companyLogoUrl: companyLogoUrlFor(row.company_logo_path),
     candidateName: row.candidate_name,
-    candidateEmail: row.candidate_email,
+    candidateEmail: emailVisible ? row.candidate_email : '',
     candidatePhotoUrl: row.candidate_photo ? `/uploads/profile/${path.basename(row.candidate_photo)}` : '',
     candidateHeadline: row.candidate_headline || '',
     employerName: row.employer_name,
@@ -167,6 +201,7 @@ const CONVERSATION_SELECT_SQL = `
     uc.email AS candidate_email,
     ucp.photo_path AS candidate_photo,
     ucp.headline AS candidate_headline,
+    ucp.privacy_settings AS candidate_privacy,
     ue.name AS employer_name,
     ue.email AS employer_email,
     (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
@@ -199,13 +234,25 @@ export async function previewConversationTarget(user, target) {
 
     const [existingRows] = await pool.execute(
       `${CONVERSATION_SELECT_SQL}
-       WHERE c.application_id = ?
+       WHERE (c.application_id = ? OR (c.job_id = ? AND c.candidate_id = ?))
          AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+       ORDER BY (c.application_id IS NOT NULL) DESC, c.created_at ASC
        LIMIT 1`,
-      [user.sub, applicationId]
+      [user.sub, applicationId, job.id, candidateId]
     );
     if (existingRows[0]) {
-      return { existingId: existingRows[0].id, conversation: rowToConversation(existingRows[0]) };
+      if (!existingRows[0].application_id) {
+        await pool.execute(
+          'UPDATE conversations SET application_id = ? WHERE id = ? AND application_id IS NULL',
+          [applicationId, existingRows[0].id]
+        );
+        existingRows[0].application_id = applicationId;
+        existingRows[0].application_status = context.application.status ?? existingRows[0].application_status;
+      }
+      return {
+        existingId: existingRows[0].id,
+        conversation: rowToConversation(existingRows[0], user.sub)
+      };
     }
   } else {
     const jobId = input.jobId;
@@ -236,13 +283,13 @@ export async function previewConversationTarget(user, target) {
       [user.sub, jobId, candidateId]
     );
     if (existingRows[0]) {
-      return { existingId: existingRows[0].id, conversation: rowToConversation(existingRows[0]) };
+      return { existingId: existingRows[0].id, conversation: rowToConversation(existingRows[0], user.sub) };
     }
   }
 
   const [[candRows], [empRows]] = await Promise.all([
     pool.execute(
-      `SELECT u.name, u.email, cp.photo_path, cp.headline
+      `SELECT u.name, u.email, cp.photo_path, cp.headline, cp.privacy_settings
        FROM users u
        LEFT JOIN candidate_profiles cp ON cp.user_id = u.id
        WHERE u.id = ? LIMIT 1`,
@@ -260,6 +307,9 @@ export async function previewConversationTarget(user, target) {
   const cand = candRows[0] ?? {};
   const emp = empRows[0] ?? {};
   const companyLogoUrl = job.companyLogoUrl || companyLogoUrlFor(emp.logo_path);
+  const draftEmailVisible =
+    user.sub === candidateId ||
+    canEmployerSeeField(parseEmailVisibility(cand.privacy_settings));
 
   return {
     existingId: null,
@@ -275,7 +325,7 @@ export async function previewConversationTarget(user, target) {
       companyName: job.company || emp.company_name || '',
       companyLogoUrl,
       candidateName: cand.name ?? null,
-      candidateEmail: cand.email ?? null,
+      candidateEmail: draftEmailVisible ? (cand.email ?? null) : '',
       candidatePhotoUrl: cand.photo_path ? `/uploads/profile/${path.basename(cand.photo_path)}` : '',
       candidateHeadline: cand.headline || '',
       employerName: emp.name ?? null,
@@ -297,7 +347,7 @@ export async function listConversations(userId) {
     [userId, userId, userId]
   );
 
-  return rows.map(rowToConversation);
+  return rows.map((row) => rowToConversation(row, userId));
 }
 
 export async function listMessages(userId, conversationId) {
@@ -354,11 +404,18 @@ export async function sendMessage(user, conversationId, body) {
     read_at: null
   });
 
+  const [senderRows] = await pool.execute(
+    'SELECT name, email FROM users WHERE id = ? LIMIT 1',
+    [user.sub]
+  );
+  const senderLabel =
+    senderRows[0]?.name || senderRows[0]?.email || user.name || user.email || 'Kullanıcı';
+
   await createNotification({
     userId: recipient,
     type: 'message',
     title: 'Yeni mesaj',
-    body: `${user.name || user.email || 'Kullanıcı'}: ${text.slice(0, 120)}`,
+    body: `${senderLabel}: ${text.slice(0, 120)}`,
     link: `/messages?conversationId=${conversationId}`
   });
 

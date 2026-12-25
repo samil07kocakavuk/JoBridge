@@ -1,27 +1,6 @@
 import { pool } from '../../db.js';
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 import { decryptToken, encryptToken } from '../../lib/token-cipher.js';
-
-function parseJson(value, fallback) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return fallback;
-    }
-  }
-  return value;
-}
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function toSqlDate(value) {
-  if (!value) return null;
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
 
 function rowToInterview(row) {
   return {

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
-import { addClient, connectionCount } from '../../realtime/event-bus.js';
+import { addClient } from '../../realtime/event-bus.js';
 
 const router = Router();
 
@@ -14,7 +14,7 @@ router.get('/stream', requireAuth, (req, res) => {
 
   const remove = addClient(req.user.sub, res);
   res.write(`retry: 3000\n\n`);
-  res.write(`event: ready\ndata: ${JSON.stringify({ userId: req.user.sub, connections: connectionCount() })}\n\n`);
+  res.write(`event: ready\ndata: ${JSON.stringify({ userId: req.user.sub })}\n\n`);
 
   const heartbeat = setInterval(() => {
     if (res.writableEnded || res.destroyed) return;

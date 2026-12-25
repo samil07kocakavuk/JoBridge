@@ -12,7 +12,18 @@ function nowSql() {
 async function openAlex(path) {
   const url = new URL(`${OPENALEX}${path}`);
   if (MAILTO) url.searchParams.set('mailto', MAILTO);
-  const response = await fetch(url, { headers: { 'User-Agent': 'JoBridge-Academic-Import/1.0' } });
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { 'User-Agent': 'JoBridge-Academic-Import/1.0' },
+      signal: AbortSignal.timeout(10_000)
+    });
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new AppError('OPENALEX_TIMEOUT', 'OpenAlex isteği zaman aşımına uğradı', 504);
+    }
+    throw new AppError('OPENALEX_UNAVAILABLE', 'OpenAlex servisine ulaşılamadı', 502);
+  }
   if (!response.ok) {
     throw new AppError('OPENALEX_ERROR', `OpenAlex isteği başarısız (HTTP ${response.status})`, 502);
   }
@@ -74,13 +85,14 @@ export async function searchAuthors(name, orcid = '') {
 }
 
 export async function previewWorks(authorId) {
-  if (!/^https:\/\/openalex\.org\/A\d+/.test(String(authorId ?? ''))) {
+  const normalizedAuthorId = String(authorId ?? '').trim();
+  if (!/^https:\/\/openalex\.org\/A\d+$/.test(normalizedAuthorId)) {
     throw new AppError('ACADEMIC_AUTHOR_INVALID', 'Geçerli bir OpenAlex yazar kimliği gerekli', 422);
   }
-  const author = mapAuthor(await openAlex(`/authors/${encodeURIComponent(authorId.replace('https://openalex.org/', ''))}`));
+  const author = mapAuthor(await openAlex(`/authors/${encodeURIComponent(normalizedAuthorId.replace('https://openalex.org/', ''))}`));
   const works = [];
   for (let page = 1; ; page++) {
-    const data = await openAlex(`/works?filter=author.id:${encodeURIComponent(authorId)}&per-page=100&page=${page}&select=id,title,display_name,doi,type,primary_location,publication_year,authorships,cited_by_count`);
+    const data = await openAlex(`/works?filter=author.id:${encodeURIComponent(normalizedAuthorId)}&per-page=100&page=${page}&select=id,title,display_name,doi,type,primary_location,publication_year,authorships,cited_by_count`);
     const rows = data.results ?? [];
     works.push(...rows.map(mapWork));
     if (!rows.length || works.length >= data.meta.count) break;

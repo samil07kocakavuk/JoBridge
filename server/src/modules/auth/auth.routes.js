@@ -9,6 +9,10 @@ import { usersRepository } from '../users/users.repository.js';
 import { findOrCreateEmployerCompanyId } from '../companies/companies.service.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 import { issuePasswordResetCode, resetPasswordWithCode } from './password-reset.service.js';
+import {
+  issueAccountDeleteCode,
+  verifyAccountDeleteCode
+} from './account-delete-code.service.js';
 import { config } from '../../config.js';
 import { buildGoogleLoginUrl, issueAuthToken, verifyGoogleIdToken } from './google-auth.service.js';
 import { generateUserDataPdf } from './data-export.service.js';
@@ -51,7 +55,11 @@ const registerSchema = z.object({
   role: z.enum(['candidate', 'employer'], {
     message: 'Rol aday veya işveren olmalı'
   }),
-  companyName: z.string().trim().max(180, 'Şirket adı çok uzun').optional().default('')
+  companyName: z.string().trim().max(180, 'Şirket adı çok uzun').optional().default(''),
+  acceptLegal: z.boolean().refine((value) => value === true, {
+    message: 'Kullanıcı Sözleşmesi ve KVKK aydınlatma metnini onaylamalısınız'
+  }),
+  acceptMarketing: z.boolean().optional().default(false)
 });
 
 const loginSchema = z.object({
@@ -71,6 +79,9 @@ function publicUser(user, role = user.role) {
     role,
     name: user.name,
     emailVerified: Boolean(user.emailVerified),
+    legalAcceptedAt: user.legalAcceptedAt ?? null,
+    marketingOptIn: Boolean(user.marketingOptIn),
+    marketingOptInAt: user.marketingOptInAt ?? null,
     authProvider: user.authProvider || 'password',
     hasPassword: Boolean(user.hasPassword ?? user.passwordHash)
   };
@@ -93,15 +104,19 @@ router.post('/register', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(input.password, 12);
     let user;
 
+    const consentAt = new Date().toISOString();
     try {
       user = await usersRepository.createWithPassword({
         id: crypto.randomUUID(),
         email,
         role: input.role,
         name: input.name,
-        passwordHash
+        passwordHash,
+        legalAcceptedAt: consentAt,
+        marketingOptIn: Boolean(input.acceptMarketing),
+        marketingOptInAt: input.acceptMarketing ? consentAt : null
       });
-      if (input.role === 'employer') {
+      if (input.role === 'employer' && config.db.driver !== 'memory') {
         await findOrCreateEmployerCompanyId(user.id, input.companyName);
       }
     } catch (error) {
@@ -135,7 +150,8 @@ router.get('/google/url', (req, res, next) => {
     const origin = typeof req.query.origin === 'string' ? req.query.origin : req.get('origin') || '';
     const redirect = typeof req.query.redirect === 'string' ? req.query.redirect : '';
     const loginHint = typeof req.query.loginHint === 'string' ? req.query.loginHint : '';
-    const url = buildGoogleLoginUrl({ role, origin, redirect, loginHint });
+    const requestHost = req.get('host') || '';
+    const url = buildGoogleLoginUrl({ role, origin, redirect, loginHint, requestHost });
     res.json({ data: { url } });
   } catch (error) {
     next(error);
@@ -316,11 +332,45 @@ router.post('/export-data/email', requireAuth, async (req, res, next) => {
   }
 });
 
+router.post('/account/delete-code', requireAuth, async (req, res, next) => {
+  try {
+    const user = await usersRepository.findByEmailWithPassword(req.user.email);
+    if (!user) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    if (user.passwordHash) {
+      throw new AppError(
+        'PASSWORD_REAUTH_REQUIRED',
+        'Şifreli hesaplar için mevcut şifrenizle doğrulama yapmalısınız',
+        400
+      );
+    }
+    const result = await issueAccountDeleteCode(user.id, user.email);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.delete('/account', requireAuth, async (req, res, next) => {
   try {
     const user = await usersRepository.findByEmailWithPassword(req.user.email);
     if (!user) {
       throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+
+    if (user.passwordHash) {
+      const password = String(req.body?.password ?? '');
+      if (!password) {
+        throw new AppError('PASSWORD_REQUIRED', 'Hesabı silmek için mevcut şifrenizi girin', 400);
+      }
+      const passwordOk = await bcrypt.compare(password, user.passwordHash);
+      if (!passwordOk) {
+        throw new AppError('INVALID_PASSWORD', 'Mevcut şifreniz hatalı', 401);
+      }
+    } else {
+      const code = String(req.body?.code ?? '').trim();
+      await verifyAccountDeleteCode(user.id, code);
     }
 
     await usersRepository.deleteAccount(req.user.sub);
@@ -383,8 +433,14 @@ const resetPasswordSchema = z.object({
 router.post('/forgot-password', async (req, res, next) => {
   try {
     const { email } = forgotPasswordSchema.parse(req.body ?? {});
-    const result = await issuePasswordResetCode(email);
-    res.json({ data: result });
+    try {
+      await issuePasswordResetCode(email);
+    } catch (error) {
+      if (error?.code !== 'MAIL_RESEND_COOLDOWN') {
+        throw error;
+      }
+    }
+    res.json({ data: { sent: true, cooldownSeconds: 60 } });
   } catch (error) {
     next(error);
   }

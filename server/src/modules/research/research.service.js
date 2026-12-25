@@ -1,16 +1,13 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { toIso, toSqlDate } from '../../lib/formatters.js';
 import { listWorks } from './academic.service.js';
 import { profileService } from '../profile/profile.service.js';
 import { combinedProfile } from './academic-cv.js';
 
 function nowSql() {
-  return new Date().toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function toIso(value) {
-  return value ? (value instanceof Date ? value.toISOString() : new Date(value).toISOString()) : null;
+  return toSqlDate(new Date());
 }
 
 function rowToOpportunity(row) {
@@ -135,7 +132,7 @@ export async function listOpportunities({ q, field, country, type, remote, limit
     where.push('ro.type = ?');
     values.push(type.trim());
   }
-  if (remote === true || remote === 'true') where.push('ro.remote = 1');
+  if (remote === true || remote === 'true' || remote === '1') where.push('ro.remote = 1');
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 40));
   const [rows] = await pool.execute(
     `${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ro.deadline IS NULL, ro.deadline ASC, ro.created_at DESC LIMIT ${safeLimit}`,
@@ -207,6 +204,9 @@ export async function applyToOpportunity(candidateId, opportunityId, note = '', 
   if (opportunity.status !== 'open') {
     throw new AppError('RESEARCH_OPPORTUNITY_CLOSED', 'Bu fırsat başvuruya kapalı', 409);
   }
+  if (opportunity.deadline && opportunity.deadline.slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+    throw new AppError('RESEARCH_OPPORTUNITY_EXPIRED', 'Bu fırsatın son başvuru tarihi geçmiş', 409);
+  }
   const [existing] = await pool.execute(
     'SELECT id FROM research_applications WHERE opportunity_id = ? AND candidate_id = ? LIMIT 1',
     [opportunityId, candidateId]
@@ -223,11 +223,18 @@ export async function applyToOpportunity(candidateId, opportunityId, note = '', 
   }
   const timestamp = nowSql();
   const id = crypto.randomUUID();
-  await pool.execute(
-    `INSERT INTO research_applications (id, opportunity_id, candidate_id, status, note, academic_snapshot, created_at, updated_at)
-     VALUES (?, ?, ?, 'applied', ?, ?, ?, ?)`,
-    [id, opportunityId, candidateId, note || null, JSON.stringify(snapshot), timestamp, timestamp]
-  );
+  try {
+    await pool.execute(
+      `INSERT INTO research_applications (id, opportunity_id, candidate_id, status, note, academic_snapshot, created_at, updated_at)
+       VALUES (?, ?, ?, 'applied', ?, ?, ?, ?)`,
+      [id, opportunityId, candidateId, note || null, JSON.stringify(snapshot), timestamp, timestamp]
+    );
+  } catch (error) {
+    if (error?.code === 'ER_DUP_ENTRY') {
+      throw new AppError('RESEARCH_APPLICATION_EXISTS', 'Bu fırsata zaten başvurdun', 409);
+    }
+    throw error;
+  }
   return { id, opportunityId, status: 'applied', note: note || '' };
 }
 

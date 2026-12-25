@@ -37,7 +37,6 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
     config.gemini.model.replace(/^models\//, ''),
     config.gemini.fallbackModel.replace(/^models\//, '')
   ].filter(Boolean))];
-  const timeout = AbortSignal.timeout(45_000);
 
   const requestBody = JSON.stringify({
     systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -62,7 +61,7 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
             'Content-Type': 'application/json',
             'x-goog-api-key': config.gemini.apiKey
           },
-          signal: timeout,
+          signal: AbortSignal.timeout(45_000),
           body: requestBody
         });
       } catch (error) {

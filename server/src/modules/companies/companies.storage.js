@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { AppError } from '../../lib/errors.js';
+import { isPathInsideRoot } from '../../lib/validators.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(here, '../../..');
@@ -43,7 +44,7 @@ export function logoUrlFor(pathValue) {
 export async function removeLogoFile(fileOrPath) {
   const target = typeof fileOrPath === 'string' ? fileOrPath : fileOrPath?.path;
   if (!target) return;
-  const abs = path.isAbsolute(target) ? target : path.resolve(serverRoot, target);
-  if (!abs.startsWith(uploadDir)) return;
+  const abs = path.isAbsolute(target) ? path.resolve(target) : path.resolve(serverRoot, target);
+  if (!isPathInsideRoot(abs, uploadDir)) return;
   await fs.promises.unlink(abs).catch(() => {});
 }

@@ -110,7 +110,7 @@ function renderCallbackHtml({ ok, title, message, organizer, returnUrl }) {
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
   const safeOrganizer = organizer ? escapeHtml(organizer) : '';
-  const safeReturnUrl = escapeHtml(returnUrl || 'http://localhost:5173/meet');
+  const safeReturnUrl = escapeHtml(returnUrl || `${meetService.sanitizeReturnOrigin()}/meet`);
   const accentColor = ok ? '#566641' : '#cf4a32';
 
   return `<!doctype html>
@@ -199,7 +199,7 @@ function renderCallbackHtml({ ok, title, message, organizer, returnUrl }) {
 googleCallbackRouter.get('/google/callback', async (req, res) => {
   const loginState = tryDecodeGoogleLoginState(req.query.state);
   if (loginState) {
-    const origin = loginState.origin || 'http://localhost:5173';
+    const origin = meetService.sanitizeReturnOrigin(loginState.origin);
     try {
       const result = await completeGoogleLogin({
         code: req.query.code,
@@ -259,7 +259,7 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
           ok: false,
           title: 'Bağlantı tamamlanamadı.',
           message,
-          returnUrl: 'http://localhost:5173/meet'
+          returnUrl: `${meetService.sanitizeReturnOrigin()}/meet`
         })
       );
   }
