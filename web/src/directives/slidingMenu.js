@@ -118,7 +118,10 @@ function ensureHostSetup(el, rawOptions) {
     if (!isHoverCapable(event)) return;
     const target = event.target?.closest?.(state.options.selector);
     if (!target || !el.contains(target)) {
-      hidePill();
+      // Do not hide while gliding across flex/grid gaps inside the host container; pointerleave handles exit.
+      if (event.target !== el) {
+        hidePill();
+      }
       return;
     }
     if (target.disabled || target.getAttribute('aria-disabled') === 'true') {
