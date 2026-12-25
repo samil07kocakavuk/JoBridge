@@ -2,9 +2,23 @@ import { getToken } from './api/client';
 
 const subscribers = new Set();
 let controller = null;
+let activeReader = null;
 let running = false;
 let generation = 0;
 let retryTimer = null;
+let retryResolve = null;
+
+function cancelRetryWait() {
+  if (retryTimer) {
+    window.clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  if (retryResolve) {
+    const resolve = retryResolve;
+    retryResolve = null;
+    resolve();
+  }
+}
 
 export function subscribeRealtime(handler) {
   subscribers.add(handler);
@@ -59,16 +73,26 @@ async function consume(gen) {
   }
 
   const reader = response.body.getReader();
+  activeReader = reader;
   const decoder = new TextDecoder();
   let buffer = '';
 
-  while (running && gen === generation) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split(/\r?\n\r?\n/);
-    buffer = blocks.pop() ?? '';
-    for (const block of blocks) parseBlock(block);
+  try {
+    while (running && gen === generation) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? '';
+      for (const block of blocks) parseBlock(block);
+    }
+  } finally {
+    if (activeReader === reader) activeReader = null;
+    try {
+      await reader.cancel();
+    } catch {
+      // Ignore cancel errors on closed or aborted streams.
+    }
   }
 }
 
@@ -82,7 +106,12 @@ async function loop(gen) {
 
     if (!running || gen !== generation) return;
     await new Promise((resolve) => {
-      retryTimer = window.setTimeout(resolve, 3000);
+      retryResolve = () => {
+        retryResolve = null;
+        retryTimer = null;
+        resolve();
+      };
+      retryTimer = window.setTimeout(retryResolve, 3000);
     });
   }
 }
@@ -97,8 +126,12 @@ export function startRealtime() {
 export function stopRealtime() {
   running = false;
   generation += 1;
-  if (retryTimer) window.clearTimeout(retryTimer);
-  retryTimer = null;
+  cancelRetryWait();
+  const reader = activeReader;
+  activeReader = null;
+  if (reader) {
+    reader.cancel().catch(() => {});
+  }
   controller?.abort();
   controller = null;
 }

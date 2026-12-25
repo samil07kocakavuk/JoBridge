@@ -68,7 +68,7 @@ export async function ensureVerifiedEmail(input = '') {
   const auth = useAuthStore();
   if (!auth.isAuthenticated) return false;
 
-  if (!auth.user) {
+  if (!auth.user || typeof auth.user.emailVerified !== 'boolean') {
     try {
       await auth.refreshMe();
     } catch {
@@ -76,7 +76,7 @@ export async function ensureVerifiedEmail(input = '') {
     }
   }
 
-  if (auth.user?.emailVerified !== false) {
+  if (auth.user?.emailVerified === true) {
     return true;
   }
 

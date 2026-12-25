@@ -75,9 +75,10 @@ export const useAuthStore = defineStore('auth', {
       const userChanged = nextUser?.id !== this.user?.id || nextUser?.role !== this.user?.role;
 
       if (!nextToken) {
+        const hadUser = Boolean(this.user);
         this.token = '';
         this.user = null;
-        return { changed: tokenChanged || Boolean(this.user), roleChanged: false, authenticated: false };
+        return { changed: tokenChanged || hadUser, roleChanged: false, authenticated: false };
       }
 
       const prevRole = this.user?.role;
@@ -100,9 +101,12 @@ export const useAuthStore = defineStore('auth', {
     },
 
     logout() {
+      const hadUser = Boolean(this.user);
+      const hadToken = Boolean(this.token);
       this.token = '';
       this.user = null;
       clearToken();
+      return { changed: hadToken || hadUser };
     }
   }
 });

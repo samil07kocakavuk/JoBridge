@@ -189,6 +189,13 @@ html.dark {
   --shadow-md: 0 12px 28px -4px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.65);
 
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #2f66c4;
+  --el-color-primary-light-5: #264f95;
+  --el-color-primary-light-7: #1e3868;
+  --el-color-primary-light-8: #1a2d51;
+  --el-color-primary-light-9: #15223b;
+  --el-color-primary-dark-2: var(--accent-hover);
   --el-bg-color: var(--surface);
   --el-bg-color-overlay: var(--surface-elevated);
   --el-fill-color-blank: var(--surface);
