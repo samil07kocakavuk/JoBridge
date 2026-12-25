@@ -23,6 +23,7 @@ import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
 import EmailVerificationModal from './components/EmailVerificationModal.vue';
+import ApplyPrivacyModal from './components/ApplyPrivacyModal.vue';
 import NotificationsPopover from './components/NotificationsPopover.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
@@ -47,8 +48,12 @@ const islandRef = ref(null);
 const navLinkRefs = ref([]);
 const navIndicatorStyle = ref({ transform: 'translateY(0px)', height: '40px', opacity: '0' });
 const profilePhotoUrl = ref('');
+const avatarBroken = ref(false);
 const unreadNotifications = ref(0);
+const sessionWarning = ref('');
+const retryingSession = ref(false);
 let unreadTimer = null;
+let navIndicatorTimer = null;
 let offRealtime = null;
 
 async function toggleSeekingJob() {
@@ -125,7 +130,9 @@ const navItems = computed(() => {
       'employer-jobs',
       'employer-job-detail',
       'job-detail',
+      'job-new',
       'job-edit',
+      'job-gap',
       'job-applicants',
       'research',
       'research-detail',
@@ -137,14 +144,14 @@ const navItems = computed(() => {
 
   if (auth.isCandidate) {
     items.push(
-      { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications'] },
+      { to: '/applications', icon: 'layers', label: t('nav.applications'), names: ['applications', 'technical-test'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] }
     );
   }
 
   if (auth.isEmployer) {
     items.push(
-      { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications'] },
+      { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications', 'applicant-detail'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
       { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
       { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
@@ -166,8 +173,15 @@ function isActive(item) {
   return item.names.includes(route.name);
 }
 
+let navIndicatorSeq = 0;
+
 async function updateNavIndicator() {
+  const seq = ++navIndicatorSeq;
   await nextTick();
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
+  if (seq !== navIndicatorSeq) return;
   const activeIndex = navItems.value.findIndex((item) => isActive(item));
   if (activeIndex < 0) {
     navIndicatorStyle.value = { ...navIndicatorStyle.value, opacity: '0' };
@@ -189,6 +203,7 @@ async function updateNavIndicator() {
 async function refreshProfileAvatar() {
   if (!auth.isAuthenticated) {
     profilePhotoUrl.value = '';
+    avatarBroken.value = false;
     employerCompanyName.value = '';
     isSeekingJob.value = true;
     return;
@@ -197,16 +212,19 @@ async function refreshProfileAvatar() {
     try {
       const company = await getMyCompany();
       profilePhotoUrl.value = company?.logoUrl || '';
+      avatarBroken.value = false;
       employerCompanyName.value = company?.name || '';
       syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
     } catch {
       profilePhotoUrl.value = '';
+      avatarBroken.value = false;
       employerCompanyName.value = '';
     }
     return;
   }
   if (!auth.isCandidate) {
     profilePhotoUrl.value = '';
+    avatarBroken.value = false;
     employerCompanyName.value = '';
     isSeekingJob.value = true;
     return;
@@ -214,10 +232,12 @@ async function refreshProfileAvatar() {
   try {
     const profile = await getProfile();
     profilePhotoUrl.value = profile?.photoUrl || '';
+    avatarBroken.value = false;
     isSeekingJob.value = profile?.isSeeking !== false;
     syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   } catch {
     profilePhotoUrl.value = '';
+    avatarBroken.value = false;
     isSeekingJob.value = true;
   }
 }
@@ -226,6 +246,7 @@ function handleProfileUpdated(event) {
   const detail = event?.detail;
   if (!detail) return;
   profilePhotoUrl.value = detail.photoUrl || detail.logoUrl || '';
+  avatarBroken.value = false;
   syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   if (auth.isEmployer && detail.name !== undefined) {
     employerCompanyName.value = detail.name || '';
@@ -283,6 +304,7 @@ async function logout() {
   loggingOut.value = true;
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  sessionWarning.value = '';
   dismissEmailVerifyPrompt();
   stopRealtime();
   auth.logout();
@@ -302,12 +324,44 @@ async function logout() {
 function handleUnauthorized() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  sessionWarning.value = '';
   dismissEmailVerifyPrompt();
   stopRealtime();
   auth.logout();
   ElMessage.closeAll();
   if (route.name !== 'login') {
     router.replace({ name: 'login', query: { redirect: route.fullPath } });
+  }
+}
+
+async function verifySession() {
+  if (!auth.token) {
+    sessionWarning.value = '';
+    return;
+  }
+  retryingSession.value = true;
+  try {
+    await auth.refreshMe();
+    sessionWarning.value = '';
+    if (!auth.token) return;
+    await refreshProfileAvatar();
+  } catch (error) {
+    if (!auth.token) return;
+    if (error?.status === 401 || error?.code === 'ACCOUNT_DISABLED') {
+      sessionWarning.value = '';
+      stopRealtime();
+      auth.logout();
+      ElMessage.closeAll();
+      if (route.name !== 'login') {
+        router.replace({ name: 'login', query: { redirect: route.fullPath } });
+      }
+      return;
+    }
+    sessionWarning.value = error?.status >= 500
+      ? `Sunucu geçici olarak yanıt veremiyor (${error.status}). Oturumunuz korunuyor.`
+      : 'Sunucu bağlantısı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyebilirsiniz.';
+  } finally {
+    retryingSession.value = false;
   }
 }
 
@@ -397,6 +451,18 @@ watch(
   }
 );
 
+watch(
+  () => [sidebarCollapsed.value, navOpen.value, locale.value],
+  () => {
+    updateNavIndicator();
+    if (navIndicatorTimer) window.clearTimeout(navIndicatorTimer);
+    navIndicatorTimer = window.setTimeout(() => {
+      navIndicatorTimer = null;
+      updateNavIndicator();
+    }, 220);
+  }
+);
+
 onMounted(async () => {
   initEmailVerifyPromptListener();
   updateNavIndicator();
@@ -404,6 +470,7 @@ onMounted(async () => {
   window.addEventListener('notifications:refresh', refreshUnread);
   window.addEventListener('profile:updated', handleProfileUpdated);
   window.addEventListener('storage', handleStorageChange);
+  window.addEventListener('resize', updateNavIndicator);
   document.addEventListener('mousedown', handleDocumentClick);
   window.addEventListener('keydown', handleKeydown);
   offRealtime = subscribeRealtime(({ event }) => {
@@ -412,17 +479,7 @@ onMounted(async () => {
   if (auth.isAuthenticated) startRealtime();
   await Promise.all([refreshUnread(), refreshProfileAvatar()]);
   unreadTimer = window.setInterval(refreshUnread, 30000);
-  if (!auth.token) return;
-  try {
-    await auth.refreshMe();
-    if (!auth.token) return;
-    await refreshProfileAvatar();
-  } catch {
-    if (!auth.token) return;
-    stopRealtime();
-    auth.logout();
-    router.replace({ name: 'login' });
-  }
+  await verifySession();
 });
 
 watch(
@@ -431,10 +488,13 @@ watch(
     if (authenticated) {
       startRealtime();
       refreshProfileAvatar();
+      updateNavIndicator();
     } else {
+      sessionWarning.value = '';
       dismissEmailVerifyPrompt();
       stopRealtime();
       profilePhotoUrl.value = '';
+      avatarBroken.value = false;
       isSeekingJob.value = true;
     }
     refreshUnread();
@@ -446,11 +506,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('notifications:refresh', refreshUnread);
   window.removeEventListener('profile:updated', handleProfileUpdated);
   window.removeEventListener('storage', handleStorageChange);
+  window.removeEventListener('resize', updateNavIndicator);
   document.removeEventListener('mousedown', handleDocumentClick);
   window.removeEventListener('keydown', handleKeydown);
   if (offRealtime) offRealtime();
   stopRealtime();
   if (unreadTimer) window.clearInterval(unreadTimer);
+  if (navIndicatorTimer) window.clearTimeout(navIndicatorTimer);
 });
 </script>
 
@@ -663,10 +725,11 @@ onBeforeUnmount(() => {
           >
             <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
               <img
-                v-if="profilePhotoUrl"
+                v-if="profilePhotoUrl && !avatarBroken"
                 :src="profilePhotoUrl"
                 alt=""
                 class="user-avatar-ring__img"
+                @error="avatarBroken = true"
               />
               <span v-else class="user-avatar-ring__fallback">{{ userInitial }}</span>
             </span>
@@ -705,6 +768,27 @@ onBeforeUnmount(() => {
       <div class="main">
         <div class="workspace-island">
           <div ref="islandRef" class="workspace-island__scroll">
+            <div v-if="sessionWarning" class="session-banner" role="status">
+              <span>{{ sessionWarning }}</span>
+              <div class="session-banner__actions">
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  :disabled="retryingSession"
+                  @click="verifySession"
+                >
+                  {{ retryingSession ? 'Deneniyor…' : 'Tekrar dene' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  :aria-label="t('common.close')"
+                  @click="sessionWarning = ''"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
             <main>
               <router-view />
             </main>
@@ -716,5 +800,6 @@ onBeforeUnmount(() => {
     </div>
 
     <EmailVerificationModal />
+    <ApplyPrivacyModal />
   </el-config-provider>
 </template>

@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -84,6 +85,8 @@ const railFillPercent = computed(() => {
   if (!props.visible) return 0;
   return (focusedStep.value / (activeSteps.value.length - 1)) * 100;
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -102,14 +105,14 @@ const railFillPercent = computed(() => {
           :class="{ 'is-active': activeTrack === 'candidate' }"
           @click="activeTrack = 'candidate'"
         >
-          Aday Akışı
+          {{ t('ui.aday_akisi_11zk') }}
         </button>
         <button
           type="button"
           :class="{ 'is-active': activeTrack === 'employer' }"
           @click="activeTrack = 'employer'"
         >
-          İşveren Süreci
+          {{ t('ui.isveren_sureci_1b6x') }}
         </button>
       </div>
     </div>

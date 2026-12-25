@@ -3,7 +3,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { resendVerificationEmail, verifyEmail } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useLocale } from '../composables/useLocale';
 import OtpCodeInput from './OtpCodeInput.vue';
+
+const { t } = useLocale();
 
 const props = defineProps({
   variant: { type: String, default: 'modal' },
@@ -31,8 +34,7 @@ const primaryBtnRef = ref(null);
 let cooldownTimer = null;
 let lastAutoSubmittedCode = '';
 
-const DEFAULT_INFO_TEXT =
-  'E-posta gönderildi · Gelen kutunda göremiyorsan spam/gereksiz klasörünü kontrol et.';
+const DEFAULT_INFO_TEXT = computed(() => t('verify.sentInfo'));
 
 const isModal = computed(() => props.variant === 'modal');
 const userEmail = computed(() => auth.user?.email || '');
@@ -107,7 +109,7 @@ async function finishAsVerified(fallbackUser = null) {
       auth.user = { ...auth.user, ...fallbackUser, emailVerified: true };
     }
   }
-  ElMessage.success('E-posta doğrulandı');
+  ElMessage.success(t('verify.verifiedSuccess'));
   emit('verified');
 }
 
@@ -267,14 +269,14 @@ defineExpose({
         </Transition>
       </div>
 
-      <h2 id="verify-modal-title" class="verify-flow__title">E-postanı doğrula</h2>
+      <h2 id="verify-modal-title" class="verify-flow__title">{{ t('verify.modalTitle') }}</h2>
 
       <p id="verify-modal-desc" class="verify-flow__desc">
         <template v-if="props.autoSend">
-          {{ sending ? 'Doğrulama kodu e-postana gönderiliyor.' : (errorMessage && !infoMessage ? 'Doğrulama kodu gönderilemedi.' : 'E-posta adresine gönderilen 6 haneli doğrulama kodunu gir.') }}
+          {{ sending ? t('verify.sendingDesc') : (errorMessage && !infoMessage ? t('verify.sendFailed') : t('verify.enterSentCode')) }}
         </template>
         <template v-else>
-          Bu eylemi gerçekleştirmek için e-postanı doğrulaman gerekiyor.
+          {{ t('verify.actionRequired') }}
         </template>
       </p>
 
@@ -285,7 +287,7 @@ defineExpose({
     </template>
 
     <p v-else class="muted small verify-flow__card-lead">
-      E-postana gelen 6 haneli kodu gir. Kod 10 dakika geçerlidir.
+      {{ t('verify.cardLead') }}
     </p>
 
     <div
@@ -335,10 +337,10 @@ defineExpose({
           <span>
             {{
               verifiedSuccess
-                ? 'Doğrulandı'
+                ? t('verify.verifiedBadge')
                 : verifying
-                  ? 'Doğrulanıyor…'
-                  : 'Doğrula'
+                  ? t('verify.verifyingBtn')
+                  : t('verify.verifyBtn')
             }}
           </span>
         </button>
@@ -365,13 +367,13 @@ defineExpose({
       <Transition name="verify-label" mode="out-in">
         <span v-if="!codeSent" key="send" class="verify-flow__send-content">
           <span v-if="sending" class="verify-spinner verify-spinner--light" aria-hidden="true"></span>
-          <span>{{ sending ? 'Gönderiliyor…' : 'Doğrulama kodu gönder' }}</span>
+          <span>{{ sending ? t('verify.sendingBtn') : t('verify.sendBtn') }}</span>
         </span>
         <span v-else key="resend" class="verify-flow__send-content">
           <span v-if="sending" class="verify-spinner" aria-hidden="true"></span>
-          <span v-if="sending">Gönderiliyor…</span>
-          <span v-else-if="cooldown > 0">Kodu tekrar gönder ({{ cooldown }}s)</span>
-          <span v-else>Kodu tekrar gönder</span>
+          <span v-if="sending">{{ t('verify.sendingBtn') }}</span>
+          <span v-else-if="cooldown > 0">{{ t('verify.resendCooldown', { s: cooldown }) }}</span>
+          <span v-else>{{ t('verify.resendBtn') }}</span>
         </span>
       </Transition>
     </button>

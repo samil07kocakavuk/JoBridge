@@ -31,7 +31,7 @@
           <input v-model="draftHeadline" class="input" maxlength="200" placeholder="Pozisyon başlığı" />
         </label>
         <label class="field">
-          <span class="field__label">Özet</span>
+          <span class="field__label">{{ t('ui.ozet_3v85') }}</span>
           <textarea v-model="draftSummary" class="textarea" rows="3" maxlength="4000" placeholder="Profesyonel özet" />
         </label>
       </div>
@@ -65,7 +65,7 @@
         </section>
 
         <section v-if="atsCv.education?.length" class="ats-sheet__section">
-          <h3>Eğitim</h3>
+          <h3>{{ t('ui.egitim_113u') }}</h3>
           <div v-for="(edu, i) in atsCv.education" :key="i" class="ats-sheet__item">
             <div class="ats-sheet__item-head">
               <strong>{{ edu.school }}</strong>
@@ -100,7 +100,7 @@
 
     <template #footer>
       <div class="ats-footer">
-        <button type="button" class="btn btn--ghost" @click="$emit('close')">Kapat</button>
+        <button type="button" class="btn btn--ghost" @click="$emit('close')">{{ t('common.close') }}</button>
         <button type="button" class="btn btn--primary" :disabled="downloading || loading" @click="handleDownload">
           {{ downloading ? 'PDF hazırlanıyor…' : 'ATS PDF İndir' }}
         </button>
@@ -110,6 +110,7 @@
 </template>
 
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { downloadJobAtsCvPdf } from '../api';
@@ -168,6 +169,8 @@ async function handleDownload() {
     downloading.value = false;
   }
 }
+
+const { t } = useLocale();
 </script>
 
 <style scoped>
