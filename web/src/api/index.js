@@ -1,7 +1,7 @@
 import { apiFetch, getToken } from './client';
 
-export function login(email, password) {
-  return apiFetch('/auth/login', { method: 'POST', body: { email, password } });
+export function login(email, password, rememberMe = true) {
+  return apiFetch('/auth/login', { method: 'POST', body: { email, password, rememberMe } });
 }
 
 export function register(data) {
@@ -30,6 +30,10 @@ export function loginWithGoogleToken({ credential, role = 'candidate' }) {
 
 export function me() {
   return apiFetch('/auth/me');
+}
+
+export function updateMe(data) {
+  return apiFetch('/auth/me', { method: 'PATCH', body: data });
 }
 
 export function deleteAccount(payload) {
@@ -218,6 +222,10 @@ export function importProfileFromCv(file) {
   return apiFetch('/profile/cv/import', { method: 'POST', body });
 }
 
+export function importProfileFromText(text) {
+  return apiFetch('/profile/cv/import-text', { method: 'POST', body: { text } });
+}
+
 export function importProfileFromUploadedCvs() {
   return apiFetch('/profile/cv/import-uploaded', { method: 'POST' });
 }
@@ -293,6 +301,10 @@ export function importJobFromDocument(file) {
   const body = new FormData();
   body.append('file', file);
   return apiFetch('/jobs/import-document', { method: 'POST', body });
+}
+
+export function parseJobFromText(text) {
+  return apiFetch('/jobs/parse-text', { method: 'POST', body: { text } });
 }
 
 export function updateJob(id, data) {
@@ -619,10 +631,11 @@ export function getMeetStatus() {
   return apiFetch('/meet/status');
 }
 
-export function getMeetOauthUrl(origin, returnPath) {
+export function getMeetOauthUrl(origin, returnPath, loginHint = '') {
   const params = new URLSearchParams();
   if (origin) params.set('origin', origin);
   if (returnPath) params.set('returnPath', returnPath);
+  if (loginHint) params.set('loginHint', loginHint);
   const query = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/meet/oauth-url${query}`);
 }

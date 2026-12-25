@@ -79,6 +79,14 @@ export const usersRepository = {
     return toPublicUser(user);
   },
 
+  async updateName(id, name) {
+    const user = store.get(id);
+    if (!user) return null;
+    user.name = name;
+    user.updatedAt = new Date().toISOString();
+    return toPublicUser(user);
+  },
+
   createWithPassword,
   findById,
   findByEmailWithPassword,

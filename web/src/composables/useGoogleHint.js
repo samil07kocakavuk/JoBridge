@@ -135,11 +135,31 @@ export async function initGoogleOneTap({ onCredential, prompt = false } = {}) {
   }
 }
 
+export function storeHintFromCredential(credential) {
+  try {
+    const parts = String(credential ?? '').split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const json = JSON.parse(decodeURIComponent(escape(window.atob(padded))));
+    if (!json?.email) return null;
+    return setGoogleHint({
+      email: json.email,
+      name: json.name,
+      firstName: json.given_name,
+      picture: json.picture
+    });
+  } catch {
+    return null;
+  }
+}
+
 export function useGoogleHint() {
   return {
     googleHint,
     setGoogleHint,
     clearGoogleHint,
-    syncGoogleHintFromSession
+    syncGoogleHintFromSession,
+    storeHintFromCredential
   };
 }

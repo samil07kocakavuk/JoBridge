@@ -45,7 +45,7 @@ function resolveSafeRedirect(redirect) {
   return redirect;
 }
 
-export function issueAuthToken(user) {
+export function issueAuthToken(user, { rememberMe = true } = {}) {
   return jwt.sign(
     {
       sub: user.id,
@@ -54,7 +54,7 @@ export function issueAuthToken(user) {
       name: user.name
     },
     config.jwtSecret,
-    { expiresIn: '7d' }
+    { expiresIn: rememberMe ? '30d' : '12h' }
   );
 }
 
