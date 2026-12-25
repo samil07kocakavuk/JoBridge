@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { createResearchOpportunity, getMyCompany } from '../api';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
 
@@ -17,6 +18,7 @@ const researchTypeOptions = [
 const degreeLevelOptions = ['Lisans', 'Yüksek Lisans', 'Doktora'];
 
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const saving = ref(false);
 const form = reactive({
   institutionName: '',
@@ -42,6 +44,8 @@ const form = reactive({
 });
 
 async function submit() {
+  if (saving.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Akademik ilan yayınlamak'))) return;
   saving.value = true;
   try {
     const item = await createResearchOpportunity({
@@ -52,7 +56,9 @@ async function submit() {
     ElMessage.success('Akademik fırsat oluşturuldu; doğrulama bekliyor');
     router.push({ name: 'research-detail', params: { id: item.id } });
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     saving.value = false;
   }

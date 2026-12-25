@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { deleteJob, getJob, listApplicants } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import SkillList from '../components/SkillList.vue';
@@ -11,6 +12,7 @@ import SkillList from '../components/SkillList.vue';
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const job = ref(null);
 const applicants = ref([]);
@@ -49,6 +51,8 @@ async function load() {
 }
 
 async function remove() {
+  if (removing.value || verifyPromptOpen.value || !job.value?.id) return;
+  if (!(await ensureVerifiedEmail('İlanı silmek'))) return;
   try {
     await ElMessageBox.confirm(`"${job.value.title}" ilanı silinsin mi?`, 'İlan sil', { type: 'warning' });
   } catch {
@@ -60,7 +64,9 @@ async function remove() {
     ElMessage.success('İlan silindi');
     router.push({ name: 'employer-jobs' });
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     removing.value = false;
   }
