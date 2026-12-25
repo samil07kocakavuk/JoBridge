@@ -1,11 +1,11 @@
 <script setup>
 import AcademicSnapshot from '../components/AcademicSnapshot.vue';
+import { apiFetch } from '../api/client';
+import { downloadAcademicCv } from '../api/academic';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
-  getResearchProfile,
-  listAcademicWorks,
   applyResearchOpportunity,
   getResearchOpportunity,
   saveResearchOpportunity,
@@ -67,11 +67,12 @@ async function apply() {
   if (!(await ensureVerifiedEmail('Akademik ilana başvurmak'))) return;
   applying.value = true;
   try {
-    await applyResearchOpportunity(item.value.id, note.value);
+    await applyResearchOpportunity(item.value.id, note.value, revision.value);
     ElMessage.success('Araştırma fırsatına başvurun alındı');
     note.value = '';
     await load();
   } catch (error) {
+    if (error.code === 'PREVIEW_CHANGED') await refreshPreview();
     if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
       ElMessage.error(error.message);
     }
@@ -81,15 +82,20 @@ async function apply() {
 }
 
 const sharedProfile = ref(null);
-onMounted(async () => {
+const revision = ref('');
+const match = computed(() => sharedProfile.value?.match);
+async function refreshPreview() {
+  sharedProfile.value = null;
   if (!isCandidate.value) return;
   try {
-    const [profile, works] = await Promise.all([getResearchProfile(), listAcademicWorks()]);
-    sharedProfile.value = { ...profile, works };
+    const preview = await apiFetch(`/research/opportunities/${encodeURIComponent(route.params.id)}/preview`);
+    sharedProfile.value = preview.snapshot;
+    revision.value = preview.revision;
   } catch (error) {
     ElMessage.error(error.message);
   }
-});
+}
+onMounted(refreshPreview);
 onMounted(load);
 </script>
 
@@ -164,11 +170,20 @@ onMounted(load);
                 <p class="muted">Bu fırsata <strong>{{ item.applicationStatus }}</strong> durumunda başvurdun.</p>
               </template>
               <template v-else>
+                <section v-if="match" class="stack-sm" aria-label="Uygunluk">
+                  <strong>Uygunluk skoru: %{{ match.score }}</strong>
+                  <progress :value="match.score" max="100" style="width:100%"></progress>
+                  <p>Mesleki %{{ match.professional }} <span v-if="match.academic != null">· Akademik %{{ match.academic }}</span></p>
+                  <small v-for="item in match.criteria" :key="item.label">{{ item.label }} — {{ item.met ? 'Eşleşti' : 'Eşleşme bulunamadı' }}</small>
+                  <p v-if="match.matchedSkills.length">Eşleşen: {{ match.matchedSkills.join(', ') }}</p>
+                  <p v-if="match.missingSkills.length">Eksik: {{ match.missingSkills.join(', ') }}</p>
+                </section>
                 <router-link to="/profile?panel=academic" class="text-link">Akademik profilini düzenle</router-link>
                 <p v-if="!sharedProfile?.degreeLevel || !sharedProfile?.researchInterests">Derece ve araştırma ilgilerini doldur. Yayın zorunlu değil.</p>
                 <details v-if="sharedProfile">
-                  <summary>İlan sahibiyle paylaşılacak akademik profil ve yayınlar</summary>
+                  <summary>Paylaşılacak birleşik CV ve skor</summary>
                   <AcademicSnapshot :profile="sharedProfile" />
+                  <button type="button" class="btn btn--ghost" @click="downloadAcademicCv(item.id)">Birleşik CV’yi indir</button>
                 </details>
                 <label class="field">
                   <span class="field__label">Kısa not / motivation</span>

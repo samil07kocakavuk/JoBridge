@@ -24,7 +24,6 @@ const EmployerProfileView = () => import('../views/EmployerProfileView.vue');
 const CompanyView = () => import('../views/CompanyView.vue');
 const ResearchDetailView = () => import('../views/ResearchDetailView.vue');
 const ResearchApplicationsView = () => import('../views/ResearchApplicationsView.vue');
-const ResearchProfileView = () => import('../views/ResearchProfileView.vue');
 const ResearchPostView = () => import('../views/ResearchPostView.vue');
 const HelpCenterView = () => import('../views/HelpCenterView.vue');
 
@@ -66,7 +65,7 @@ const routes = [
     })
   },
   { path: '/research/applications', name: 'research-applications', component: ResearchApplicationsView, meta: { requiresAuth: true, candidate: true } },
-  { path: '/research/profile', name: 'research-profile', component: ResearchProfileView, meta: { requiresAuth: true, candidate: true } },
+  { path: '/research/profile', name: 'research-profile', redirect: { name: 'profile', query: { panel: 'academic' } } },
   { path: '/research/:id', name: 'research-detail', component: ResearchDetailView },
   { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },

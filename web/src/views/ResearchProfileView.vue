@@ -1,323 +1,798 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { getResearchProfile, importAcademicWorks, listAcademicWorks, previewAcademicWorks, searchAcademicAuthors, updateResearchProfile } from '../api';
 import { useAuthStore } from '../stores/auth';
-import PageHeader from '../components/PageHeader.vue';
-import SlidingSelect from '../components/SlidingSelect.vue';
 import { apiFetch } from '../api/client';
-
-async function removeWork(id) {
-  try {
-    await apiFetch(`/research/academic/works/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    importedWorks.value = importedWorks.value.filter(work => work.id !== id);
-  } catch (error) {
-    ElMessage.error(error.message);
-  }
-}
-
-const degreeLevelOptions = [
-  { label: 'Seç', value: '' },
-  { label: 'Lisans', value: 'Lisans' },
-  { label: 'Yüksek Lisans', value: 'Yüksek Lisans' },
-  { label: 'Doktora', value: 'Doktora' }
-];
+import { academicPdfBlob, aiFillAcademicProfile } from '../api/academic';
+import { getResearchProfile, updateResearchProfile, listAcademicWorks } from '../api';
+import PublicationPicker from '../components/PublicationPicker.vue';
 
 const auth = useAuthStore();
+defineProps({ career: Object });
+const sections = [
+  {
+    id: 'identity',
+    title: 'Kimlik bilgileri',
+    action: 'Kimlik bilgilerini ekle',
+    emptyHint: 'Akademik unvan, ORCID, profil bağlantısı, diller ve biyografi bilgilerini ekle.',
+    required: ['biography'],
+    fields: [
+      ['academicTitle', 'Akademik unvan', 100],
+      ['orcid', 'ORCID', 50],
+      ['scholarUrl', 'Akademik profil bağlantısı', 300],
+      ['languages', 'Diller', 255],
+      ['biography', 'Akademik biyografi', 4000]
+    ]
+  },
+  {
+    id: 'education',
+    title: 'Eğitim bilgileri',
+    action: 'Eğitim bilgilerini ekle',
+    emptyHint: 'Derece, üniversite / kurum ve fakülte / bölüm bilgilerini ekle.',
+    required: ['degreeLevel', 'institution', 'department'],
+    fields: [
+      ['degreeLevel', 'Derece', 60],
+      ['institution', 'Üniversite / kurum', 200],
+      ['department', 'Fakülte / bölüm', 200]
+    ]
+  },
+  {
+    id: 'research',
+    title: 'Araştırma bilgileri',
+    action: 'Araştırma bilgilerini ekle',
+    emptyHint: 'Araştırma alanı, ilgileri, yöntemler ve diğer araştırma çıktılarını ekle.',
+    required: ['field', 'researchInterests'],
+    fields: [
+      ['field', 'Araştırma alanı', 150],
+      ['researchInterests', 'Araştırma ilgileri', 4000],
+      ['methods', 'Yöntemler', 2000],
+      ['publications', 'Diğer araştırma çıktıları', 4000]
+    ]
+  }
+];
+
+const form = ref({});
+const saved = ref({});
+const draft = ref({});
+const editing = ref('');
+const works = ref([]);
 const loading = ref(true);
-const saving = ref(false);
-const academicName = ref(auth.user?.name || '');
-const academicOrcid = ref('');
-const academicSearched = ref(false);
-const academicWorksLoading = ref(false);
-const academicSearching = ref(false);
-const academicCandidates = ref([]);
-const selectedAuthor = ref(null);
-const academicWorks = ref([]);
-const selectedWorkIds = ref([]);
-const importing = ref(false);
-const importedWorks = ref([]);
-const selectedWorkCount = computed(() => selectedWorkIds.value.length);
-const form = reactive({
-  field: '',
-  degreeLevel: '',
-  researchInterests: '',
-  methods: '',
-  publications: '',
-  languages: '',
-  orcid: '',
-  scholarUrl: ''
-});
+const busy = ref(false);
+const aiFilling = ref(false);
+const query = ref('');
+const picker = ref(false);
+const root = ref(null);
 
-onMounted(async () => {
+function hasSectionValues(fields) {
+  return fields.some(([key]) => Boolean(String(form.value[key] ?? '').trim()));
+}
+
+function edit(id, focus = id) {
+  if (busy.value) return;
+  if (editing.value !== id) {
+    draft.value = { ...form.value };
+    editing.value = id;
+  }
+  jump(focus);
+}
+
+function cancelEdit() {
+  editing.value = '';
+  draft.value = {};
+}
+
+function orcidHref(value) {
+  const match = String(value ?? '').match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/i);
+  return match ? `https://orcid.org/${match[0]}` : '';
+}
+
+function isSafeHttpUrl(value) {
+  return /^https?:\/\//i.test(String(value ?? '').trim());
+}
+
+const dirty = computed(() =>
+  sections.some(({ fields }) => fields.some(([key]) => (form.value[key] ?? '') !== (saved.value[key] ?? '')))
+);
+
+const filtered = computed(() =>
+  works.value.filter((w) =>
+    `${w.title} ${w.venue} ${w.year}`.toLocaleLowerCase('tr').includes(query.value.toLocaleLowerCase('tr'))
+  )
+);
+
+const checklist = computed(() =>
+  sections.map(({ id, action, required }) => ({
+    key: id,
+    label: action,
+    done: required.every((key) => saved.value[key]?.trim()),
+    action: () => edit(id, required.find((key) => !form.value[key]?.trim()) ?? id)
+  }))
+);
+
+const totalCitations = computed(() =>
+  works.value.reduce((sum, item) => sum + Number(item.citations || 0), 0)
+);
+
+async function jump(section) {
+  if (section === 'picker') picker.value = true;
+  await nextTick();
+  const target = root.value?.querySelector(`[data-field="${section}"], #${section}`);
+  target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  target?.querySelector('input,textarea')?.focus({ preventScroll: true });
+}
+
+async function reset() {
+  await apiFetch('/research/profile', { method: 'DELETE' });
+  cancelEdit();
+  form.value = {};
+  saved.value = {};
+  works.value = [];
+  query.value = '';
+  picker.value = false;
+  await reload();
+}
+
+function pdf() {
+  if (dirty.value) throw new Error('CV’yi görüntülemek için önce akademik değişiklikleri kaydet veya geri al.');
+  return academicPdfBlob();
+}
+
+defineExpose({ checklist, reset, pdf, importFiles, busy, loading });
+
+async function reload() {
   try {
-    Object.assign(form, await getResearchProfile());
-    academicOrcid.value = form.orcid;
-    importedWorks.value = await listAcademicWorks();
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
+    const [profile, papers] = await Promise.all([getResearchProfile(), listAcademicWorks()]);
+    works.value = papers;
+    for (const key of Object.keys(profile)) {
+      if ((form.value[key] ?? '') === (saved.value[key] ?? '')) form.value[key] = profile[key];
+    }
+    saved.value = profile;
     loading.value = false;
+  } catch (error) {
+    ElMessage.error(error.message);
   }
+}
+
+function fill(values) {
+  const keys = Object.keys(values).filter((key) => values[key]);
+  if (!keys.length) return ElMessage.info('Aktarılabilecek alan bulunamadı.');
+  for (const key of keys) {
+    form.value[key] = values[key];
+    if (editing.value) draft.value[key] = values[key];
+  }
+  ElMessage.info('Hazır alanlar dolduruldu. Kontrol edip kaydet.');
+}
+
+async function fillWithAi() {
+  if (aiFilling.value || busy.value) return;
+  aiFilling.value = true;
+  try {
+    const result = await aiFillAcademicProfile();
+    const values = result?.draft ?? {};
+    if (!Object.keys(values).length) {
+      ElMessage.info('AI profilinde akademik alanlara aktarılacak yeterli bilgi bulamadı.');
+      return;
+    }
+    for (const [key, value] of Object.entries(values)) {
+      if (!value) continue;
+      form.value[key] = value;
+      if (editing.value) draft.value[key] = value;
+    }
+    ElMessage.success('Mevcut alanlar AI ile dolduruldu. Kontrol edip kaydet.');
+  } catch (error) {
+    ElMessage.error(error?.message || 'AI ile doldurma başarısız oldu.');
+  } finally {
+    aiFilling.value = false;
+  }
+}
+
+async function importFiles(files) {
+  busy.value = true;
+  try {
+    const merged = {};
+    for (const file of files) {
+      if (file.size > 8 * 1024 * 1024) throw new Error('Dosya en fazla 8 MB olabilir.');
+      const body = new FormData();
+      body.append('file', file);
+      const parsed = await apiFetch('/research/academic/parse', { method: 'POST', body });
+      for (const [key, value] of Object.entries(parsed)) {
+        if (!merged[key]) merged[key] = value;
+        else if (['researchInterests', 'methods', 'publications', 'languages'].includes(key)) {
+          merged[key] = [...new Set(`${merged[key]}\n${value}`.split('\n'))].join('\n');
+        }
+      }
+    }
+    fill(merged);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function save(fields) {
+  busy.value = true;
+  try {
+    const values = fields
+      ? Object.fromEntries(fields.map(([key]) => [key, draft.value[key] ?? '']))
+      : form.value;
+    saved.value = await updateResearchProfile(values);
+    if (fields) {
+      for (const [key] of fields) form.value[key] = saved.value[key];
+    } else {
+      form.value = { ...saved.value };
+    }
+    cancelEdit();
+    ElMessage.success('Akademik profil kaydedildi.');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function remove(id) {
+  busy.value = true;
+  try {
+    await apiFetch(`/research/academic/works/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    works.value = works.value.filter((w) => w.id !== id);
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(() => {
+  reload();
+  window.addEventListener('academic-profile-updated', reload);
 });
-
-async function searchAcademic() {
-  academicSearching.value = true;
-  academicSearched.value = false;
-  selectedAuthor.value = null;
-  academicWorks.value = [];
-  selectedWorkIds.value = [];
-  try {
-    academicCandidates.value = await searchAcademicAuthors(academicName.value, academicOrcid.value);
-    academicSearched.value = true;
-    if (!academicCandidates.value.length) ElMessage.info('Bu isim/ORCID ile araştırmacı bulunamadı');
-    else if (academicOrcid.value && academicCandidates.value.length === 1) await chooseAuthor(academicCandidates.value[0]);
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    academicSearching.value = false;
-  }
-}
-
-async function chooseAuthor(author) {
-  selectedAuthor.value = author;
-  academicWorks.value = [];
-  selectedWorkIds.value = [];
-  academicWorksLoading.value = true;
-  try {
-    const result = await previewAcademicWorks(author.id);
-    academicWorks.value = result.works;
-    selectedWorkIds.value = result.works.map((work) => work.id);
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    academicWorksLoading.value = false;
-  }
-}
-
-function clearAcademicSearch() {
-  academicCandidates.value = [];
-  academicSearched.value = false;
-  selectedAuthor.value = null;
-  academicWorks.value = [];
-  selectedWorkIds.value = [];
-}
-
-function selectAllWorks() {
-  selectedWorkIds.value = academicWorks.value.map((work) => work.id);
-}
-
-function clearAllWorks() {
-  selectedWorkIds.value = [];
-}
-
-function toggleWork(id) {
-  if (selectedWorkIds.value.includes(id)) {
-    selectedWorkIds.value = selectedWorkIds.value.filter((item) => item !== id);
-  } else {
-    selectedWorkIds.value = [...selectedWorkIds.value, id];
-  }
-}
-
-async function importSelected() {
-  if (!selectedAuthor.value || !selectedWorkIds.value.length) {
-    ElMessage.warning('Önce doğru araştırmacıyı seçip çalışmaları işaretle');
-    return;
-  }
-  importing.value = true;
-  try {
-    const result = await importAcademicWorks(selectedAuthor.value.id, selectedWorkIds.value);
-    const topics = result.author?.topics ?? [];
-    if (!form.field && topics.length) form.field = topics[0];
-    if (!form.researchInterests && topics.length) form.researchInterests = topics.join(', ');
-    if (!form.orcid && result.author?.orcid) form.orcid = result.author.orcid;
-    importedWorks.value = await listAcademicWorks();
-    ElMessage.success(`${result.imported} çalışma eklendi; profil alanları önerilerle dolduruldu, kontrol edip kaydet`);
-    academicWorks.value = [];
-    selectedWorkIds.value = [];
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    importing.value = false;
-  }
-}
-
-async function save() {
-  saving.value = true;
-  try {
-    Object.assign(form, await updateResearchProfile(form));
-    ElMessage.success('Araştırma profili kaydedildi');
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    saving.value = false;
-  }
-}
+onUnmounted(() => window.removeEventListener('academic-profile-updated', reload));
 </script>
 
 <template>
-  <div class="page page--form">
-    <PageHeader title="Araştırma Profilim" lead="Akademik fırsat eşleşmelerinde kullanılacak araştırma bilgilerin.">
-      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">Fırsatlara dön</router-link></template>
-    </PageHeader>
+  <div ref="root" class="academic-stack">
+    <section v-if="loading" class="identity-hero">
+      <div class="identity-hero__body">
+        <div class="skeleton skeleton--row"></div>
+      </div>
+    </section>
 
-    <div v-if="loading" class="stack-sm">
-      <div class="skeleton skeleton--row"></div>
-      <div class="skeleton skeleton--row"></div>
-    </div>
-
-    <form v-else class="stack" @submit.prevent="save">
-      <section class="panel">
-        <div class="panel__body stack">
-          <div class="field-grid">
-            <label class="field">Akademik unvan<input v-model="form.academicTitle" class="input" maxlength="100" /></label>
-            <label class="field">Üniversite / kurum<input v-model="form.institution" class="input" maxlength="200" /></label>
-            <label class="field">Fakülte / bölüm<input v-model="form.department" class="input" maxlength="200" /></label>
-            <label class="field">Akademik biyografi<textarea v-model="form.biography" class="textarea" maxlength="4000"></textarea></label>
-            <label class="field">
-              <span class="field__label">Araştırma alanı</span>
-              <input v-model="form.field" class="input" placeholder="Yapay zeka, robotik, biyoinformatik..." />
-            </label>
-            <div class="field">
-              <span class="field__label">Derece</span>
-              <SlidingSelect v-model="form.degreeLevel" :options="degreeLevelOptions" aria-label="Derece" />
-            </div>
-          </div>
-          <label class="field">
-            <span class="field__label">Araştırma ilgi alanları</span>
-            <textarea v-model="form.researchInterests" class="textarea" rows="4" placeholder="İlgilendiğin problemler, projeler, alt alanlar..."></textarea>
-          </label>
-          <label class="field">
-            <span class="field__label">Yöntemler / araçlar</span>
-            <textarea v-model="form.methods" class="textarea" rows="3" placeholder="Python, ROS, istatistiksel modelleme, saha çalışması..."></textarea>
-          </label>
-          <label class="field">
-            <span class="field__label">Yayınlar / araştırma çıktıları</span>
-            <textarea v-model="form.publications" class="textarea" rows="4" placeholder="Makale, bildiri, tez, proje..."></textarea>
-          </label>
-          <div class="field-grid">
-            <label class="field"><span class="field__label">Diller</span><input v-model="form.languages" class="input" placeholder="İngilizce C1, Almanca A1" /></label>
-            <label class="field"><span class="field__label">ORCID</span><input v-model="form.orcid" class="input" placeholder="0000-0000-0000-0000" /></label>
-          </div>
-          <label class="field"><span class="field__label">Google Scholar / akademik profil</span><input v-model="form.scholarUrl" class="input" placeholder="https://scholar.google.com/..." /></label>
+    <template v-else>
+      <section v-if="picker" id="picker" class="identity-hero identity-hero--editing">
+        <button
+          type="button"
+          class="panel__edit-btn is-active identity-hero__close"
+          aria-label="Aramayı kapat"
+          title="Aramayı kapat"
+          @click="picker = false"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+        <div class="identity-hero__body editing-form">
+          <PublicationPicker :initial="form.orcid || auth.user?.name" :works="works" @fill="fill" @imported="reload" />
         </div>
       </section>
 
-      <section class="panel">
-        <div class="panel__head">
-          <div>
-            <h2 class="panel__title">Akademik Yayınlar</h2>
-            <p class="form-note" style="margin: 4px 0 0">OpenAlex public API ile yayınlarını getir; aynı isimdeki kişileri kurum/ORCID ile ayırt et.</p>
-          </div>
-          <span class="mono small muted">{{ importedWorks.length }} kayıtlı çalışma</span>
+      <section
+        v-for="{ id, title, emptyHint, fields } in sections"
+        :id="id"
+        :key="id"
+        class="identity-hero"
+        :class="{ 'identity-hero--editing': editing === id }"
+      >
+        <button
+          v-if="editing === id"
+          type="button"
+          class="panel__edit-btn is-active identity-hero__close"
+          :aria-label="`${title} düzenlemeyi kapat`"
+          title="Düzenlemeyi kapat"
+          :disabled="busy"
+          @click="cancelEdit"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+        <div v-else-if="hasSectionValues(fields)" class="identity-hero__actions">
+          <button
+            type="button"
+            class="panel__edit-btn"
+            :aria-label="`${title} düzenle`"
+            :title="`${title} düzenle`"
+            :disabled="busy"
+            @click="edit(id)"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
         </div>
-        <div class="panel__body stack">
-          <div class="field-grid">
-            <label class="field">
-              <span class="field__label">Araştırmacı adı</span>
-              <input v-model="academicName" class="input" placeholder="Ad Soyad" @keyup.enter="searchAcademic" />
-            </label>
-            <label class="field">
-              <span class="field__label">ORCID (varsa daha kesin)</span>
-              <input v-model="academicOrcid" class="input" placeholder="0000-0000-0000-0000" @keyup.enter="searchAcademic" />
-            </label>
-          </div>
-          <div class="cluster">
-            <button type="button" class="btn btn--accent" :disabled="academicSearching" @click="searchAcademic">
-              {{ academicSearching ? 'Aranıyor…' : 'Akademik geçmişimi getir' }}
-            </button>
-            <button v-if="academicCandidates.length || selectedAuthor" type="button" class="btn btn--ghost" @click="clearAcademicSearch">Temizle</button>
-            <span class="mono small muted">Kaynak: OpenAlex</span>
-          </div>
+        <button
+          v-else
+          type="button"
+          class="panel__edit-btn identity-hero__edit"
+          :aria-label="`${title} ekle`"
+          :title="`${title} ekle`"
+          :disabled="busy"
+          @click="edit(id)"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
 
-          <p class="form-note">Aynı isimde birden fazla araştırmacı olabilir. ORCID varsa onu kullan; yoksa kurum ve çalışma sayısına göre doğru kişiyi seç.</p>
-
-          <p v-if="academicSearched && !academicCandidates.length" class="muted small">
-            Eşleşen araştırmacı bulunamadı. ORCID ekleyerek tekrar dene.
-          </p>
-
-          <div v-if="academicCandidates.length" class="stack-sm">
-            <button
-              v-for="author in academicCandidates"
-              :key="author.id"
-              type="button"
-              class="academic-candidate"
-              :class="{ 'is-selected': selectedAuthor?.id === author.id }"
-              @click="chooseAuthor(author)"
+        <div class="identity-hero__body">
+          <div v-if="editing !== id" class="section-view">
+            <span class="field__label">{{ title }}</span>
+            <div
+              class="section-box"
+              :class="{ 'section-box--clickable': !hasSectionValues(fields) }"
+              :role="!hasSectionValues(fields) ? 'button' : undefined"
+              :tabindex="!hasSectionValues(fields) ? 0 : undefined"
+              @click="!hasSectionValues(fields) && edit(id)"
+              @keydown.enter.prevent="!hasSectionValues(fields) && edit(id)"
+              @keydown.space.prevent="!hasSectionValues(fields) && edit(id)"
             >
-              <div>
-                <div class="recent-row__title">{{ author.name }}</div>
-                <div class="recent-row__meta">
-                  {{ author.institutions.join(', ') || 'Kurum bilgisi yok' }} · {{ author.worksCount }} çalışma
-                  <template v-if="author.orcid"> · ORCID {{ author.orcid }}</template>
-                </div>
-              </div>
-              <span class="pill" :class="selectedAuthor?.id === author.id ? 'pill--success' : ''">
-                {{ selectedAuthor?.id === author.id ? 'Seçildi' : 'Bu benim' }}
-              </span>
-            </button>
-          </div>
-
-          <div v-if="selectedAuthor" class="recent-row" style="border: 1px solid var(--accent); background: var(--accent-soft)">
-            <div>
-              <div class="recent-row__title">Seçilen araştırmacı: {{ selectedAuthor.name }}</div>
-              <div class="recent-row__meta">{{ selectedAuthor.institutions.join(', ') || 'Kurum bilgisi yok' }} · {{ selectedAuthor.worksCount }} çalışma</div>
+              <dl v-if="hasSectionValues(fields)" class="profile-kv-grid">
+                <template v-for="[key, label, limit] in fields" :key="key">
+                  <div v-if="form[key]" class="profile-kv" :class="{ 'profile-kv--full': limit > 300 }">
+                    <dt>{{ label }}</dt>
+                    <dd v-if="key === 'scholarUrl' && isSafeHttpUrl(form[key])">
+                      <a :href="form[key]" target="_blank" rel="noopener noreferrer" class="text-link">{{ form[key] }}</a>
+                    </dd>
+                    <dd v-else-if="key === 'orcid' && orcidHref(form[key])">
+                      <a :href="orcidHref(form[key])" target="_blank" rel="noopener noreferrer" class="text-link">{{ form[key] }}</a>
+                    </dd>
+                    <dd v-else>{{ form[key] }}</dd>
+                  </div>
+                </template>
+              </dl>
+              <p v-else class="muted small" style="margin: 0">{{ emptyHint }}</p>
             </div>
-            <span class="pill pill--success">Doğru kişi</span>
           </div>
 
-          <div v-if="academicWorksLoading" class="stack-sm">
-            <div class="skeleton skeleton--line"></div>
-            <div class="skeleton skeleton--row"></div>
-          </div>
-
-          <div v-if="academicWorks.length" class="stack-sm">
-            <div class="cluster" style="justify-content: space-between; align-items: center; flex-wrap: wrap">
-              <strong>Çalışmalar</strong>
-              <div class="cluster">
-                <button type="button" class="btn btn--sm btn--ghost" @click="selectAllWorks">Tümünü seç</button>
-                <button type="button" class="btn btn--sm btn--ghost" @click="clearAllWorks">Temizle</button>
-                <span class="mono small muted">{{ selectedWorkCount }}/{{ academicWorks.length }} seçili</span>
-              </div>
-            </div>
-            <label v-for="work in academicWorks" :key="work.id" class="recent-row" style="cursor: pointer">
-              <span style="display: flex; gap: 10px; align-items: flex-start">
+          <form v-else class="stack editing-form" @submit.prevent="save(fields)">
+            <span class="field__label">{{ title }}</span>
+            <div class="field-grid">
+              <label
+                v-for="[key, label, limit] in fields"
+                :key="key"
+                :data-field="key"
+                class="field"
+                :class="{ 'field--full': limit > 300 }"
+              >
+                <span class="field__label">{{ label }}</span>
+                <textarea v-if="limit > 300" v-model="draft[key]" class="textarea" rows="3" :maxlength="limit"></textarea>
                 <input
-                  type="checkbox"
-                  :checked="selectedWorkIds.includes(work.id)"
-                  @change="toggleWork(work.id)"
+                  v-else
+                  v-model="draft[key]"
+                  class="input"
+                  :maxlength="limit"
+                  :placeholder="key === 'degreeLevel' ? 'Lisans, yüksek lisans, doktora…' : ''"
                 />
-                <span>
-                  <span class="recent-row__title">{{ work.title }}</span>
-                  <span class="recent-row__meta">{{ work.venue || 'Yayın yeri yok' }} · {{ work.year || '—' }} · {{ work.citations }} atıf</span>
-                </span>
-              </span>
-              <span class="mono small muted">{{ work.type }}</span>
-            </label>
-            <div class="form-actions" style="justify-content: flex-end">
-              <button type="button" class="btn btn--accent" :disabled="importing || !selectedWorkCount" @click="importSelected">
-                {{ importing ? 'Aktarılıyor…' : `${selectedWorkCount} çalışmayı profile ekle` }}
+              </label>
+            </div>
+            <div class="card-edit-actions">
+              <button type="button" class="btn btn--sm btn--ghost" :disabled="busy" @click="cancelEdit">Vazgeç</button>
+              <button type="submit" class="btn btn--sm btn--accent" :disabled="busy">
+                {{ busy ? 'Kaydediliyor…' : 'Kaydet' }}
               </button>
             </div>
-          </div>
+          </form>
+        </div>
+      </section>
 
-          <div v-if="importedWorks.length" class="stack-sm">
-            <strong>Profildeki çalışmalar</strong>
-            <div v-for="work in importedWorks" :key="work.id" class="recent-row">
-              <div>
-                <div class="recent-row__title">{{ work.title }}</div>
-                <div class="recent-row__meta">{{ work.venue || '—' }} · {{ work.year || '—' }} · {{ work.citations }} atıf</div>
+      <section id="papers" class="identity-hero">
+        <button
+          type="button"
+          class="panel__edit-btn identity-hero__edit"
+          aria-label="Yayın ekle"
+          title="Yayın ekle"
+          :disabled="busy"
+          @click="jump('picker')"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+
+        <div class="identity-hero__body">
+          <div class="section-view">
+            <div class="section-head-inline">
+              <span class="field__label">Akademik Yayınlar</span>
+              <span v-if="works.length" class="muted small">{{ works.length }} yayın · {{ totalCitations }} atıf</span>
+            </div>
+            <div
+              class="section-box"
+              :class="{ 'section-box--clickable': !works.length }"
+              :role="!works.length ? 'button' : undefined"
+              :tabindex="!works.length ? 0 : undefined"
+              @click="!works.length && jump('picker')"
+              @keydown.enter.prevent="!works.length && jump('picker')"
+              @keydown.space.prevent="!works.length && jump('picker')"
+            >
+              <div v-if="works.length" class="stack-sm">
+                <input
+                  v-model="query"
+                  class="input"
+                  placeholder="Başlık, dergi veya yıl ara"
+                  aria-label="Yayınlarda ara"
+                />
+                <p v-if="!filtered.length" class="muted small" style="margin: 0">Eşleşen yayın yok.</p>
+                <div v-for="w in filtered" :key="w.id" class="paper-row">
+                  <time class="paper-row__year">{{ w.year || '—' }}</time>
+                  <div class="paper-row__body">
+                    <strong class="paper-row__title">{{ w.title }}</strong>
+                    <span class="muted small">{{ [w.venue, `${w.citations} atıf`].filter(Boolean).join(' · ') }}</span>
+                    <a
+                      v-if="w.url?.startsWith('https://')"
+                      :href="w.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-link small"
+                    >
+                      {{ w.doi || 'Yayını aç' }}
+                    </a>
+                  </div>
+                  <button
+                    type="button"
+                    class="panel__edit-btn panel__edit-btn--danger"
+                    aria-label="Yayını kaldır"
+                    title="Yayını kaldır"
+                    :disabled="busy"
+                    @click="remove(w.id)"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
+                    </svg>
+                  </button>
+                </div>
               </div>
-              <a v-if="work.url" :href="work.url" target="_blank" rel="noopener noreferrer" class="text-link small">Aç ↗</a>
-              <button type="button" class="btn btn--ghost btn--sm" @click="removeWork(work.id)">Kaldır</button>
+              <p v-else class="muted small" style="margin: 0">
+                OpenAlex üzerinden akademik yayınlarını arayarak ekleyebilirsin (başvuru için zorunlu değil).
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      <div class="form-actions" style="justify-content: flex-end">
-        <button type="submit" class="btn btn--accent" :disabled="saving">{{ saving ? 'Kaydediliyor…' : 'Profili kaydet' }}</button>
-      </div>
-    </form>
+      <section class="identity-hero">
+        <div class="identity-hero__body">
+          <div class="section-box">
+            <div class="profile-cv-bar">
+              <div class="profile-cv-bar__info">
+                <span class="field__label" style="margin: 0">Profilimden Doldur</span>
+                <span class="profile-cv-bar__hint">
+                  Mevcut mesleki profilin ve yayınların analiz edilerek yukarıdaki hazır alanlar doldurulur.
+                </span>
+              </div>
+              <div class="profile-cv-bar__actions">
+                <button type="button" class="btn btn--sm btn--accent" :disabled="aiFilling || busy" @click="fillWithAi">
+                  {{ aiFilling ? 'Hazırlanıyor…' : 'AI ile doldur' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="dirty && !editing" class="identity-hero save-bar-wrap">
+        <div class="section-box save-bar">
+          <span class="muted small">Kaydedilmemiş değişiklikler var.</span>
+          <div class="card-edit-actions" style="padding-top: 0">
+            <button type="button" class="btn btn--sm btn--ghost" :disabled="busy" @click="form = { ...saved }">Geri al</button>
+            <button type="button" class="btn btn--sm btn--accent" :disabled="busy" @click="save()">Kaydet</button>
+          </div>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.academic-stack {
+  display: contents;
+}
+
+.academic-stack [id] {
+  scroll-margin-top: calc(var(--topbar-h, 60px) + 18px);
+}
+
+.identity-hero {
+  position: relative;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  box-shadow: none;
+  padding: 10px 20px;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.identity-hero--editing {
+  background: var(--surface);
+  border-color: var(--line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  padding: 16px 20px;
+}
+
+.identity-hero__body {
+  padding: 0;
+  min-width: 0;
+}
+
+.identity-hero__close {
+  position: absolute;
+  top: 10px;
+  right: 20px;
+  z-index: 2;
+}
+
+.identity-hero__edit,
+.identity-hero__actions {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  opacity: 0;
+  transform: translateX(4px) scale(0.9);
+  pointer-events: none;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.identity-hero__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.identity-hero:hover .identity-hero__edit,
+.identity-hero:focus-within .identity-hero__edit,
+.identity-hero:hover .identity-hero__actions,
+.identity-hero:focus-within .identity-hero__actions {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .identity-hero__edit,
+  .identity-hero__actions {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+.panel__edit-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.panel__edit-btn:hover,
+.panel__edit-btn.is-active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.panel__edit-btn--danger:hover {
+  color: var(--danger, #dc2626);
+}
+
+.panel__edit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.panel__edit-btn.is-active:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.section-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-head-inline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.section-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-xs);
+  padding: 14px 16px;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.section-box--clickable {
+  cursor: pointer;
+}
+
+.section-box--clickable:hover,
+.section-box--clickable:focus-visible {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+  box-shadow: var(--shadow-sm);
+  outline: none;
+}
+
+.profile-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .profile-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.profile-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profile-kv--full {
+  grid-column: 1 / -1;
+}
+
+.profile-kv dt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.profile-kv dd {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.editing-form {
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 42px;
+  box-sizing: border-box;
+}
+
+.editing-form .field-grid > *,
+.editing-form .field {
+  min-width: 0;
+}
+
+.field--full {
+  grid-column: 1 / -1;
+}
+
+.card-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.paper-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.paper-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.paper-row__year {
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
+.paper-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.paper-row__title {
+  font-size: 0.92rem;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+@media (max-width: 640px) {
+  .paper-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .paper-row__year {
+    grid-column: 1 / -1;
+  }
+}
+
+.profile-cv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-cv-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.profile-cv-bar__hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.profile-cv-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.save-bar-wrap {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+}
+
+.save-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+}
+</style>
