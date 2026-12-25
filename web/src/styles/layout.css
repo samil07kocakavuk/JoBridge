@@ -767,7 +767,7 @@
   right: calc(var(--frame-pad) + 10px);
   width: min(380px, calc(100vw - 32px));
   max-height: min(440px, calc(100vh - var(--topbar-h) - 36px));
-  min-height: 148px;
+  min-height: 168px;
   display: flex;
   flex-direction: column;
   background: var(--surface-elevated);
@@ -780,7 +780,7 @@
 }
 
 .notifications-popover__actions {
-  padding: 8px 10px;
+  padding: 8px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   display: flex;
@@ -790,7 +790,7 @@
 }
 
 .notifications-popover__action {
-  padding: 5px 9px;
+  padding: 5px 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -826,18 +826,27 @@
 .notifications-popover__body {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
   overflow-y: auto;
 }
 
 .notifications-popover__loading {
-  padding: 12px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .notifications-popover__empty {
-  padding: 26px 18px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 18px;
+  border-radius: 10px;
   text-align: center;
   color: var(--muted);
 }
@@ -857,16 +866,16 @@
 
 .notifications-popover .notification-list {
   border: 0;
-  border-radius: 0;
+  border-radius: 10px;
   background: transparent;
 }
 
 .notifications-popover .notification-row {
   width: 100%;
-  padding: 12px 14px;
+  padding: 11px 12px;
   gap: 10px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: 10px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -955,12 +964,12 @@
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  transition: color 150ms var(--ease), background-color 150ms var(--ease), border-color 150ms var(--ease), transform 140ms var(--ease);
+  transition: color 180ms var(--ease), transform 140ms var(--ease);
 }
 
 @media (hover: hover) {
   .theme-toggle:hover {
-    background: var(--surface-2);
+    background: transparent;
     color: var(--accent);
   }
 }
@@ -1038,6 +1047,12 @@ main {
 }
 
 .page--messages .conversation-list {
+  overflow: hidden;
+}
+
+.page--messages .conversation-list__items {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
