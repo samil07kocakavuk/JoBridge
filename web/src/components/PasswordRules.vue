@@ -4,7 +4,7 @@
       v-for="rule in checks"
       :key="rule.key"
       class="password-rule"
-      :class="{ 'is-ok': rule.ok }"
+      :class="{ 'is-ok': rule.ok, 'is-invalid': showInvalid && !rule.ok }"
     >
       <svg
         width="12"
@@ -37,6 +37,10 @@ const props = defineProps({
   locale: {
     type: String,
     default: 'tr'
+  },
+  showInvalid: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -47,7 +51,8 @@ const checks = computed(() => getPasswordChecks(props.password, props.locale));
 .password-rules {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 18px;
+  align-items: start;
+  gap: 8px 18px;
   padding-top: 4px;
 }
 
@@ -58,15 +63,25 @@ const checks = computed(() => getPasswordChecks(props.password, props.locale));
 }
 
 .password-rule {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
   font-size: 0.78rem;
+  line-height: 1.35;
   color: var(--muted);
   transition: color 140ms ease;
 }
 
+.password-rule svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .password-rule.is-ok {
   color: var(--success);
+}
+
+.password-rule.is-invalid {
+  color: var(--danger);
 }
 </style>

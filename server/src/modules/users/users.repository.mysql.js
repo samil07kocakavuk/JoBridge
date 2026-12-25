@@ -98,6 +98,15 @@ async function updatePassword(id, passwordHash) {
   return findById(id);
 }
 
+async function updateName(id, name) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  await pool.execute(
+    'UPDATE users SET name = ?, updated_at = ? WHERE id = ?',
+    [name, timestamp, id]
+  );
+  return findById(id);
+}
+
 async function deleteAccount(id) {
   const connection = await pool.getConnection();
   try {
@@ -134,5 +143,6 @@ export const usersRepository = {
   findByEmailWithPassword,
   linkGoogleAccount,
   markEmailVerified,
+  updateName,
   updatePassword
 };

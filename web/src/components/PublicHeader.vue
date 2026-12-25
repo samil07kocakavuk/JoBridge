@@ -11,6 +11,10 @@ const props = defineProps({
 const loginLocation = computed(() =>
   props.redirect ? { name: 'login', query: { redirect: props.redirect } } : { name: 'login' }
 );
+const registerLocation = computed(() => ({
+  name: 'login',
+  query: props.redirect ? { mode: 'register', redirect: props.redirect } : { mode: 'register' }
+}));
 </script>
 
 <template>
@@ -23,7 +27,7 @@ const loginLocation = computed(() =>
       <div class="landing__nav-actions">
         <ThemeToggle />
         <router-link :to="loginLocation" class="btn btn--ghost">Giriş yap</router-link>
-        <router-link v-if="showRegister" :to="loginLocation" class="btn btn--primary">Hemen başla</router-link>
+        <router-link v-if="showRegister" :to="registerLocation" class="btn btn--primary">Hemen başla</router-link>
       </div>
     </div>
   </header>
