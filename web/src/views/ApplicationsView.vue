@@ -3,11 +3,13 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { listApplications, withdrawApplication } from '../api';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const loading = ref(true);
 const applications = ref([]);
 
@@ -49,7 +51,15 @@ async function load() {
   }
 }
 
+async function openMessages(application) {
+  if (!application?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
+  router.push({ name: 'messages', query: { applicationId: application.id } });
+}
+
 async function withdraw(application) {
+  if (!application?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Başvuruyu geri çekmek'))) return;
   try {
     await ElMessageBox.confirm('Başvuru geri çekilsin mi?', 'Başvuruyu geri çek', {
       type: 'warning'
@@ -63,7 +73,9 @@ async function withdraw(application) {
     ElMessage.success('Başvuru geri çekildi');
     await load();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   }
 }
 
@@ -241,7 +253,7 @@ onMounted(load);
                 v-if="application.job?.source === 'internal'"
                 type="button"
                 class="btn btn--sm"
-                @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+                @click="openMessages(application)"
               >
                 Mesaj
               </button>

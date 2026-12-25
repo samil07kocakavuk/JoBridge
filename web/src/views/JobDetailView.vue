@@ -18,6 +18,7 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useLocale } from '../composables/useLocale';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { formatRelativeDate } from '../composables/useDateFormat';
 import { useViewedJobs } from '../composables/useViewedJobs';
 import AtsCvPreviewModal from '../components/AtsCvPreviewModal.vue';
@@ -32,6 +33,7 @@ const route = useRoute();
 const router = useRouter();
 const { locale } = useLocale();
 const { markJobViewed } = useViewedJobs();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const job = ref(null);
 const loading = ref(true);
@@ -131,12 +133,14 @@ async function copyJobLink() {
   }
 }
 
-function messageEmployer() {
+async function messageEmployer() {
   if (!job.value?.id) return;
   if (!auth.isAuthenticated) {
     router.push({ name: 'login', query: { redirect: route.fullPath } });
     return;
   }
+  if (verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
   router.push({
     name: 'messages',
     query: application.value ? { applicationId: application.value.id } : { jobId: job.value.id }
@@ -194,18 +198,24 @@ async function loadCandidateState() {
 }
 
 async function apply() {
+  if (!job.value?.id || applying.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('İlana başvurmak'))) return;
   applying.value = true;
   try {
     application.value = await applyToJob(job.value.id, match.value?.cvId);
     ElMessage.success('Başvuru alındı');
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     applying.value = false;
   }
 }
 
 async function withdraw() {
+  if (!application.value?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Başvuruyu geri çekmek'))) return;
   try {
     await ElMessageBox.confirm('Başvuru geri çekilsin mi?', 'Başvuruyu geri çek', {
       type: 'warning'
@@ -219,11 +229,15 @@ async function withdraw() {
     ElMessage.success('Başvuru geri çekildi');
     await loadCandidateState();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   }
 }
 
 async function remove() {
+  if (!job.value?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('İlanı silmek'))) return;
   try {
     await ElMessageBox.confirm(`"${job.value.title}" silinsin mi?`, 'İlan sil', { type: 'warning' });
   } catch {
@@ -235,7 +249,9 @@ async function remove() {
     ElMessage.success('İlan silindi');
     router.push({ name: 'jobs' });
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   }
 }
 

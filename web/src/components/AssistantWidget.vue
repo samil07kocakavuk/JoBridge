@@ -4,10 +4,12 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const open = ref(false);
 const closing = ref(false);
@@ -200,7 +202,8 @@ function updateDraftSkills(draft, event) {
 }
 
 async function publishDraft(message) {
-  if (publishing.value) return;
+  if (publishing.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('İlanı yayınlamak'))) return;
   publishing.value = true;
   try {
     const draft = message.data.draft;
@@ -214,15 +217,16 @@ async function publishDraft(message) {
     await router.push({ name: 'job-detail', params: { id: job.id } });
     ElMessage.success('İlan yayınlandı');
   } catch (error) {
-    messages.value.push({ role: 'assistant', text: error.message });
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      messages.value.push({ role: 'assistant', text: error.message });
+    }
   } finally {
     publishing.value = false;
   }
 }
 
 async function executePlan(message) {
-
-  if (!message.plan?.id || confirming.value) return;
+  if (!message.plan?.id || confirming.value || verifyPromptOpen.value) return;
   const stepIndexes = message.plan.steps
     .map((step, index) => (step.selected === false ? null : index))
     .filter((index) => index !== null);
@@ -230,6 +234,7 @@ async function executePlan(message) {
     ElMessage.warning('En az bir işlem seç');
     return;
   }
+  if (!(await ensureVerifiedEmail('Asistan planını uygulamak'))) return;
   confirming.value = 'plan';
   try {
     const steps = message.plan.steps.map((step) => {
@@ -255,7 +260,9 @@ async function executePlan(message) {
       failed ? 'Plan kısmen uygulandı' : warned ? 'Plan uyarıyla uygulandı' : 'Plan uygulandı'
     );
   } catch (error) {
-    messages.value.push({ role: 'assistant', text: error.message });
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      messages.value.push({ role: 'assistant', text: error.message });
+    }
   } finally {
     confirming.value = '';
     await scrollToEnd();
@@ -517,11 +524,12 @@ function closeAssistant() {
 }
 
 function handleOutsidePointerDown(event) {
-  if (!open.value || closing.value) return;
+  if (!open.value || closing.value || verifyPromptOpen.value) return;
   const panel = panelRef.value;
   const fab = fabRef.value;
   const target = event?.target;
   if (!panel || !target) return;
+  if (target.closest?.('.verify-modal')) return;
   if (panel.contains(target) || (fab && fab.contains(target))) return;
   closeAssistant();
 }

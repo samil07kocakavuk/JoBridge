@@ -8,12 +8,14 @@ import {
   startTechnicalTest,
   submitTechnicalTest
 } from '../api';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import StatusPill from '../components/StatusPill.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const application = ref(null);
 const testState = ref('loading');
 const test = ref(null);
@@ -81,20 +83,27 @@ async function load() {
 }
 
 async function start() {
+  if (starting.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Teknik testi başlatmak'))) return;
   starting.value = true;
   try {
     applyResult(await startTechnicalTest(route.params.id));
     ElMessage.success('Test başladı');
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     starting.value = false;
   }
 }
 
 async function submit(auto = false) {
-  if (submitting.value) return;
-  if (!auto && !window.confirm('Testi göndermek istediğine emin misin?')) return;
+  if (submitting.value || (!auto && verifyPromptOpen.value)) return;
+  if (!auto) {
+    if (!(await ensureVerifiedEmail('Teknik testi göndermek'))) return;
+    if (!window.confirm('Testi göndermek istediğine emin misin?')) return;
+  }
 
   submitting.value = true;
   try {
@@ -108,7 +117,9 @@ async function submit(auto = false) {
     applyResult(await getTechnicalTest(route.params.id));
     ElMessage.success(`Test gönderildi: ${result.score}/100`);
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     submitting.value = false;
   }
