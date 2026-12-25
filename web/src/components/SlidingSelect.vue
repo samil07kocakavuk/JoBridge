@@ -1,5 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useLocale } from '../composables/useLocale';
+
+let nextSelectId = 0;
 
 const props = defineProps({
   modelValue: { type: [String, Number, Boolean], default: '' },
@@ -8,17 +11,22 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
   searchable: { type: Boolean, default: false },
+  clearable: { type: Boolean, default: false },
   searchPlaceholder: { type: String, default: 'Ara…' },
   ariaLabel: { type: String, default: '' }
 });
 
-const emit = defineEmits(['update:modelValue', 'change']);
+const emit = defineEmits(['update:modelValue', 'change', 'search']);
 
+const selectId = `sliding-select-${++nextSelectId}`;
+const { locale } = useLocale();
 const open = ref(false);
 const query = ref('');
+const highlightedIndex = ref(-1);
 const triggerRef = ref(null);
 const popoverRef = ref(null);
 const searchRef = ref(null);
+const optionRefs = ref([]);
 const popoverStyle = ref({});
 
 const normalizedOptions = computed(() =>
@@ -30,9 +38,10 @@ const normalizedOptions = computed(() =>
 );
 
 const filteredOptions = computed(() => {
-  const q = query.value.trim().toLocaleLowerCase('tr-TR');
+  const loc = locale.value === 'tr' ? 'tr-TR' : undefined;
+  const q = query.value.trim().toLocaleLowerCase(loc);
   if (!props.searchable || !q) return normalizedOptions.value;
-  return normalizedOptions.value.filter((opt) => opt.label.toLocaleLowerCase('tr-TR').includes(q));
+  return normalizedOptions.value.filter((opt) => opt.label.toLocaleLowerCase(loc).includes(q));
 });
 
 const selectedOption = computed(
@@ -41,6 +50,42 @@ const selectedOption = computed(
 
 const displayLabel = computed(() => selectedOption.value?.label || props.placeholder);
 const isPlaceholder = computed(() => !selectedOption.value || selectedOption.value.value === '');
+
+function firstEnabledIndex(list) {
+  return list.findIndex((opt) => !opt.disabled);
+}
+
+function lastEnabledIndex(list) {
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (!list[i].disabled) return i;
+  }
+  return -1;
+}
+
+function findNextEnabledIndex(start, delta) {
+  const list = filteredOptions.value;
+  if (!list.length) return -1;
+  let index = start;
+  for (let step = 0; step < list.length; step += 1) {
+    index = (index + delta + list.length) % list.length;
+    if (!list[index].disabled) return index;
+  }
+  return -1;
+}
+
+function scrollHighlightedIntoView(index) {
+  const el = optionRefs.value[index];
+  el?.scrollIntoView?.({ block: 'nearest' });
+}
+
+function setHighlight(index, focusOption = false) {
+  highlightedIndex.value = index;
+  if (index < 0) return;
+  scrollHighlightedIntoView(index);
+  if (focusOption && !props.searchable) {
+    optionRefs.value[index]?.focus?.({ preventScroll: true });
+  }
+}
 
 function updatePosition() {
   const trigger = triggerRef.value;
@@ -51,7 +96,9 @@ function updatePosition() {
   const spaceBelow = window.innerHeight - rect.bottom - margin;
   const openAbove = spaceBelow < 180 && rect.top > spaceBelow;
   const minW = Math.max(rect.width, 160);
-  const clampedLeft = Math.min(rect.left, Math.max(margin, window.innerWidth - minW - margin));
+  const maxW = Math.max(minW, Math.min(Math.max(rect.width, 520), window.innerWidth - margin * 2));
+  const popW = popoverRef.value ? Math.min(Math.max(popoverRef.value.offsetWidth, minW), maxW) : minW;
+  const clampedLeft = Math.max(margin, Math.min(rect.left, window.innerWidth - popW - margin));
 
   if (openAbove) {
     popoverStyle.value = {
@@ -59,7 +106,7 @@ function updatePosition() {
       left: `${clampedLeft}px`,
       bottom: `${window.innerHeight - rect.top + 6}px`,
       minWidth: `${minW}px`,
-      maxWidth: `min(340px, calc(100vw - 16px))`,
+      maxWidth: `calc(100vw - ${margin * 2}px)`,
       maxHeight: `${Math.min(maxPopH, rect.top - margin)}px`
     };
   } else {
@@ -68,27 +115,50 @@ function updatePosition() {
       left: `${clampedLeft}px`,
       top: `${rect.bottom + 6}px`,
       minWidth: `${minW}px`,
-      maxWidth: `min(340px, calc(100vw - 16px))`,
+      maxWidth: `calc(100vw - ${margin * 2}px)`,
       maxHeight: `${Math.min(maxPopH, spaceBelow)}px`
     };
   }
 }
 
-async function openMenu() {
+async function openMenu(initialKey = null) {
   if (props.disabled) return;
   open.value = true;
   query.value = '';
+  optionRefs.value = [];
   await nextTick();
   updatePosition();
+
+  const list = filteredOptions.value;
+  let initialIdx = list.findIndex((opt) => !opt.disabled && opt.value === props.modelValue);
+  if (initialKey === 'ArrowDown' || initialKey === 'Home') {
+    initialIdx = firstEnabledIndex(list);
+  } else if (initialKey === 'ArrowUp' || initialKey === 'End') {
+    initialIdx = lastEnabledIndex(list);
+  } else if (initialIdx < 0) {
+    initialIdx = firstEnabledIndex(list);
+  }
+
   if (props.searchable) {
+    highlightedIndex.value = initialIdx;
     await nextTick();
     searchRef.value?.focus();
+    if (initialIdx >= 0) scrollHighlightedIntoView(initialIdx);
+  } else {
+    await nextTick();
+    setHighlight(initialIdx, true);
   }
+  await nextTick();
+  updatePosition();
 }
 
-function closeMenu() {
+function closeMenu(restoreFocus = false) {
   open.value = false;
   query.value = '';
+  highlightedIndex.value = -1;
+  if (restoreFocus) {
+    nextTick(() => triggerRef.value?.focus());
+  }
 }
 
 function toggle() {
@@ -97,11 +167,27 @@ function toggle() {
 }
 
 async function choose(option) {
-  if (option.disabled) return;
+  if (!option || option.disabled) return;
   emit('update:modelValue', option.value);
   await nextTick();
   emit('change', option.value);
-  closeMenu();
+  closeMenu(true);
+}
+
+async function clearValue() {
+  if (props.disabled) return;
+  emit('update:modelValue', '');
+  await nextTick();
+  emit('change', '');
+  closeMenu(false);
+}
+
+function handleTriggerKeydown(event) {
+  if (props.disabled) return;
+  if (!open.value && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    openMenu(event.key);
+  }
 }
 
 function handleOutside(event) {
@@ -112,10 +198,55 @@ function handleOutside(event) {
 }
 
 function handleKeydown(event) {
-  if (open.value && event.key === 'Escape') {
+  if (!open.value) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
     event.stopPropagation();
-    closeMenu();
-    triggerRef.value?.focus();
+    closeMenu(true);
+    return;
+  }
+  if (event.key === 'Tab') {
+    closeMenu(false);
+    return;
+  }
+  const list = filteredOptions.value;
+  if (!list.length) return;
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    const start = highlightedIndex.value < 0 ? -1 : highlightedIndex.value;
+    setHighlight(findNextEnabledIndex(start, 1), true);
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    const start = highlightedIndex.value < 0 ? 0 : highlightedIndex.value;
+    setHighlight(findNextEnabledIndex(start, -1), true);
+    return;
+  }
+  if (event.key === 'Home') {
+    if (props.searchable && document.activeElement === searchRef.value) return;
+    event.preventDefault();
+    setHighlight(firstEnabledIndex(list), true);
+    return;
+  }
+  if (event.key === 'End') {
+    if (props.searchable && document.activeElement === searchRef.value) return;
+    event.preventDefault();
+    setHighlight(lastEnabledIndex(list), true);
+    return;
+  }
+  if (event.key === 'Enter') {
+    const targetIdx = highlightedIndex.value >= 0 ? highlightedIndex.value : firstEnabledIndex(list);
+    if (
+      targetIdx >= 0 &&
+      (document.activeElement === searchRef.value ||
+        document.activeElement === triggerRef.value ||
+        popoverRef.value?.contains(document.activeElement))
+    ) {
+      event.preventDefault();
+      choose(list[targetIdx]);
+    }
   }
 }
 
@@ -125,15 +256,37 @@ function handleViewportChange(event) {
   updatePosition();
 }
 
+watch(query, (nextQuery) => {
+  if (!open.value) return;
+  emit('search', nextQuery);
+  highlightedIndex.value = firstEnabledIndex(filteredOptions.value);
+});
+
+watch(filteredOptions, async (list) => {
+  if (!open.value) return;
+  optionRefs.value = [];
+  if (!list.length) {
+    highlightedIndex.value = -1;
+  } else if (query.value.trim()) {
+    highlightedIndex.value = firstEnabledIndex(list);
+  } else if (highlightedIndex.value < 0 || highlightedIndex.value >= list.length || list[highlightedIndex.value]?.disabled) {
+    highlightedIndex.value = firstEnabledIndex(list);
+  }
+  await nextTick();
+  updatePosition();
+});
+
 watch(open, (isOpen) => {
   if (typeof document === 'undefined') return;
   if (isOpen) {
     document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('click', handleOutside);
     window.addEventListener('keydown', handleKeydown);
     window.addEventListener('resize', handleViewportChange);
     window.addEventListener('scroll', handleViewportChange, true);
   } else {
     document.removeEventListener('mousedown', handleOutside);
+    document.removeEventListener('click', handleOutside);
     window.removeEventListener('keydown', handleKeydown);
     window.removeEventListener('resize', handleViewportChange);
     window.removeEventListener('scroll', handleViewportChange, true);
@@ -141,8 +294,10 @@ watch(open, (isOpen) => {
 });
 
 onBeforeUnmount(() => {
+  open.value = false;
   if (typeof document === 'undefined') return;
   document.removeEventListener('mousedown', handleOutside);
+  document.removeEventListener('click', handleOutside);
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('resize', handleViewportChange);
   window.removeEventListener('scroll', handleViewportChange, true);
@@ -150,33 +305,52 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button
-    ref="triggerRef"
-    type="button"
-    class="sliding-select__trigger"
-    :class="{ 'is-open': open, 'is-compact': compact, 'is-placeholder': isPlaceholder }"
-    :disabled="disabled"
-    :aria-label="ariaLabel || displayLabel"
-    :aria-expanded="open"
-    aria-haspopup="listbox"
-    @click="toggle"
-  >
-    <span class="sliding-select__value">{{ displayLabel }}</span>
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="sliding-select__chevron"
-      aria-hidden="true"
+  <div class="sliding-select__control">
+    <button
+      ref="triggerRef"
+      type="button"
+      class="sliding-select__trigger"
+      :class="{
+        'is-open': open,
+        'is-compact': compact,
+        'is-placeholder': isPlaceholder,
+        'has-clear': clearable && !isPlaceholder && !disabled
+      }"
+      :disabled="disabled"
+      :aria-label="ariaLabel || displayLabel"
+      :aria-expanded="open"
+      :aria-controls="open ? `${selectId}-listbox` : undefined"
+      aria-haspopup="listbox"
+      @click="toggle"
+      @keydown="handleTriggerKeydown"
     >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  </button>
+      <span class="sliding-select__value">{{ displayLabel }}</span>
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="sliding-select__chevron"
+        aria-hidden="true"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+    <button
+      v-if="clearable && !isPlaceholder && !disabled"
+      type="button"
+      class="sliding-select__clear"
+      aria-label="Temizle"
+      title="Temizle"
+      @click.stop="clearValue"
+    >
+      ×
+    </button>
+  </div>
 
   <Teleport to="body">
     <Transition name="sliding-select-pop">
@@ -194,24 +368,31 @@ onBeforeUnmount(() => {
             type="search"
             class="sliding-select__search-input"
             :placeholder="searchPlaceholder"
-            @keydown.esc.stop="closeMenu"
+            :aria-controls="`${selectId}-listbox`"
+            :aria-activedescendant="highlightedIndex >= 0 ? `${selectId}-opt-${highlightedIndex}` : undefined"
+            @keydown.esc.stop.prevent="closeMenu(true)"
           />
         </div>
         <div
+          :id="`${selectId}-listbox`"
           v-sliding-menu="{ selector: '.sliding-select__option', radius: '10px' }"
           class="sliding-select__list"
           role="listbox"
+          :aria-label="ariaLabel || placeholder"
         >
           <p v-if="!filteredOptions.length" class="sliding-select__empty">Sonuç bulunamadı</p>
           <button
-            v-for="option in filteredOptions"
+            v-for="(option, idx) in filteredOptions"
+            :id="`${selectId}-opt-${idx}`"
             :key="String(option.value)"
+            :ref="(el) => { if (el) optionRefs[idx] = el; }"
             type="button"
             role="option"
             :disabled="option.disabled"
             :aria-selected="option.value === modelValue"
             class="sliding-select__option"
-            :class="{ 'is-selected': option.value === modelValue }"
+            :class="{ 'is-selected': option.value === modelValue, 'is-highlighted': idx === highlightedIndex }"
+            @mouseenter="highlightedIndex = idx"
             @click="choose(option)"
           >
             <span class="sliding-select__option-label">{{ option.label }}</span>

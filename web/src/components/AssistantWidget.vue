@@ -6,10 +6,12 @@ import { ElMessage } from 'element-plus';
 import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob, getProfile, updateProfile, updateProfileSkills } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import { useLocale } from '../composables/useLocale';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { t } = useLocale();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const open = ref(false);
@@ -588,7 +590,7 @@ async function applyProfileSuggestions(message) {
     });
     ElMessage.success('Profil güncellendi');
   } catch (error) {
-    messages.value.push({ role: 'assistant', text: error?.message || 'Profil güncellenemedi' });
+    messages.value.push({ role: 'assistant', text: error?.message || 'Profil güncellendi' });
   } finally {
     applyingProfile.value = false;
     await scrollToEnd();
@@ -851,7 +853,7 @@ onBeforeUnmount(() => {
       ref="fabRef"
       type="button"
       class="assistant__fab"
-      aria-label="JoBot'u aç"
+      :aria-label="t('ui.jobot_u_ac_slof')"
       @click="openAssistant"
     >
       <span ref="fabBrandRef" class="assistant__brand assistant__fab-brand">
@@ -870,7 +872,7 @@ onBeforeUnmount(() => {
       </span>
     </button>
 
-    <section v-else ref="panelRef" class="assistant__panel" :class="{ 'is-closing': closing }" aria-label="JoBot">
+    <section v-else ref="panelRef" class="assistant__panel" :class="{ 'is-closing': closing }" :aria-label="t('ui.jobot_16p3')">
       <header class="assistant__head">
         <div class="assistant__head-left">
           <div ref="headBrandRef" class="assistant__brand assistant__head-brand">
@@ -889,7 +891,7 @@ onBeforeUnmount(() => {
           </div>
           <span class="assistant__head-context">{{ contextLabel }}</span>
         </div>
-        <button type="button" class="assistant__close" aria-label="Kapat" @click="closeAssistant">
+        <button type="button" class="assistant__close" :aria-label="t('common.close')" @click="closeAssistant">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 6 6 18" />
             <path d="m6 6 12 12" />
@@ -1176,11 +1178,11 @@ onBeforeUnmount(() => {
 
           <div v-if="message.data?.type === 'job_draft'" class="assistant__form">
             <label>
-              <span>Başlık</span>
+              <span>{{ t('ui.baslik_wwln') }}</span>
               <input v-model="message.data.draft.title" class="input" />
             </label>
             <label>
-              <span>Şirket</span>
+              <span>{{ t('ui.sirket_pbd2') }}</span>
               <input v-model="message.data.draft.company" class="input" />
             </label>
             <div class="assistant__form-grid">
@@ -1206,7 +1208,7 @@ onBeforeUnmount(() => {
               />
             </label>
             <label>
-              <span>Açıklama</span>
+              <span>{{ t('ui.aciklama_bs7z') }}</span>
               <textarea v-model="message.data.draft.description" class="textarea" rows="4"></textarea>
             </label>
             <button type="button" class="btn btn--sm btn--accent" :disabled="publishing" @click="publishDraft(message)">
@@ -1335,11 +1337,11 @@ onBeforeUnmount(() => {
                 ></textarea>
                 <div v-if="['schedule_interview', 'reschedule_interview'].includes(step.tool)" class="assistant__plan-times">
                   <label>
-                    <span>Başlangıç</span>
+                    <span>{{ t('ui.baslangic_1ow7') }}</span>
                     <input v-model="step.startLocal" type="datetime-local" class="input" />
                   </label>
                   <label>
-                    <span>Bitiş</span>
+                    <span>{{ t('ui.bitis_127x') }}</span>
                     <input v-model="step.endLocal" type="datetime-local" class="input" />
                   </label>
                 </div>
@@ -1360,7 +1362,7 @@ onBeforeUnmount(() => {
                 :disabled="Boolean(confirming)"
                 @click="cancelPlan(message)"
               >
-                Vazgeç
+                {{ t('account.cancel') }}
               </button>
             </div>
           </div>
@@ -1396,9 +1398,33 @@ onBeforeUnmount(() => {
 
       <form class="assistant__compose" @submit.prevent="send()">
         <input v-model="input" class="input" placeholder="Bir şey yaz…" :disabled="sending" />
-        <button type="submit" class="btn btn--accent" :disabled="sending || !input.trim()">Gönder</button>
+        <button type="submit" class="btn btn--accent" :disabled="sending || !input.trim()">{{ t('ui.gonder_11fg') }}</button>
       </form>
       </div>
     </section>
   </div>
 </template>
+
+<style scoped>
+.assistant__head {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.assistant__head-context {
+  color: rgba(255, 255, 255, 0.94);
+  border-left-color: rgba(255, 255, 255, 0.42);
+}
+
+.assistant__content {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.assistant__messages {
+  min-height: 0;
+}
+</style>

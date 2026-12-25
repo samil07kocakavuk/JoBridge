@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   completeEmailVerification,
@@ -99,6 +100,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown);
   clearSuccessTimer();
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -118,7 +121,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="verify-modal__close"
-            aria-label="Kapat"
+            :aria-label="t('common.close')"
             :disabled="verifying"
             @click="handleClose"
           >
@@ -147,7 +150,7 @@ onBeforeUnmount(() => {
 .verify-modal {
   position: fixed;
   inset: 0;
-  z-index: 1500;
+  z-index: 2100;
   display: grid;
   place-items: center;
   padding: 20px;

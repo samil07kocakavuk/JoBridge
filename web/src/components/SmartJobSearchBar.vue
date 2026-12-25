@@ -1,6 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useJobSearchHistory } from '../composables/useJobSearchHistory';
+import { useLocale } from '../composables/useLocale';
+
+let nextSearchBarId = 0;
 
 const props = defineProps({
   modelValue: { type: String, default: undefined },
@@ -19,8 +22,11 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'search']);
 
+const listboxId = `smart-search-history-${++nextSearchBarId}`;
+const { locale } = useLocale();
 const localQuery = ref('');
 const searchFocus = ref(false);
+const activeHistoryIndex = ref(-1);
 const searchCapsuleRef = ref(null);
 
 const { searchHistory, saveSearchHistory, removeSearchHistoryItem } = useJobSearchHistory();
@@ -37,13 +43,25 @@ const queryValue = computed({
 });
 
 const filteredHistory = computed(() => {
-  const q = queryValue.value.trim().toLocaleLowerCase('tr-TR');
+  const loc = locale.value === 'tr' ? 'tr-TR' : undefined;
+  const q = queryValue.value.trim().toLocaleLowerCase(loc);
   if (!q) return searchHistory.value;
-  return searchHistory.value.filter((item) => item.toLocaleLowerCase('tr-TR').includes(q));
+  return searchHistory.value.filter((item) => item.toLocaleLowerCase(loc).includes(q));
 });
 
-function submitSearch() {
+watch(filteredHistory, (items) => {
+  if (!items.length || activeHistoryIndex.value >= items.length) {
+    activeHistoryIndex.value = -1;
+  }
+});
+
+function closeSuggestions() {
   searchFocus.value = false;
+  activeHistoryIndex.value = -1;
+}
+
+function submitSearch() {
+  closeSuggestions();
   const clean = queryValue.value.trim();
   if (clean) saveSearchHistory(clean);
   emit('search', clean);
@@ -51,23 +69,84 @@ function submitSearch() {
 
 function selectSuggestion(item) {
   queryValue.value = item;
-  searchFocus.value = false;
+  closeSuggestions();
   saveSearchHistory(item);
   emit('search', item);
 }
 
+function onInputFocus() {
+  searchFocus.value = true;
+}
+
+function onInputBlur(event) {
+  const nextTarget = event?.relatedTarget;
+  if (nextTarget && searchCapsuleRef.value?.contains(nextTarget)) return;
+  closeSuggestions();
+}
+
+function onInputKeydown(event) {
+  const list = filteredHistory.value;
+  if (event.key === 'Escape') {
+    if (searchFocus.value) {
+      event.preventDefault();
+      closeSuggestions();
+    }
+    return;
+  }
+  if (!list.length) return;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    searchFocus.value = true;
+    activeHistoryIndex.value = (activeHistoryIndex.value + 1) % list.length;
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    searchFocus.value = true;
+    activeHistoryIndex.value =
+      activeHistoryIndex.value <= 0 ? list.length - 1 : activeHistoryIndex.value - 1;
+    return;
+  }
+  if (event.key === 'Home' && searchFocus.value) {
+    event.preventDefault();
+    activeHistoryIndex.value = 0;
+    return;
+  }
+  if (event.key === 'End' && searchFocus.value) {
+    event.preventDefault();
+    activeHistoryIndex.value = list.length - 1;
+    return;
+  }
+  if (event.key === 'Enter' && searchFocus.value && activeHistoryIndex.value >= 0) {
+    const chosen = list[activeHistoryIndex.value];
+    if (chosen !== undefined) {
+      event.preventDefault();
+      selectSuggestion(chosen);
+    }
+  }
+}
+
 function handleDocumentMouseDown(event) {
   if (searchFocus.value && searchCapsuleRef.value && !searchCapsuleRef.value.contains(event.target)) {
-    searchFocus.value = false;
+    closeSuggestions();
+  }
+}
+
+function handleDocumentKeydown(event) {
+  if (event.key === 'Escape' && searchFocus.value) {
+    event.preventDefault();
+    closeSuggestions();
   }
 }
 
 onMounted(() => {
   document.addEventListener('mousedown', handleDocumentMouseDown);
+  document.addEventListener('keydown', handleDocumentKeydown);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', handleDocumentMouseDown);
+  document.removeEventListener('keydown', handleDocumentKeydown);
 });
 </script>
 
@@ -102,9 +181,16 @@ onBeforeUnmount(() => {
           v-model="queryValue"
           class="search-capsule__input"
           type="search"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="Boolean(searchFocus && filteredHistory.length)"
+          :aria-controls="listboxId"
+          :aria-activedescendant="activeHistoryIndex >= 0 ? `${listboxId}-opt-${activeHistoryIndex}` : undefined"
           :aria-label="ariaLabel"
           :placeholder="placeholder"
-          @focus="searchFocus = true"
+          @focus="onInputFocus"
+          @blur="onInputBlur"
+          @keydown="onInputKeydown"
         />
       </label>
 
@@ -116,41 +202,55 @@ onBeforeUnmount(() => {
     <Transition name="jf-pop">
       <div
         v-if="searchFocus && filteredHistory.length"
+        :id="listboxId"
         v-sliding-menu="{ selector: '.search-history-row', radius: '10px' }"
         class="search-history-popover"
+        role="listbox"
+        aria-label="Son aramalar"
         @mousedown.prevent
+        @keydown.escape.prevent="closeSuggestions"
       >
         <div class="search-history-popover__head">
           <span class="small muted">Son aramalar</span>
         </div>
         <div
-          v-for="item in filteredHistory"
+          v-for="(item, index) in filteredHistory"
           :key="item"
           class="search-history-row"
-          @click="selectSuggestion(item)"
+          :class="{ 'is-active': index === activeHistoryIndex }"
         >
-          <span class="search-history-row__text">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <polyline points="12 7 12 12 15 14" />
-            </svg>
-            <span>{{ item }}</span>
-          </span>
+          <button
+            :id="`${listboxId}-opt-${index}`"
+            type="button"
+            role="option"
+            :aria-selected="index === activeHistoryIndex"
+            class="search-history-row__btn"
+            @mouseenter="activeHistoryIndex = index"
+            @click="selectSuggestion(item)"
+          >
+            <span class="search-history-row__text">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+              <span>{{ item }}</span>
+            </span>
+          </button>
           <button
             type="button"
             class="search-history-row__del"
-            aria-label="Arama geçmişinden kaldır"
-            @click.stop="removeSearchHistoryItem(item)"
+            :aria-label="`${item} aramasını geçmişten kaldır`"
+            @click="removeSearchHistoryItem(item)"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 6 6 18" />
@@ -212,20 +312,37 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
   min-height: 34px;
   border-radius: var(--radius-control-sm);
-  cursor: pointer;
   transition: background 140ms ease;
 }
 
-.search-history-row:hover {
+.search-history-row:hover,
+.search-history-row.is-active {
   background: var(--surface-2);
 }
 
 .search-history-popover.sliding-menu-host > .search-history-row:hover {
   background: transparent;
+}
+
+.search-history-popover.sliding-menu-host > .search-history-row.is-active {
+  background: var(--surface-2);
+}
+
+.search-history-row__btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
 .search-history-row__text {
@@ -236,6 +353,12 @@ onBeforeUnmount(() => {
   font-size: 0.86rem;
   line-height: 1.25;
   color: var(--ink);
+}
+
+.search-history-row__text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-history-row__text svg {

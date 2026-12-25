@@ -1,12 +1,28 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { usersRepository } from '../users/users.repository.js';
 import { profileService } from '../profile/profile.service.js';
 import { cvRepository } from '../cv/cv.repository.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 
-const FONT_REGULAR = '/usr/share/fonts/TTF/DejaVuSans.ttf';
-const FONT_BOLD = '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const bundledFontsDir = path.resolve(here, '../../../assets/fonts');
+
+function resolveFontPath(bundledName, systemFallbacks) {
+  const candidates = [path.join(bundledFontsDir, bundledName), ...systemFallbacks];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+const FONT_REGULAR = resolveFontPath('DejaVuSans.ttf', [
+  '/usr/share/fonts/TTF/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+]);
+const FONT_BOLD = resolveFontPath('DejaVuSans-Bold.ttf', [
+  '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+]);
 
 function safeText(value) {
   if (value === null || value === undefined || value === '') return '—';
@@ -21,13 +37,11 @@ function buildPdfBuffer(buildFn) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const hasRegular = fs.existsSync(FONT_REGULAR);
-    const hasBold = fs.existsSync(FONT_BOLD);
-    if (hasRegular) doc.registerFont('Body', FONT_REGULAR);
-    if (hasBold) doc.registerFont('Heading', FONT_BOLD);
+    if (FONT_REGULAR) doc.registerFont('Body', FONT_REGULAR);
+    if (FONT_BOLD) doc.registerFont('Heading', FONT_BOLD);
 
-    const regularFont = hasRegular ? 'Body' : 'Helvetica';
-    const boldFont = hasBold ? 'Heading' : 'Helvetica-Bold';
+    const regularFont = FONT_REGULAR ? 'Body' : 'Helvetica';
+    const boldFont = FONT_BOLD ? 'Heading' : 'Helvetica-Bold';
 
     buildFn(doc, { regularFont, boldFont });
     doc.end();

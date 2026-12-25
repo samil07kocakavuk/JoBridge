@@ -126,14 +126,22 @@ export async function getJob(id) {
   return job;
 }
 
-async function resolveEmployerCompanyName(employerId, fallbackCompany = '') {
+async function resolveEmployerCompany(employerId, fallbackCompany = '') {
   try {
     const company = await getMyCompany(employerId);
-    if (company?.name?.trim()) return company.name.trim();
+    if (company?.id || company?.name?.trim()) {
+      return {
+        id: company.id ?? null,
+        name: company.name?.trim() || String(fallbackCompany ?? '').trim() || 'Şirketim'
+      };
+    }
   } catch {
     // Fallback gracefully in isolated/memory test runs.
   }
-  return String(fallbackCompany ?? '').trim() || 'Şirketim';
+  return {
+    id: null,
+    name: String(fallbackCompany ?? '').trim() || 'Şirketim'
+  };
 }
 
 function normalizeWorkplacePayload(input, fallbackCity = '') {
@@ -179,21 +187,23 @@ function normalizeWorkplacePayload(input, fallbackCity = '') {
 
 export async function createJob(employerId, input) {
   const timestamp = now();
-  const lockedCompany = await resolveEmployerCompanyName(employerId, input.company);
+  const employerCompany = await resolveEmployerCompany(employerId, input.company);
   const resolvedLocation = normalizeWorkplacePayload(input, input.city ?? '');
   const job = {
     id: crypto.randomUUID(),
     source: 'internal',
     externalId: null,
     employerId,
+    companyId: employerCompany.id,
     title: input.title,
-    company: lockedCompany,
+    company: employerCompany.name,
     city: resolvedLocation.city,
     workplaceAddress: resolvedLocation.workplaceAddress,
     description: input.description ?? '',
     snippet: input.description ?? '',
     salary: input.salary ?? '',
     employmentType: input.employmentType ?? '',
+    openings: Math.max(1, Number(input.openings ?? 1)),
     url: '',
     postedAt: timestamp,
     skills: input.skills ?? [],
@@ -217,7 +227,11 @@ export async function updateJob(employerId, id, patch) {
   }
 
   const nextPatch = { ...patch, updatedAt: now() };
-  nextPatch.company = await resolveEmployerCompanyName(employerId, job.company || patch.company);
+  const employerCompany = await resolveEmployerCompany(employerId, job.company || patch.company);
+  nextPatch.company = employerCompany.name;
+  if (employerCompany.id != null) {
+    nextPatch.companyId = employerCompany.id;
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'workplaceAddress')) {
     const resolvedLocation = normalizeWorkplacePayload(patch, patch.city ?? job.city ?? '');
     nextPatch.city = resolvedLocation.city;

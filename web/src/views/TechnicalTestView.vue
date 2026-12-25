@@ -1,7 +1,8 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   getApplication,
   getTechnicalTest,
@@ -9,6 +10,7 @@ import {
   submitTechnicalTest
 } from '../api';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import EmptyState from '../components/EmptyState.vue';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -18,6 +20,7 @@ const router = useRouter();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const application = ref(null);
 const testState = ref('loading');
+const loadError = ref('');
 const test = ref(null);
 const questions = ref([]);
 const attempts = ref(0);
@@ -39,6 +42,26 @@ const answeredCount = computed(
   () => questions.value.filter((question) => (answers[question.id] ?? '').trim() !== '').length
 );
 
+const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+
+function optionKey(option, idx) {
+  const match = String(option ?? '').trim().match(/^([A-Da-d])[).:-]\s/);
+  if (match) return match[1].toUpperCase();
+  return OPTION_KEYS[idx] ?? String(idx + 1);
+}
+
+function normalizeAnswer(question) {
+  const raw = String(answers[question.id] ?? '');
+  return question.kind === 'single' ? raw.trim().toUpperCase() : raw;
+}
+
+function clearTimer() {
+  if (timer) {
+    window.clearInterval(timer);
+    timer = null;
+  }
+}
+
 function applyResult(result) {
   testState.value = result.state;
   test.value = result.test ?? null;
@@ -53,10 +76,11 @@ function applyResult(result) {
 
   if (result.state === 'in_progress' && result.test?.expiresAt) {
     tick();
-    if (!timer) timer = window.setInterval(tick, 1000);
-  } else if (timer) {
-    window.clearInterval(timer);
-    timer = null;
+    if (!timer && testState.value === 'in_progress' && remaining.value > 0) {
+      timer = window.setInterval(tick, 1000);
+    }
+  } else {
+    clearTimer();
   }
 }
 
@@ -64,11 +88,14 @@ function tick() {
   if (!test.value?.expiresAt) return;
   remaining.value = Math.max(0, Math.floor((new Date(test.value.expiresAt).getTime() - Date.now()) / 1000));
   if (remaining.value === 0 && testState.value === 'in_progress' && !submitting.value) {
+    clearTimer();
     submit(true);
   }
 }
 
 async function load() {
+  testState.value = 'loading';
+  loadError.value = '';
   try {
     const [applicationData, testData] = await Promise.all([
       getApplication(route.params.id),
@@ -77,14 +104,30 @@ async function load() {
     application.value = applicationData;
     applyResult(testData);
   } catch (error) {
-    ElMessage.error(error.message);
-    router.push({ name: 'applications' });
+    testState.value = 'error';
+    loadError.value = error?.message || 'Teknik test bulunamadı veya erişim iznin yok.';
+    ElMessage.error(loadError.value);
   }
 }
 
 async function start() {
   if (starting.value || verifyPromptOpen.value) return;
   if (!(await ensureVerifiedEmail('Teknik testi başlatmak'))) return;
+  if (attempts.value >= 1) {
+    try {
+      await ElMessageBox.confirm(
+        `${attempts.value}. test sonucunuz silinecektir ve yalnızca ${attempts.value + 1}. testiniz geçerli sayılacaktır. Devam etmek istiyor musunuz?`,
+        'Yeni teste başla',
+        {
+          confirmButtonText: 'Evet, yeni testi başlat',
+          cancelButtonText: 'Vazgeç',
+          type: 'warning'
+        }
+      );
+    } catch {
+      return;
+    }
+  }
   starting.value = true;
   try {
     applyResult(await startTechnicalTest(route.params.id));
@@ -102,7 +145,21 @@ async function submit(auto = false) {
   if (submitting.value || (!auto && verifyPromptOpen.value)) return;
   if (!auto) {
     if (!(await ensureVerifiedEmail('Teknik testi göndermek'))) return;
-    if (!window.confirm('Testi göndermek istediğine emin misin?')) return;
+    try {
+      await ElMessageBox.confirm(
+        'Cevapların kaydedilecek ve bu deneme tamamlanacak. Devam etmek istiyor musun?',
+        'Testi gönder',
+        {
+          confirmButtonText: 'Evet, gönder',
+          cancelButtonText: 'Vazgeç',
+          type: 'warning'
+        }
+      );
+    } catch {
+      return;
+    }
+  } else {
+    clearTimer();
   }
 
   submitting.value = true;
@@ -111,14 +168,24 @@ async function submit(auto = false) {
       route.params.id,
       questions.value.map((question) => ({
         questionId: question.id,
-        answer: answers[question.id] ?? ''
+        answer: normalizeAnswer(question)
       }))
     );
+    clearTimer();
     applyResult(await getTechnicalTest(route.params.id));
     ElMessage.success(`Test gönderildi: ${result.score}/100`);
   } catch (error) {
-    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
-      ElMessage.error(error.message);
+    if (error?.code === 'TEST_EXPIRED' || error?.code === 'TEST_NOT_FOUND' || error?.status === 400) {
+      clearTimer();
+      testState.value = 'expired';
+      try {
+        applyResult(await getTechnicalTest(route.params.id));
+      } catch {
+        // Keep expired state even if refresh fails.
+      }
+      ElMessage.warning(error?.message || 'Test süresi doldu.');
+    } else if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error?.message || 'Test gönderilemedi.');
     }
   } finally {
     submitting.value = false;
@@ -126,9 +193,9 @@ async function submit(auto = false) {
 }
 
 onMounted(load);
-onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer);
-});
+onBeforeUnmount(clearTimer);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -139,12 +206,12 @@ onBeforeUnmount(() => {
     >
       <template #actions>
         <button type="button" class="btn btn--ghost" @click="router.push({ name: 'applications' })">
-          Başvurular
+          {{ t('nav.applications') }}
         </button>
       </template>
     </PageHeader>
 
-    <div class="test-meta-line">
+    <div v-if="testState !== 'error'" class="test-meta-line">
       <span>{{ application?.job?.title || 'Başvuru' }}</span>
       <span v-if="application?.job?.company">{{ application.job.company }}</span>
       <span>Deneme {{ attempts }}/{{ maxAttempts }}</span>
@@ -156,12 +223,21 @@ onBeforeUnmount(() => {
       <div class="skeleton skeleton--row"></div>
     </div>
 
+    <EmptyState
+      v-else-if="testState === 'error'"
+      title="Teknik test bulunamadı"
+      :text="loadError || 'Bu başvuru için aktif bir teknik test bulunamadı veya erişim iznin yok.'"
+    >
+      <router-link to="/applications" class="btn btn--primary">Başvurulara dön</router-link>
+    </EmptyState>
+
     <div v-else-if="testState === 'not_started'" class="empty">
       <p class="empty__index">TEST</p>
       <h2>Hazır mısın?</h2>
       <p>
         {{ maxAttempts }} deneme hakkın var. Test yaklaşık 20 dakika sürer; süre bitince
-        cevaplar otomatik gönderilir. En iyi puanın işveren karnesinde görünür.
+        cevaplar otomatik gönderilir. Yeni bir deneme başlatırsan önceki test sonucun silinir ve
+        yalnızca son denemen geçerli sayılır.
       </p>
       <div class="empty__actions">
         <button type="button" class="btn btn--accent" :disabled="starting" @click="start">
@@ -227,12 +303,17 @@ onBeforeUnmount(() => {
 
           <div v-if="question.kind === 'single'" class="test-options">
             <label
-              v-for="option in question.options"
-              :key="option"
+              v-for="(option, optionIdx) in question.options"
+              :key="`${question.id}-${optionIdx}`"
               class="test-option"
-              :class="{ 'is-selected': answers[question.id] === option.slice(0, 1) }"
+              :class="{ 'is-selected': answers[question.id] === optionKey(option, optionIdx) }"
             >
-              <input v-model="answers[question.id]" type="radio" :value="option.slice(0, 1)" />
+              <input
+                v-model="answers[question.id]"
+                type="radio"
+                :name="`q-${question.id}`"
+                :value="optionKey(option, optionIdx)"
+              />
               <span>{{ option }}</span>
             </label>
           </div>

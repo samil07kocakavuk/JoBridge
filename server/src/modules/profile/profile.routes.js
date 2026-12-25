@@ -31,6 +31,7 @@ import { isGeminiConfigured } from '../../integrations/gemini/client.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(here, '../../..');
+const uploadsRoot = path.resolve(serverRoot, 'uploads');
 
 const router = Router();
 
@@ -393,7 +394,7 @@ function sendCvFileIfExists(res, cvRecord) {
     throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF CV bulunamadı', 404);
   }
   const absPath = path.resolve(serverRoot, filePath);
-  if (!absPath.startsWith(path.resolve(serverRoot, 'uploads')) || !fs.existsSync(absPath)) {
+  if (!absPath.startsWith(uploadsRoot + path.sep) || !fs.existsSync(absPath)) {
     throw new AppError('CV_FILE_NOT_FOUND', 'Yüklenmiş PDF dosyası diskte bulunamadı', 404);
   }
   const safeName = String(cvRecord.file.originalName || 'profile-cv.pdf').replace(/[^a-zA-Z0-9._-]/g, '-');
@@ -444,7 +445,6 @@ router.post(
       throw new AppError('NO_UPLOADED_CV', 'Önce en az bir PDF CV yükleyin', 400);
     }
 
-    const uploadsRoot = path.resolve(serverRoot, 'uploads');
     let processedCount = 0;
     let skippedCount = 0;
     const importedSummaries = [];
@@ -453,7 +453,7 @@ router.post(
       let fileObj = null;
       if (cvRecord?.file?.path) {
         const absPath = path.resolve(serverRoot, cvRecord.file.path);
-        if (absPath.startsWith(uploadsRoot) && fs.existsSync(absPath)) {
+        if (absPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(absPath)) {
           const buffer = fs.readFileSync(absPath);
           fileObj = {
             buffer,
@@ -599,7 +599,7 @@ router.delete(
 
     if (filePath) {
       const absPath = path.resolve(serverRoot, filePath);
-      if (absPath.startsWith(path.resolve(serverRoot, 'uploads'))) {
+      if (absPath.startsWith(uploadsRoot + path.sep)) {
         await fs.promises.unlink(absPath).catch(() => {});
       }
     }

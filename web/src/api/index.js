@@ -1,4 +1,4 @@
-import { apiFetch, getToken } from './client';
+import { apiFetch, clearToken, getToken } from './client';
 
 export function login(email, password, rememberMe = true) {
   return apiFetch('/auth/login', { method: 'POST', body: { email, password, rememberMe } });
@@ -36,6 +36,10 @@ export function updateMe(data) {
   return apiFetch('/auth/me', { method: 'PATCH', body: data });
 }
 
+export function requestAccountDeleteCode() {
+  return apiFetch('/auth/account/delete-code', { method: 'POST' });
+}
+
 export function deleteAccount(payload) {
   return apiFetch('/auth/account', { method: 'DELETE', body: payload });
 }
@@ -44,15 +48,8 @@ export function changePassword(payload) {
   return apiFetch('/auth/change-password', { method: 'POST', body: payload });
 }
 
-export async function downloadAccountDataPdf() {
-  const token = getToken();
-  const response = await fetch('/api/auth/export-data/pdf', {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
-  });
-  if (!response.ok) {
-    throw new Error('Veriler PDF olarak indirilemedi');
-  }
-  return response.blob();
+export function downloadAccountDataPdf() {
+  return fetchPdfBlob('/auth/export-data/pdf', {}, 'Veriler PDF olarak indirilemedi');
 }
 
 export function requestAccountDataEmail() {
@@ -94,20 +91,40 @@ export function listLocationCountries() {
   return apiFetch('/locations/countries');
 }
 
-export function listLocationRegions(country) {
-  return apiFetch(`/locations/regions?country=${encodeURIComponent(country)}`);
+export function listLocationRegions(country = '', q = '') {
+  const params = new URLSearchParams();
+  if (country) params.set('country', country);
+  if (q) params.set('q', q);
+  const qs = params.toString();
+  return apiFetch(`/locations/regions${qs ? `?${qs}` : ''}`);
 }
 
-export function listLocationCities(country, region) {
-  return apiFetch(
-    `/locations/cities?country=${encodeURIComponent(country)}&region=${encodeURIComponent(region)}`
-  );
+export function listLocationCities(country = '', region = '', q = '') {
+  const params = new URLSearchParams();
+  if (country) params.set('country', country);
+  if (region) params.set('region', region);
+  if (q) params.set('q', q);
+  const qs = params.toString();
+  return apiFetch(`/locations/cities${qs ? `?${qs}` : ''}`);
 }
 
-export function listLocationDistricts(country, city) {
-  return apiFetch(
-    `/locations/districts?country=${encodeURIComponent(country)}&city=${encodeURIComponent(city)}`
-  );
+export function listLocationDistricts(country = '', city = '', q = '') {
+  const params = new URLSearchParams();
+  if (country) params.set('country', country);
+  if (city) params.set('city', city);
+  if (q) params.set('q', q);
+  const qs = params.toString();
+  return apiFetch(`/locations/districts${qs ? `?${qs}` : ''}`);
+}
+
+export function resolveLocation({ country = '', region = '', city = '', district = '' } = {}) {
+  const params = new URLSearchParams();
+  if (country) params.set('country', country);
+  if (region) params.set('region', region);
+  if (city) params.set('city', city);
+  if (district) params.set('district', district);
+  const qs = params.toString();
+  return apiFetch(`/locations/resolve${qs ? `?${qs}` : ''}`);
 }
 
 export function searchLocationCities(q = '') {
@@ -197,14 +214,47 @@ export function getProfileCv() {
   return apiFetch('/profile/cv');
 }
 
-async function fetchPdfBlob(url, options = {}) {
-  const token = getToken();
+async function fetchPdfBlob(url, options = {}, fallbackMessage = 'PDF oluşturulamadı') {
   const headers = { ...(options.headers || {}) };
+  const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(url, { ...options, headers });
-  if (!response.ok) {
-    throw new Error('PDF oluşturulamadı');
+
+  let body = options.body;
+  if (body && !(body instanceof FormData) && typeof body === 'object') {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
   }
+
+  const normalizedPath = url.startsWith('/api') ? url.slice(4) : url;
+  const targetUrl = `/api${normalizedPath}`;
+  const response = await fetch(targetUrl, { ...options, headers, body });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const error = new Error(payload?.error?.message || fallbackMessage || `HTTP ${response.status}`);
+    error.status = response.status;
+    error.payload = payload;
+    error.code = payload?.error?.code || '';
+    if (response.status === 401 && token && getToken() === token) {
+      clearToken();
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    } else if (
+      response.status === 403 &&
+      payload?.error?.code === 'EMAIL_VERIFICATION_REQUIRED'
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('auth:email-verification-required', {
+          detail: {
+            path: normalizedPath,
+            message: payload?.error?.message || '',
+            code: payload?.error?.code
+          }
+        })
+      );
+    }
+    throw error;
+  }
+
   return response.blob();
 }
 
@@ -586,10 +636,6 @@ export function aiRecommendJobs(prompt) {
 
 export function aiAssistCv(cvId, prompt) {
   return apiFetch('/ai/cv/assist', { method: 'POST', body: { cvId, prompt } });
-}
-
-export function aiTailorCv(jobId, cvId) {
-  return apiFetch('/ai/cv/tailor', { method: 'POST', body: { jobId, cvId } });
 }
 
 export function aiRewriteMessage(text, tone = 'profesyonel') {

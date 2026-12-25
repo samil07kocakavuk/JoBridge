@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { httpUrlSchema } from '../../lib/validators.js';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format: YYYY-MM');
+
+const httpUrl = httpUrlSchema({ max: 500, schemeMessage: 'Only http:// or https:// URLs are allowed' });
 
 export const experienceSchema = z.object({
   company: z.string().min(1).max(200),
@@ -24,7 +27,7 @@ export const projectSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(4000).optional(),
   technologies: z.array(z.string().min(1).max(100)).max(50).optional(),
-  url: z.string().url().max(500).optional()
+  url: httpUrl.optional()
 });
 
 export const cvCreateSchema = z.object({

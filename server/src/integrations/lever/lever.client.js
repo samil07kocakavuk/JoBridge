@@ -1,5 +1,7 @@
 import { AppError } from '../../lib/errors.js';
+import { stripHtml } from '../../lib/formatters.js';
 import { extractSkills } from '../../lib/skills.js';
+import { cleanUrl } from '../../lib/validators.js';
 
 const BOARDS = [
   { token: 'trendyol', company: 'Trendyol', defaultCity: '' },
@@ -10,24 +12,11 @@ const BOARDS = [
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const cache = new Map();
 
-function stripHtml(value) {
-  return String(value ?? '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function isEmploymentType(value) {
   return /^(full.?time|part.?time|contract|intern(ship)?|temporary)$/i.test(String(value ?? '').trim());
 }
 
-function normalizeLeverJob(raw, board) {
+export function normalizeLeverJob(raw, board) {
   const title = stripHtml(raw?.text) || 'Untitled';
   const location = stripHtml(raw?.categories?.location);
   const commitment = stripHtml(raw?.categories?.commitment);
@@ -47,7 +36,7 @@ function normalizeLeverJob(raw, board) {
     snippet: description,
     salary: '',
     employmentType: commitment || (isEmploymentType(location) ? location : ''),
-    url: raw?.hostedUrl ?? '',
+    url: cleanUrl(raw?.hostedUrl) ?? '',
     postedAt: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : null,
     skills: extractSkills(`${title} ${description} ${team}`),
     status: 'open',

@@ -106,6 +106,74 @@
   color: #ffffff;
 }
 
+.btn--danger-solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+@media (hover: hover) {
+  .btn--danger-solid:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 85%, #000000);
+    border-color: color-mix(in srgb, var(--danger) 85%, #000000);
+    color: #ffffff;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+}
+
+.btn--icon-plain {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 140ms var(--ease);
+}
+
+.btn--icon-plain svg {
+  display: block;
+}
+
+@media (hover: hover) {
+  .btn--icon-plain:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+
+.btn--icon-plain:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.job-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.job-status-inline.is-open {
+  color: var(--success);
+}
+
+.job-status-inline__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
 .btn--sm {
   padding: 6px 11px;
   min-height: 31px;
@@ -303,6 +371,12 @@ textarea.input {
   background: var(--surface-2);
   color: var(--ink-2);
   border-color: var(--line);
+}
+
+.pill--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 
 /* Score Meter */
@@ -889,7 +963,7 @@ textarea.input {
 
 .assistant__panel {
   width: min(430px, calc(100vw - 28px));
-  height: min(620px, calc(100vh - 96px));
+  height: min(620px, calc(100dvh - 96px));
   display: flex;
   flex-direction: column;
   padding: 0 4px 4px;
@@ -1522,7 +1596,7 @@ html.dark .assistant__quick button.is-negative {
 .legal-modal__panel {
   position: relative;
   width: min(680px, 100%);
-  height: min(560px, 84vh);
+  height: min(560px, 84dvh);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -1751,6 +1825,13 @@ html.dark .assistant__quick button.is-negative {
   }
 }
 
+.sliding-select__control {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
 .sliding-select__trigger {
   width: 100%;
   min-height: 40px;
@@ -1770,6 +1851,36 @@ html.dark .assistant__quick button.is-negative {
   cursor: pointer;
   box-shadow: var(--shadow-xs);
   transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease), background-color 150ms var(--ease);
+}
+
+.sliding-select__trigger.has-clear {
+  padding-right: 52px;
+}
+
+.sliding-select__clear {
+  position: absolute;
+  right: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+@media (hover: hover) {
+  .sliding-select__clear:hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
 }
 
 .sliding-select__trigger.is-compact {
@@ -1879,8 +1990,14 @@ html.dark .assistant__quick button.is-negative {
   transition: color 140ms var(--ease);
 }
 
-.sliding-select__option:hover:not(:disabled) {
+.sliding-select__option:hover:not(:disabled),
+.sliding-select__option.is-highlighted:not(:disabled) {
   color: var(--ink);
+  background: var(--surface-2);
+}
+
+.sliding-select__list.sliding-menu-host > .sliding-select__option:hover:not(:disabled) {
+  background: transparent;
 }
 
 .sliding-select__option.is-selected {
@@ -1912,4 +2029,46 @@ html.dark .assistant__quick button.is-negative {
 .sliding-select-pop-leave-to {
   opacity: 0;
   transform: translateY(-4px) scale(0.97);
+}
+
+/* Shared Pop & Morph Dropdown Transitions */
+.jf-pop-enter-active,
+.jf-pop-leave-active {
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jf-pop-leave-active {
+  pointer-events: none;
+}
+
+.jf-pop-enter-from,
+.jf-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scaleY(0.82);
+}
+
+.jf-morph-enter-active,
+.jf-morph-leave-active {
+  overflow: hidden;
+  transition:
+    max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
+  max-height: 268px;
+}
+
+.jf-morph-enter-active .jf-popover__list,
+.jf-morph-leave-active .jf-popover__list {
+  transition: opacity 160ms ease;
+}
+
+.jf-morph-enter-from,
+.jf-morph-leave-to {
+  max-height: 33px;
+}
+
+.jf-morph-enter-from .jf-popover__list,
+.jf-morph-leave-to .jf-popover__list {
+  opacity: 0;
 }

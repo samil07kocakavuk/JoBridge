@@ -71,6 +71,7 @@ router.get(
 
 router.post(
   '/:id/block',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const result = await messagesService.blockConversationCandidate(req.user, req.params.id);
     res.json({ data: result });
@@ -79,6 +80,7 @@ router.post(
 
 router.delete(
   '/:id/block',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const result = await messagesService.unblockConversationCandidate(req.user, req.params.id);
     res.json({ data: result });

@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { httpUrlSchema, optionalHttpUrlSchema } from '../../lib/validators.js';
 
-const optionalUrl = z
-  .union([z.string().trim().url('Geçerli bir URL gir').max(500), z.literal(''), z.null()])
-  .optional();
+const optionalUrl = optionalHttpUrlSchema({ max: 500 });
 
 export const companyAddressItemSchema = z.object({
   id: z.string().trim().min(1).max(80).optional(),
@@ -47,7 +46,7 @@ export const companyUpdateSchema = z.object({
     .array(
       z.object({
         label: z.string().trim().min(1, 'Platform adı gerekli').max(60),
-        url: z.string().trim().url('Geçerli bir URL gir').max(500)
+        url: httpUrlSchema({ max: 500 })
       })
     )
     .max(20)

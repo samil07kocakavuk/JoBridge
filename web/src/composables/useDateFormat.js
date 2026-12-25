@@ -207,6 +207,40 @@ export function useDateFormat() {
     return formatDate(parsed);
   }
 
+  function formatSmartDayLabel(value) {
+    if (!value) return '—';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '—';
+
+    const tz = timezone.value;
+    const intlLocale = INTL_LOCALES[locale.value] || 'tr-TR';
+    const targetParts = extractDateParts(parsed, tz, intlLocale);
+    const todayParts = extractDateParts(new Date(), tz, intlLocale);
+    if (!targetParts || !todayParts) return formatDate(parsed);
+
+    const targetUtcMs = Date.UTC(Number(targetParts.yyyy), Number(targetParts.mm) - 1, Number(targetParts.dd));
+    const todayUtcMs = Date.UTC(Number(todayParts.yyyy), Number(todayParts.mm) - 1, Number(todayParts.dd));
+    const diffDays = Math.round((todayUtcMs - targetUtcMs) / 86400000);
+    const rtf = new Intl.RelativeTimeFormat(intlLocale, { numeric: 'auto' });
+
+    if (diffDays === 0) {
+      const label = rtf.format(0, 'day');
+      return label.charAt(0).toLocaleUpperCase(intlLocale) + label.slice(1);
+    }
+    if (diffDays === 1) {
+      const label = rtf.format(-1, 'day');
+      return label.charAt(0).toLocaleUpperCase(intlLocale) + label.slice(1);
+    }
+    if (diffDays >= 2 && diffDays <= 6) {
+      const weekday = new Intl.DateTimeFormat(intlLocale, {
+        timeZone: tz,
+        weekday: 'long'
+      }).format(parsed);
+      return weekday.charAt(0).toLocaleUpperCase(intlLocale) + weekday.slice(1);
+    }
+    return formatDate(parsed);
+  }
+
   const dateFormatOptions = computed(() => {
     const isTr = locale.value === 'tr';
     return [
@@ -227,7 +261,8 @@ export function useDateFormat() {
     formatTime,
     getMessageDayKey,
     formatMessageDayDivider,
-    formatConversationDate
+    formatConversationDate,
+    formatSmartDayLabel
   };
 }
 

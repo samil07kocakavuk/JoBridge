@@ -784,3 +784,96 @@ test('issueAuthToken and POST /api/auth/login respect rememberMe lifetime', asyn
   assert.equal(longLogin.json?.data?.rememberMe, true);
   assert.equal(decodeExpDeltaSeconds(longLogin.json?.data?.token), 30 * 24 * 3600);
 });
+
+test('DELETE /api/auth/account requires current password for password accounts and OTP for Google-only accounts', async (t) => {
+  const passwordHash = await bcrypt.hash('Test1234!', 10);
+  const pwdUser = {
+    id: 'del-pwd-1',
+    email: 'delpwd@example.com',
+    role: 'candidate',
+    name: 'Del Password',
+    passwordHash,
+    isActive: true,
+    emailVerified: true,
+    authProvider: 'password',
+    hasPassword: true
+  };
+  const googleUser = {
+    id: 'del-google-1',
+    email: 'delgoogle@example.com',
+    role: 'candidate',
+    name: 'Del Google',
+    passwordHash: null,
+    isActive: true,
+    emailVerified: true,
+    authProvider: 'google',
+    hasPassword: false
+  };
+
+  let deletedIds = [];
+  t.mock.method(usersRepository, 'findById', async (id) => {
+    if (id === pwdUser.id) return pwdUser;
+    if (id === googleUser.id) return googleUser;
+    return null;
+  });
+  t.mock.method(usersRepository, 'findByEmailWithPassword', async (email) => {
+    if (email === pwdUser.email) return pwdUser;
+    if (email === googleUser.email) return googleUser;
+    return null;
+  });
+  t.mock.method(usersRepository, 'deleteAccount', async (id) => {
+    deletedIds.push(id);
+  });
+
+  const srv = await startTestApp((app) => {
+    app.use('/api/auth', authRoutes);
+  });
+  t.after(() => srv.close());
+
+  const pwdToken = issueAuthToken(pwdUser);
+  const googleToken = issueAuthToken(googleUser);
+
+  // Missing password -> 400
+  const missingPwd = await requestJson(srv.baseUrl, '/api/auth/account', {
+    method: 'DELETE',
+    token: pwdToken,
+    body: {}
+  });
+  assert.equal(missingPwd.status, 400);
+  assert.equal(missingPwd.json?.error?.code, 'PASSWORD_REQUIRED');
+
+  // Wrong password -> 401
+  const wrongPwd = await requestJson(srv.baseUrl, '/api/auth/account', {
+    method: 'DELETE',
+    token: pwdToken,
+    body: { password: 'WrongPassword1!' }
+  });
+  assert.equal(wrongPwd.status, 401);
+  assert.equal(wrongPwd.json?.error?.code, 'INVALID_PASSWORD');
+
+  // Password account cannot request delete-code
+  const pwdCodeReq = await requestJson(srv.baseUrl, '/api/auth/account/delete-code', {
+    method: 'POST',
+    token: pwdToken
+  });
+  assert.equal(pwdCodeReq.status, 400);
+  assert.equal(pwdCodeReq.json?.error?.code, 'PASSWORD_REAUTH_REQUIRED');
+
+  // Correct password -> 204
+  const okPwd = await requestJson(srv.baseUrl, '/api/auth/account', {
+    method: 'DELETE',
+    token: pwdToken,
+    body: { password: 'Test1234!' }
+  });
+  assert.equal(okPwd.status, 204);
+  assert.deepEqual(deletedIds, [pwdUser.id]);
+
+  // Google-only account without code -> 400 INVALID_DELETE_CODE
+  const missingCode = await requestJson(srv.baseUrl, '/api/auth/account', {
+    method: 'DELETE',
+    token: googleToken,
+    body: {}
+  });
+  assert.equal(missingCode.status, 400);
+  assert.equal(missingCode.json?.error?.code, 'INVALID_DELETE_CODE');
+});

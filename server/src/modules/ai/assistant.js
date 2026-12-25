@@ -108,6 +108,7 @@ function toAssistantData(tool, result, args) {
   if (tool === 'navigate') return { type: 'navigation', path: result.path };
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
+  if (tool === 'get_my_profile') return { type: 'profile', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
   if (tool === 'search_authors') return { type: 'academic_authors', authors: Array.isArray(result) ? result : [] };
@@ -293,6 +294,22 @@ export async function cancelAssistantPlan(user, planId) {
 }
 
 export async function executeAssistantPlan(user, { planId, stepIndexes = [] } = {}) {
+  const current = await getPlan(user.sub, planId);
+  if (current.status === 'pending') {
+    const currentSteps = current.steps ?? [];
+    if (!currentSteps.length) {
+      throw new AppError('AI_PLAN_EMPTY', 'Plan adımı seçilmedi', 422);
+    }
+    if (stepIndexes.length) {
+      const hasInvalidIndex = stepIndexes.some(
+        (index) => !Number.isInteger(index) || index < 0 || index >= currentSteps.length
+      );
+      if (hasInvalidIndex) {
+        throw new AppError('AI_STEP_INDEX_INVALID', 'Seçilen plan adımı geçersiz', 422);
+      }
+    }
+  }
+
   const claimed = await claimPlan(user.sub, planId);
   if (claimed.replay) {
     return claimed.plan.result ?? {

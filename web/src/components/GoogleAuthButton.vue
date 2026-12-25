@@ -4,7 +4,10 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getGoogleAuthUrl } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useLocale } from '../composables/useLocale';
 import { initGoogleOneTap, storeHintFromCredential, useGoogleHint } from '../composables/useGoogleHint';
+
+const { t } = useLocale();
 
 const props = defineProps({
   role: { type: String, default: 'candidate' },
@@ -14,9 +17,9 @@ const props = defineProps({
   enableOneTap: { type: Boolean, default: true },
   customConnect: { type: Boolean, default: false },
   connecting: { type: Boolean, default: false },
-  connectVerb: { type: String, default: 'ile devam et' },
-  defaultLabel: { type: String, default: 'Google ile devam et' },
-  switchLabel: { type: String, default: 'Farklı bir Google hesabı kullan' }
+  connectVerb: { type: String, default: '' },
+  defaultLabel: { type: String, default: '' },
+  switchLabel: { type: String, default: '' }
 });
 
 const emit = defineEmits(['error', 'loading', 'connect']);
@@ -29,10 +32,13 @@ const busy = ref(false);
 const avatarFailed = ref(false);
 const isBusy = computed(() => busy.value || props.connecting);
 
+const resolvedDefaultLabel = computed(() => props.defaultLabel || t('google.continue'));
+const resolvedSwitchLabel = computed(() => props.switchLabel || t('google.useAnother'));
+
 const hasHint = computed(() => Boolean(googleHint.value?.email));
 const displayLabel = computed(() => {
   const first = googleHint.value?.firstName || googleHint.value?.name || '';
-  return first ? `${first} olarak devam et` : props.defaultLabel;
+  return first ? t('google.continueAs', { name: first }) : resolvedDefaultLabel.value;
 });
 const avatarInitial = computed(() => {
   const source = googleHint.value?.firstName || googleHint.value?.name || googleHint.value?.email || 'G';
@@ -163,7 +169,7 @@ onMounted(() => {
           <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.11z" />
           <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.11c.95-2.85 3.6-4.96 6.73-4.96z" />
         </svg>
-        <span>{{ isBusy ? 'Bağlanıyor…' : defaultLabel }}</span>
+        <span>{{ isBusy ? '…' : resolvedDefaultLabel }}</span>
       </template>
     </button>
 
@@ -174,7 +180,7 @@ onMounted(() => {
       :disabled="isBusy || disabled"
       @click="startGoogleOAuth({ useHint: false })"
     >
-      {{ switchLabel }}
+      {{ resolvedSwitchLabel }}
     </button>
   </div>
 </template>

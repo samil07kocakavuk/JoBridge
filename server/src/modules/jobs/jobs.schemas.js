@@ -20,6 +20,7 @@ export const jobCreateSchema = z.object({
   description: z.string().max(10000).optional(),
   salary: z.string().trim().max(100).optional(),
   employmentType: z.string().trim().max(100).optional(),
+  openings: z.coerce.number().int().min(1).max(999).optional().default(1),
   skills: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
   status: z.enum(['open', 'closed']).optional()
 });
@@ -33,7 +34,8 @@ export const jobUpdateSchema = jobCreateSchema.partial();
 export const jobListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   city: z.string().trim().max(100).optional(),
-  source: z.enum(['internal', 'jooble', 'lever']).optional()
+  source: z.enum(['internal', 'jooble', 'lever']).optional(),
+  includeClosed: z.enum(['0', '1', 'true', 'false']).optional()
 });
 
 export const recommendedQuerySchema = z.object({
@@ -62,4 +64,10 @@ export const joobleSearchSchema = z.object({
   city: z.string().trim().max(100).optional().default(''),
   page: z.coerce.number().int().min(1).max(10).optional().default(1),
   resultOnPage: z.coerce.number().int().min(1).max(50).optional().default(20)
+});
+
+export const atsCvOverrideSchema = z.object({
+  headline: z.string().trim().max(200, 'Başlık çok uzun').nullish(),
+  summary: z.string().trim().max(4000, 'Özet çok uzun').nullish(),
+  skills: z.array(z.string().trim().min(1).max(100)).max(100).nullish()
 });
