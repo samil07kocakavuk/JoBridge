@@ -8,6 +8,7 @@ import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile, syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { applicationsRepository } from '../applications/applications.repository.js';
 import { computeMatch } from '../matching/matching.service.js';
+import { getMyCompany } from '../companies/companies.service.js';
 
 function now() {
   return new Date().toISOString();
@@ -125,16 +126,70 @@ export async function getJob(id) {
   return job;
 }
 
+async function resolveEmployerCompanyName(employerId, fallbackCompany = '') {
+  try {
+    const company = await getMyCompany(employerId);
+    if (company?.name?.trim()) return company.name.trim();
+  } catch {
+    // Fallback gracefully in isolated/memory test runs.
+  }
+  return String(fallbackCompany ?? '').trim() || 'Şirketim';
+}
+
+function normalizeWorkplacePayload(input, fallbackCity = '') {
+  if (!input?.workplaceAddress) {
+    return {
+      city: String(fallbackCity ?? '').trim(),
+      workplaceAddress: null
+    };
+  }
+  const wp = input.workplaceAddress;
+  if (wp.isRemote) {
+    return {
+      city: 'Uzaktan',
+      workplaceAddress: {
+        id: wp.id || '',
+        label: wp.label || '',
+        isRemote: true,
+        country: '',
+        region: '',
+        city: 'Uzaktan',
+        district: '',
+        postalCode: '',
+        address: ''
+      }
+    };
+  }
+  const city = String(wp.city || fallbackCity || '').trim();
+  return {
+    city,
+    workplaceAddress: {
+      id: wp.id || '',
+      label: wp.label || '',
+      isRemote: false,
+      country: String(wp.country ?? '').trim(),
+      region: String(wp.region ?? '').trim(),
+      city,
+      district: String(wp.district ?? '').trim(),
+      postalCode: String(wp.postalCode ?? '').trim(),
+      address: String(wp.address ?? '').trim()
+    }
+  };
+}
+
 export async function createJob(employerId, input) {
   const timestamp = now();
+  const lockedCompany = await resolveEmployerCompanyName(employerId, input.company);
+  const resolvedLocation = normalizeWorkplacePayload(input, input.city ?? '');
   const job = {
     id: crypto.randomUUID(),
     source: 'internal',
     externalId: null,
     employerId,
     title: input.title,
-    company: input.company,
-    city: input.city ?? '',
+    company: lockedCompany,
+    city: resolvedLocation.city,
+    workplaceAddress: resolvedLocation.workplaceAddress,
     description: input.description ?? '',
     snippet: input.description ?? '',
     salary: input.salary ?? '',
@@ -161,7 +216,15 @@ export async function updateJob(employerId, id, patch) {
     throw new AppError('JOB_FORBIDDEN', 'Bu ilan size ait değil', 403);
   }
 
-  return jobsRepository.update(id, { ...patch, updatedAt: now() });
+  const nextPatch = { ...patch, updatedAt: now() };
+  nextPatch.company = await resolveEmployerCompanyName(employerId, job.company || patch.company);
+  if (Object.prototype.hasOwnProperty.call(patch, 'workplaceAddress')) {
+    const resolvedLocation = normalizeWorkplacePayload(patch, patch.city ?? job.city ?? '');
+    nextPatch.city = resolvedLocation.city;
+    nextPatch.workplaceAddress = resolvedLocation.workplaceAddress;
+  }
+
+  return jobsRepository.update(id, nextPatch);
 }
 
 export async function deleteJob(employerId, id) {

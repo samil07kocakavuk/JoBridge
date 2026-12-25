@@ -4,21 +4,37 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   deleteCompanyLogo,
   getMyCompany,
-  listLocationCities,
-  listLocationDistricts,
+  updateMe,
   updateMyCompany,
   uploadCompanyLogo
 } from '../api';
 import { useAuthStore } from '../stores/auth';
-import PageHeader from '../components/PageHeader.vue';
+import { formatAddressByCountry } from '../utils/addressFormat';
+import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
 import SlidingSelect from '../components/SlidingSelect.vue';
+import AddressFields from '../components/AddressFields.vue';
 
 const auth = useAuthStore();
+
+const COMPANY_SIZE_OPTIONS = [
+  '1-10 çalışan',
+  '11-50 çalışan',
+  '51-200 çalışan',
+  '201-500 çalışan',
+  '501-1000 çalışan',
+  '1000+ çalışan'
+];
 
 const companySizeSelectOptions = computed(() => [
   { label: 'Seçiniz', value: '' },
   ...COMPANY_SIZE_OPTIONS.map((opt) => ({ label: opt, value: opt }))
 ]);
+
+const currentYear = new Date().getFullYear();
+const foundedYearOptions = Array.from({ length: currentYear - 1849 }, (_, i) => {
+  const yr = String(currentYear - i);
+  return { label: yr, value: yr };
+});
 
 const loading = ref(true);
 const company = ref(null);
@@ -35,6 +51,22 @@ const cropBounds = reactive({ width: 0, height: 0 });
 const crop = reactive({ x: 0, y: 0, size: 160 });
 let cropDragState = null;
 
+const heroNameError = ref('');
+const companyNameError = ref('');
+
+const editingAddressId = ref('');
+const addressForm = reactive({
+  id: '',
+  label: '',
+  country: '',
+  region: '',
+  city: '',
+  district: '',
+  postalCode: '',
+  address: '',
+  isPrimary: false
+});
+
 const logoCardRef = ref(null);
 const identityCardRef = ref(null);
 const aboutCardRef = ref(null);
@@ -44,6 +76,7 @@ const linksCardRef = ref(null);
 
 const sectionRefMap = {
   logo: logoCardRef,
+  heroName: logoCardRef,
   identity: identityCardRef,
   about: aboutCardRef,
   location: locationCardRef,
@@ -51,8 +84,51 @@ const sectionRefMap = {
   links: linksCardRef
 };
 
+const form = reactive({
+  userName: '',
+  name: '',
+  tagline: '',
+  industry: '',
+  companySize: '',
+  foundedYear: '',
+  about: '',
+  email: '',
+  phone: '',
+  website: '',
+  linkedinUrl: '',
+  githubUrl: '',
+  customLinks: []
+});
+
+const savedAddresses = computed(() => company.value?.addresses ?? []);
+const hasLocationInfo = computed(() => savedAddresses.value.length > 0);
+const hasContactInfo = computed(() => Boolean(company.value?.email || company.value?.phone));
+const hasLinksInfo = computed(() =>
+  Boolean(
+    company.value?.website ||
+      company.value?.linkedinUrl ||
+      company.value?.githubUrl ||
+      company.value?.customLinks?.length
+  )
+);
+
+function formatCompanyAddressLine(addr) {
+  const country = String(addr?.country ?? '').toLocaleLowerCase('tr-TR');
+  const format =
+    country === 'türkiye' || country === 'turkey'
+      ? 'tr'
+      : ['united states', 'abd', 'canada', 'australia'].some((k) => country.includes(k))
+        ? 'us'
+        : 'default';
+  return formatAddressByCountry(addr, format);
+}
+
 async function openAndScrollTo(card) {
-  startEditing(card);
+  if (card === 'location') {
+    startEditingAddress(savedAddresses.value[0] || null);
+  } else {
+    startEditing(card);
+  }
   await nextTick();
   const el = sectionRefMap[card]?.value;
   if (!el) return;
@@ -187,71 +263,8 @@ function onLogoDrop(event) {
   if (file) loadSelectedLogo(file);
 }
 
-const COMPANY_SIZE_OPTIONS = [
-  '1-10 çalışan',
-  '11-50 çalışan',
-  '51-200 çalışan',
-  '201-500 çalışan',
-  '501-1000 çalışan',
-  '1000+ çalışan'
-];
-
-const form = reactive({
-  name: '',
-  tagline: '',
-  industry: '',
-  companySize: '',
-  foundedYear: '',
-  about: '',
-  city: '',
-  district: '',
-  address: '',
-  email: '',
-  phone: '',
-  website: '',
-  linkedinUrl: '',
-  githubUrl: '',
-  customLinks: []
-});
-
-const cityOptions = ref([]);
-const districtOptions = ref([]);
-const citySelectOptions = computed(() =>
-  cityOptions.value.map((item) => ({ value: item, label: item }))
-);
-const districtSelectOptions = computed(() =>
-  districtOptions.value.map((item) => ({ value: item, label: item }))
-);
-
-async function loadTurkeyCities() {
-  if (cityOptions.value.length) return;
-  try {
-    const res = await listLocationCities('Türkiye', '');
-    cityOptions.value = res?.cities || [];
-  } catch {
-    cityOptions.value = [];
-  }
-}
-
-async function loadDistrictsForCity(cityName) {
-  if (!cityName) {
-    districtOptions.value = [];
-    return;
-  }
-  try {
-    const res = await listLocationDistricts('Türkiye', cityName);
-    districtOptions.value = res?.districts || [];
-  } catch {
-    districtOptions.value = [];
-  }
-}
-
-async function onCityChange(val) {
-  form.district = '';
-  await loadDistrictsForCity(val);
-}
-
 function fillForm(data) {
+  form.userName = auth.user?.name || '';
   if (!data) return;
   form.name = data.name ?? '';
   form.tagline = data.tagline ?? '';
@@ -259,9 +272,6 @@ function fillForm(data) {
   form.companySize = data.companySize ?? '';
   form.foundedYear = data.foundedYear ? String(data.foundedYear) : '';
   form.about = data.about ?? '';
-  form.city = data.city ?? '';
-  form.district = data.district ?? '';
-  form.address = data.address ?? '';
   form.email = data.email ?? '';
   form.phone = data.phone ?? '';
   form.website = data.website ?? '';
@@ -288,22 +298,171 @@ async function load() {
 
 function startEditing(card) {
   fillForm(company.value);
+  heroNameError.value = '';
+  companyNameError.value = '';
   if (card === 'logo') {
     resetLogoEditorState();
     if (company.value?.logoUrl) {
       cropPreviewUrl.value = company.value.logoUrl;
     }
-  } else if (card === 'location') {
-    loadTurkeyCities();
-    loadDistrictsForCity(form.city);
   }
+  editingAddressId.value = '';
   editingCard.value = card;
+}
+
+function startEditingAddress(item = null) {
+  fillForm(company.value);
+  if (item) {
+    editingAddressId.value = item.id;
+    Object.assign(addressForm, {
+      id: item.id,
+      label: item.label || '',
+      country: item.country || '',
+      region: item.region || '',
+      city: item.city || '',
+      district: item.district || '',
+      postalCode: item.postalCode || '',
+      address: item.address || '',
+      isPrimary: Boolean(item.isPrimary)
+    });
+  } else {
+    editingAddressId.value = '__new__';
+    Object.assign(addressForm, {
+      id: '',
+      label: '',
+      country: 'Türkiye',
+      region: '',
+      city: '',
+      district: '',
+      postalCode: '',
+      address: '',
+      isPrimary: savedAddresses.value.length === 0
+    });
+  }
+  editingCard.value = 'location';
 }
 
 function cancelEditing() {
   resetLogoEditorState();
   fillForm(company.value);
+  heroNameError.value = '';
+  companyNameError.value = '';
+  editingAddressId.value = '';
   editingCard.value = '';
+}
+
+async function saveHeroName() {
+  if (savingCard.value) return;
+  const normalized = normalizeFullName(form.userName);
+  if (!hasFirstAndLastName(normalized)) {
+    heroNameError.value = 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun.';
+    return;
+  }
+  heroNameError.value = '';
+  savingCard.value = 'heroName';
+  try {
+    const updatedUser = await updateMe({ name: normalized });
+    auth.setUser(updatedUser);
+    form.userName = updatedUser.name;
+    editingCard.value = '';
+    ElMessage.success('Ad soyad güncellendi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function saveAddressForm() {
+  if (savingCard.value) return;
+  if (!addressForm.country && !addressForm.city && !addressForm.address.trim()) {
+    ElMessage.warning('Ülke, şehir veya adres bilgisi girin');
+    return;
+  }
+
+  savingCard.value = 'location';
+  try {
+    const currentList = savedAddresses.value.map((item) => ({ ...item }));
+    const nextItem = {
+      id: editingAddressId.value === '__new__' ? `addr-${Date.now()}` : addressForm.id,
+      label: addressForm.label.trim(),
+      country: addressForm.country.trim(),
+      region: addressForm.region.trim(),
+      city: addressForm.city.trim(),
+      district: addressForm.district.trim(),
+      postalCode: addressForm.postalCode.trim(),
+      address: addressForm.address.trim(),
+      isPrimary: currentList.length === 0 ? true : Boolean(addressForm.isPrimary)
+    };
+
+    let nextList;
+    if (editingAddressId.value === '__new__') {
+      nextList = [...currentList, nextItem];
+    } else {
+      nextList = currentList.map((item) => (item.id === nextItem.id ? nextItem : item));
+    }
+
+    if (nextItem.isPrimary) {
+      nextList = nextList.map((item) => ({
+        ...item,
+        isPrimary: item.id === nextItem.id
+      }));
+    } else if (!nextList.some((item) => item.isPrimary) && nextList.length) {
+      nextList[0].isPrimary = true;
+    }
+
+    company.value = await updateMyCompany({ addresses: nextList });
+    fillForm(company.value);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    editingCard.value = '';
+    editingAddressId.value = '';
+    ElMessage.success('Adres kaydedildi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function setPrimaryAddress(addressId) {
+  if (savingCard.value) return;
+  savingCard.value = 'location';
+  try {
+    const nextList = savedAddresses.value.map((item) => ({
+      ...item,
+      isPrimary: item.id === addressId
+    }));
+    company.value = await updateMyCompany({ addresses: nextList });
+    fillForm(company.value);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    ElMessage.success('Ana adres güncellendi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function removeAddress(item) {
+  if (savingCard.value) return;
+  const confirmed = await confirmDeleteAction('Bu iş yeri adresini silmek istediğine emin misin?', 'Adresi sil');
+  if (!confirmed) return;
+
+  savingCard.value = 'location';
+  try {
+    const nextList = savedAddresses.value.filter((entry) => entry.id !== item.id).map((entry) => ({ ...entry }));
+    if (nextList.length && !nextList.some((entry) => entry.isPrimary)) {
+      nextList[0].isPrimary = true;
+    }
+    company.value = await updateMyCompany({ addresses: nextList });
+    fillForm(company.value);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    ElMessage.success('Adres silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
 }
 
 async function saveCard(card) {
@@ -313,21 +472,20 @@ async function saveCard(card) {
     let payload = {};
     if (card === 'identity') {
       if (!form.name.trim()) {
-        ElMessage.warning('Şirket adı boş bırakılamaz');
+        companyNameError.value = 'Şirket adı boş bırakılamaz';
         savingCard.value = '';
         return;
       }
+      companyNameError.value = '';
       payload = {
         name: form.name.trim(),
         tagline: form.tagline.trim(),
         industry: form.industry.trim(),
         companySize: form.companySize.trim(),
-        foundedYear: form.foundedYear.trim() ? Number(form.foundedYear.trim()) : null
+        foundedYear: form.foundedYear ? Number(form.foundedYear) : null
       };
     } else if (card === 'about') {
       payload = { about: form.about };
-    } else if (card === 'location') {
-      payload = { city: form.city.trim(), district: form.district.trim(), address: form.address.trim() };
     } else if (card === 'contact') {
       payload = { email: form.email.trim(), phone: form.phone.trim() };
     } else if (card === 'links') {
@@ -424,10 +582,7 @@ async function confirmDeleteAction(message, title = 'Silme onayı') {
 
 async function clearCompanySection(card, label) {
   if (savingCard.value) return;
-  const confirmed = await confirmDeleteAction(
-    `${label} silmek istediğine emin misin?`,
-    'Bilgiyi sil'
-  );
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Bilgiyi sil');
   if (!confirmed) return;
 
   savingCard.value = card;
@@ -436,7 +591,7 @@ async function clearCompanySection(card, label) {
     if (card === 'about') {
       payload = { about: '' };
     } else if (card === 'location') {
-      payload = { city: '', district: '', address: '' };
+      payload = { addresses: [] };
     } else if (card === 'contact') {
       payload = { email: '', phone: '' };
     } else if (card === 'links') {
@@ -471,9 +626,7 @@ async function resetAllCompanyData() {
       companySize: '',
       foundedYear: null,
       about: '',
-      city: '',
-      district: '',
-      address: '',
+      addresses: [],
       email: '',
       phone: '',
       website: '',
@@ -510,24 +663,11 @@ async function removeLogo() {
   }
 }
 
-const hasLocationInfo = computed(() =>
-  Boolean(company.value?.city || company.value?.district || company.value?.address)
-);
-const hasContactInfo = computed(() => Boolean(company.value?.email || company.value?.phone));
-const hasLinksInfo = computed(() =>
-  Boolean(
-    company.value?.website ||
-      company.value?.linkedinUrl ||
-      company.value?.githubUrl ||
-      company.value?.customLinks?.length
-  )
-);
-
 const checklist = computed(() => [
   { key: 'logo', label: 'Şirket logosu ekle', done: Boolean(company.value?.logoUrl), action: () => openAndScrollTo('logo') },
   { key: 'identity', label: 'Sektör ve sloganı tamamla', done: Boolean(company.value?.industry && company.value?.tagline), action: () => openAndScrollTo('identity') },
   { key: 'about', label: 'Şirket hakkında yaz', done: Boolean(company.value?.about), action: () => openAndScrollTo('about') },
-  { key: 'location', label: 'Şehir ve adres ekle', done: Boolean(company.value?.city), action: () => openAndScrollTo('location') },
+  { key: 'location', label: 'İş yeri adresi ekle', done: hasLocationInfo.value, action: () => openAndScrollTo('location') },
   { key: 'contact', label: 'İletişim bilgisi ekle', done: hasContactInfo.value, action: () => openAndScrollTo('contact') },
   { key: 'links', label: 'Web sitesi veya sosyal bağlantı ekle', done: hasLinksInfo.value, action: () => openAndScrollTo('links') }
 ]);
@@ -540,24 +680,20 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader>
-      <template #actions>
-        <router-link v-if="company" :to="{ name: 'company', params: { id: company.id } }" class="btn btn--sm btn--ghost">
-          Herkese Açık Sayfayı Gör →
-        </router-link>
-      </template>
-    </PageHeader>
-
     <div v-if="loading" class="stack">
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <div v-else-if="company" class="split split--profile">
-      <div class="stack">
+    <div v-else-if="company" class="split split--profile" :class="{ 'is-complete': completionPct === 100 }">
+      <div class="stack profile-cards-stack">
         <!-- Kimlik & Logo -->
-        <section ref="logoCardRef" class="identity-hero" :class="{ 'identity-hero--editing': editingCard === 'identity' || editingCard === 'logo' }">
+        <section
+          ref="logoCardRef"
+          class="identity-hero"
+          :class="{ 'identity-hero--editing': editingCard === 'heroName' || editingCard === 'logo' }"
+        >
           <input
             ref="logoInputRef"
             type="file"
@@ -567,7 +703,7 @@ onMounted(load);
           />
 
           <button
-            v-if="editingCard === 'identity' || editingCard === 'logo'"
+            v-if="editingCard === 'heroName' || editingCard === 'logo'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
             aria-label="Düzenlemeyi kapat"
@@ -584,13 +720,13 @@ onMounted(load);
             <div v-if="editingCard === 'logo'" class="photo-editor">
               <div
                 class="photo-editor__stage"
-                :class="{ 'is-dragover': photoDragOver }"
+                :class="{ 'is-drag-over': photoDragOver }"
                 @dragover.prevent="photoDragOver = true"
                 @dragleave="photoDragOver = false"
                 @drop.prevent="onLogoDrop"
                 @wheel="onCropWheel"
               >
-                <div v-if="cropPreviewUrl" class="photo-editor__frame">
+                <div v-if="cropPreviewUrl" class="photo-editor__canvas-wrap">
                   <img
                     ref="cropImgRef"
                     :src="cropPreviewUrl"
@@ -614,7 +750,7 @@ onMounted(load);
                 </div>
 
                 <button v-else type="button" class="photo-editor__empty" @click="logoInputRef?.click()">
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -626,11 +762,11 @@ onMounted(load);
 
               <div class="photo-editor__controls">
                 <div class="stack-sm">
-                  <button type="button" class="btn btn--sm" :disabled="logoUploading" @click="logoInputRef?.click()">
-                    Yeni logo yükle
-                  </button>
+                  <p class="small muted" style="margin: 0">
+                    Kare veya dairesel şirket logosu yükleyerek ilan ve mesajlarda markanı öne çıkar.
+                  </p>
 
-                  <label v-if="cropPreviewUrl" class="field" style="margin-top: 4px">
+                  <label v-if="cropPreviewUrl" class="field">
                     <span class="field__label">Daire boyutu</span>
                     <input
                       type="range"
@@ -641,7 +777,12 @@ onMounted(load);
                       @input="onCropSliderInput"
                     />
                   </label>
+                </div>
 
+                <div class="photo-editor__actions">
+                  <button type="button" class="btn btn--sm" :disabled="logoUploading" @click="logoInputRef?.click()">
+                    {{ cropPreviewUrl ? 'Farklı logo seç' : 'Logo seç' }}
+                  </button>
                   <button
                     v-if="company?.logoUrl || cropPreviewUrl"
                     type="button"
@@ -651,36 +792,50 @@ onMounted(load);
                   >
                     Logoyu kaldır
                   </button>
-                </div>
-
-                <div class="card-edit-actions">
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Geri dön</button>
-                  <button
-                    v-if="cropPreviewUrl"
-                    type="button"
-                    class="btn btn--sm btn--accent"
-                    :disabled="logoUploading"
-                    @click="saveCroppedLogo"
-                  >
-                    {{ logoUploading ? 'Kaydediliyor…' : 'Kaydet' }}
-                  </button>
+                  <div class="card-edit-actions">
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button
+                      v-if="cropPreviewUrl"
+                      type="button"
+                      class="btn btn--sm btn--accent"
+                      :disabled="logoUploading"
+                      @click="saveCroppedLogo"
+                    >
+                      {{ logoUploading ? 'Kaydediliyor…' : 'Kaydet' }}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <template v-else>
+            <component
+              :is="editingCard === 'heroName' ? 'form' : 'div'"
+              v-else
+              class="stack"
+              @submit.prevent="editingCard === 'heroName' && saveHeroName()"
+            >
               <div class="identity-hero__row">
                 <div class="profile-photo-row">
                   <button
                     type="button"
                     class="profile-avatar-btn"
+                    :class="{ 'is-empty': !company.logoUrl }"
                     title="Şirket logosunu düzenle"
                     aria-label="Şirket logosunu düzenle"
                     @click="startEditing('logo')"
                   >
                     <img v-if="company.logoUrl" :src="company.logoUrl" alt="Şirket logosu" class="profile-avatar profile-avatar--hero" />
                     <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">
-                      {{ (company.name || 'Ş').slice(0, 1).toUpperCase() }}
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="4" y="2" width="16" height="20" rx="2" />
+                        <path d="M9 22v-4h6v4" />
+                        <path d="M8 6h.01" />
+                        <path d="M16 6h.01" />
+                        <path d="M8 10h.01" />
+                        <path d="M16 10h.01" />
+                        <path d="M8 14h.01" />
+                        <path d="M16 14h.01" />
+                      </svg>
                     </div>
                     <span class="profile-avatar-btn__overlay" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -689,17 +844,53 @@ onMounted(load);
                       </svg>
                     </span>
                   </button>
+
                   <div class="identity-hero__meta">
-                    <h1 class="identity-hero__name">{{ auth.user?.name || company.name }}</h1>
-                    <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
-                    <p v-if="company.tagline" class="muted small" style="margin: 4px 0 0">{{ company.tagline }}</p>
-                    <p v-if="company.industry || company.companySize || company.foundedYear" class="muted small" style="margin: 6px 0 0">
-                      {{ [company.industry, company.companySize, company.foundedYear ? `Kuruluş ${company.foundedYear}` : ''].filter(Boolean).join(' · ') }}
-                    </p>
+                    <template v-if="editingCard === 'heroName'">
+                      <input
+                        v-model="form.userName"
+                        class="identity-inline-input identity-inline-input--name"
+                        maxlength="100"
+                        placeholder="Ad soyad"
+                        aria-label="Ad soyad"
+                        @input="heroNameError = ''"
+                      />
+                      <p v-if="heroNameError" class="field-error">{{ heroNameError }}</p>
+                      <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
+                    </template>
+                    <template v-else>
+                      <h1 class="identity-hero__name">{{ auth.user?.name || company.name }}</h1>
+                      <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
+                      <p v-if="company.tagline" class="muted small" style="margin: 4px 0 0">{{ company.tagline }}</p>
+                      <p v-if="company.industry || company.companySize || company.foundedYear" class="muted small" style="margin: 6px 0 0">
+                        {{ [company.industry, company.companySize, company.foundedYear ? `Kuruluş ${company.foundedYear}` : ''].filter(Boolean).join(' · ') }}
+                      </p>
+                    </template>
                   </div>
                 </div>
+
+                <button
+                  v-if="editingCard !== 'heroName'"
+                  type="button"
+                  class="panel__edit-btn identity-hero__edit"
+                  aria-label="Ad soyadı düzenle"
+                  title="Ad soyadı düzenle"
+                  @click="startEditing('heroName')"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
               </div>
-            </template>
+
+              <div v-if="editingCard === 'heroName'" class="card-edit-actions">
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'heroName'">
+                  {{ savingCard === 'heroName' ? 'Kaydediliyor…' : 'Kaydet' }}
+                </button>
+              </div>
+            </component>
           </div>
         </section>
 
@@ -735,21 +926,21 @@ onMounted(load);
               <span class="field__label">Şirket Bilgileri</span>
               <div class="section-box">
                 <dl class="profile-kv-grid">
-                  <div class="profile-kv">
+                  <div v-if="company.name" class="profile-kv">
                     <dt>Şirket Adı</dt>
-                    <dd>{{ company.name || '—' }}</dd>
+                    <dd>{{ company.name }}</dd>
                   </div>
-                  <div class="profile-kv">
+                  <div v-if="company.industry" class="profile-kv">
                     <dt>Sektör</dt>
-                    <dd>{{ company.industry || '—' }}</dd>
+                    <dd>{{ company.industry }}</dd>
                   </div>
-                  <div class="profile-kv">
-                    <dt>Şirket Büyüklüğü</dt>
-                    <dd>{{ company.companySize || '—' }}</dd>
+                  <div v-if="company.companySize" class="profile-kv">
+                    <dt>Çalışan Sayısı</dt>
+                    <dd>{{ company.companySize }}</dd>
                   </div>
-                  <div class="profile-kv">
+                  <div v-if="company.foundedYear" class="profile-kv">
                     <dt>Kuruluş Yılı</dt>
-                    <dd>{{ company.foundedYear || '—' }}</dd>
+                    <dd>{{ company.foundedYear }}</dd>
                   </div>
                   <div v-if="company.tagline" class="profile-kv profile-kv--full">
                     <dt>Slogan / Kısa Başlık</dt>
@@ -758,12 +949,21 @@ onMounted(load);
                 </dl>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('identity')">
+            <form v-else class="stack editing-form" novalidate @submit.prevent="saveCard('identity')">
               <span class="field__label">Şirket Bilgileri</span>
               <div class="field-grid">
                 <label class="field">
-                  <span class="field__label">Şirket Adı</span>
-                  <input v-model="form.name" class="input" maxlength="200" placeholder="Örn. Acme Teknoloji A.Ş." required />
+                  <span class="field__label">Şirket Adı <span class="required-mark">*</span></span>
+                  <input
+                    v-model="form.name"
+                    class="input"
+                    :class="{ 'is-invalid': Boolean(companyNameError) }"
+                    maxlength="200"
+                    placeholder="Örn. Acme Teknoloji A.Ş."
+                    required
+                    @input="companyNameError = ''"
+                  />
+                  <span v-if="companyNameError" class="field-error">{{ companyNameError }}</span>
                 </label>
                 <label class="field">
                   <span class="field__label">Slogan / Kısa Başlık</span>
@@ -774,13 +974,21 @@ onMounted(load);
                   <input v-model="form.industry" class="input" maxlength="120" placeholder="Yazılım, Fintech, E-ticaret..." />
                 </label>
                 <div class="field">
-                  <span class="field__label">Şirket Büyüklüğü</span>
-                  <SlidingSelect v-model="form.companySize" :options="companySizeSelectOptions" aria-label="Şirket Büyüklüğü" />
+                  <span class="field__label">Çalışan Sayısı</span>
+                  <SlidingSelect v-model="form.companySize" :options="companySizeSelectOptions" aria-label="Çalışan Sayısı" />
                 </div>
-                <label class="field">
+                <div class="field">
                   <span class="field__label">Kuruluş Yılı</span>
-                  <input v-model="form.foundedYear" class="input" type="number" min="1800" max="2100" placeholder="2018" />
-                </label>
+                  <el-select-v2
+                    v-model="form.foundedYear"
+                    :options="foundedYearOptions"
+                    filterable
+                    clearable
+                    placeholder="Yıl seçin"
+                    no-match-text="Bulunamadı"
+                    style="width: 100%"
+                  />
+                </div>
               </div>
               <div class="card-edit-actions">
                 <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
@@ -866,10 +1074,10 @@ onMounted(load);
                 <p v-else class="muted small" style="margin: 0">Henüz şirket hakkında bilgi eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('about')">
+            <form v-else class="stack editing-form" @submit.prevent="saveCard('about')">
               <label class="field">
                 <span class="field__label">Şirket Hakkında</span>
-                <textarea v-model="form.about" class="textarea" rows="5" maxlength="4000" placeholder="Şirket kültürü, ekip, ürünler ve çalışma ortamı..."></textarea>
+                <textarea v-model="form.about" class="textarea" rows="4" maxlength="4000" placeholder="Şirket kültürü, ekip, ürünler ve çalışma ortamı..."></textarea>
               </label>
               <div class="card-edit-actions">
                 <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
@@ -881,7 +1089,7 @@ onMounted(load);
           </div>
         </section>
 
-        <!-- Konum -->
+        <!-- Konum & İş Yeri Adresleri -->
         <section ref="locationCardRef" class="identity-hero address-hero" :class="{ 'identity-hero--editing': editingCard === 'location' }">
           <button
             v-if="editingCard === 'location'"
@@ -895,43 +1103,13 @@ onMounted(load);
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="hasLocationInfo" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              aria-label="Konumu düzenle"
-              title="Konumu düzenle"
-              @click="startEditing('location')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="Konum bilgilerini sil"
-              title="Konum bilgilerini sil"
-              :disabled="savingCard === 'location'"
-              @click="clearCompanySection('location', 'Konum ve adres bilgilerini')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
           <button
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Konum ekle"
-            title="Konum ekle"
-            @click="startEditing('location')"
+            aria-label="Yeni adres ekle"
+            title="Yeni adres ekle"
+            @click="startEditingAddress(null)"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 5v14" />
@@ -941,67 +1119,89 @@ onMounted(load);
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'location'" class="address-hero__view">
-              <span class="field__label">Konum &amp; İş Yeri Adresi</span>
+              <span class="field__label">Konum &amp; İş Yeri Adresleri</span>
+
+              <div v-if="savedAddresses.length" class="stack-sm">
+                <div v-for="addr in savedAddresses" :key="addr.id" class="section-box address-item-card">
+                  <div class="address-item-card__main">
+                    <div class="address-item-card__head">
+                      <strong v-if="addr.label" class="address-item-card__label">{{ addr.label }}</strong>
+                      <span v-if="addr.isPrimary" class="pill pill--accent">Ana adres</span>
+                    </div>
+                    <p class="address-hero__text">{{ formatCompanyAddressLine(addr) }}</p>
+                  </div>
+                  <div class="address-item-card__actions">
+                    <button
+                      v-if="!addr.isPrimary"
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="savingCard === 'location'"
+                      @click="setPrimaryAddress(addr.id)"
+                    >
+                      Ana adres yap
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Adresi düzenle"
+                      title="Adresi düzenle"
+                      @click="startEditingAddress(addr)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Adresi sil"
+                      title="Adresi sil"
+                      :disabled="savingCard === 'location'"
+                      @click="removeAddress(addr)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div
-                class="section-box"
-                :class="{ 'section-box--clickable': !hasLocationInfo }"
-                :role="!hasLocationInfo ? 'button' : undefined"
-                :tabindex="!hasLocationInfo ? 0 : undefined"
-                @click="!hasLocationInfo && startEditing('location')"
-                @keydown.enter.prevent="!hasLocationInfo && startEditing('location')"
-                @keydown.space.prevent="!hasLocationInfo && startEditing('location')"
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startEditingAddress(null)"
+                @keydown.enter.prevent="startEditingAddress(null)"
+                @keydown.space.prevent="startEditingAddress(null)"
               >
-                <dl v-if="hasLocationInfo" class="profile-kv-grid">
-                  <div v-if="company.city" class="profile-kv">
-                    <dt>Şehir</dt>
-                    <dd>{{ company.city }}</dd>
-                  </div>
-                  <div v-if="company.district" class="profile-kv">
-                    <dt>İlçe</dt>
-                    <dd>{{ company.district }}</dd>
-                  </div>
-                  <div v-if="company.address" class="profile-kv profile-kv--full">
-                    <dt>Adres</dt>
-                    <dd>{{ company.address }}</dd>
-                  </div>
-                </dl>
-                <p v-else class="muted small" style="margin: 0">Henüz konum bilgisi eklenmedi.</p>
+                <p class="muted small" style="margin: 0">Henüz konum bilgisi eklenmedi. Eklenen ilk adres varsayılan ana adres olur.</p>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('location')">
-              <span class="field__label">Konum &amp; İş Yeri Adresi</span>
-              <div class="field-grid">
-                <div class="field">
-                  <span class="field__label">Şehir</span>
-                  <el-select-v2
-                    v-model="form.city"
-                    :options="citySelectOptions"
-                    filterable
-                    clearable
-                    placeholder="Şehir seçin"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
-                    @change="onCityChange"
-                  />
-                </div>
-                <div class="field">
-                  <span class="field__label">İlçe</span>
-                  <el-select-v2
-                    v-model="form.district"
-                    :options="districtSelectOptions"
-                    filterable
-                    clearable
-                    :disabled="!form.city"
-                    :placeholder="form.city ? 'İlçe seçin' : 'Önce şehir seçin'"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
-                  />
-                </div>
-                <label class="field profile-kv--full">
-                  <span class="field__label">Açık Adres</span>
-                  <input v-model="form.address" class="input" maxlength="300" placeholder="Maslak Mah. ..." />
-                </label>
-              </div>
+
+            <form v-else class="stack editing-form" @submit.prevent="saveAddressForm">
+              <span class="field__label">{{ editingAddressId === '__new__' ? 'Yeni İş Yeri Adresi' : 'Adresi Düzenle' }}</span>
+              <label class="field">
+                <span class="field__label">Konum adı (opsiyonel)</span>
+                <input v-model="addressForm.label" class="input" maxlength="80" placeholder="Örn. Merkez Yerleşke, Teknopark Şubesi" />
+              </label>
+
+              <AddressFields
+                v-model="addressForm"
+                :disabled="savingCard === 'location'"
+                address-placeholder="Mahalle, cadde, bina ve daire bilgisi…"
+              />
+
+              <label v-if="savedAddresses.length > 0" class="check-row">
+                <input v-model="addressForm.isPrimary" type="checkbox" />
+                <span>Ana şirket adresi olarak işaretle</span>
+              </label>
+              <p v-else class="form-note" style="margin: 0">İlk eklenen adres varsayılan olarak ana adres kabul edilir.</p>
+
               <div class="card-edit-actions">
                 <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'location'">
@@ -1095,7 +1295,7 @@ onMounted(load);
                 <p v-else class="muted small" style="margin: 0">Henüz kurumsal iletişim bilgisi eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('contact')">
+            <form v-else class="stack editing-form" @submit.prevent="saveCard('contact')">
               <span class="field__label">Kurumsal İletişim</span>
               <div class="field-grid">
                 <label class="field">
@@ -1216,7 +1416,7 @@ onMounted(load);
                 <p v-else class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack" @submit.prevent="saveCard('links')">
+            <form v-else class="stack editing-form" @submit.prevent="saveCard('links')">
               <span class="field__label">Bağlantılar</span>
               <label class="field">
                 <span class="field__label">Web Sitesi</span>
@@ -1295,7 +1495,7 @@ onMounted(load);
       </div>
 
       <!-- Sağ Tamamlama Listesi -->
-      <aside class="rail profile-todo-rail">
+      <aside class="rail profile-todo-rail" :class="{ 'is-complete': completionPct === 100 }">
         <div class="rail-card">
           <div class="profile-todo-head">
             <p class="rail-card__label">Şirket profili</p>
@@ -1330,10 +1530,13 @@ onMounted(load);
 <style scoped>
 .profile-cards-stack {
   gap: 6px;
+  min-width: 0;
 }
 
 .identity-hero {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-surface);
@@ -1351,12 +1554,40 @@ onMounted(load);
 .identity-hero__close {
   position: absolute;
   top: 10px;
-  right: 20px;
+  right: 16px;
   z-index: 2;
 }
 
 .identity-hero__body {
   padding: 0;
+  min-width: 0;
+}
+
+.editing-form {
+  padding-right: 42px;
+  min-width: 0;
+}
+
+.editing-form .field,
+.editing-form .textarea,
+.editing-form .input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.required-mark {
+  color: var(--danger, #dc2626);
+}
+
+.input.is-invalid {
+  border-color: var(--danger, #dc2626);
+}
+
+.field-error {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: var(--danger, #dc2626);
 }
 
 .identity-hero__row {
@@ -1370,6 +1601,9 @@ onMounted(load);
 .identity-hero__row .profile-photo-row {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .profile-avatar--hero {
@@ -1379,6 +1613,14 @@ onMounted(load);
   min-height: 68px;
   display: block;
   font-size: 1.35rem;
+}
+
+.profile-avatar--hero.profile-avatar--empty {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1.5px solid var(--line-strong);
 }
 
 .identity-hero__meta {
@@ -1401,30 +1643,17 @@ onMounted(load);
   color: var(--muted);
 }
 
-.identity-hero__name-inputs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% + 9px);
-  margin: -3px 0 -3px -9px;
-}
-
 .identity-inline-input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 2px 8px;
+  padding: 4px 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
   transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-
-.identity-inline-input::placeholder {
-  color: var(--muted);
-  opacity: 0.55;
 }
 
 .identity-inline-input:focus {
@@ -1434,20 +1663,9 @@ onMounted(load);
 }
 
 .identity-inline-input--name {
-  flex: 1;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.25;
-}
-
-.identity-inline-input--headline {
-  display: block;
-  width: calc(100% + 9px);
-  margin: 6px 0 -3px -9px;
-  font-size: 0.92rem;
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--ink);
 }
 
 .identity-hero__edit,
@@ -1485,13 +1703,6 @@ onMounted(load);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .identity-hero__edit,
-  .identity-hero__actions {
-    transition: none;
-  }
-}
-
 .panel__edit-btn {
   width: 30px;
   height: 30px;
@@ -1507,8 +1718,6 @@ onMounted(load);
 
 .panel__edit-btn:hover,
 .panel__edit-btn.is-active {
-  background: transparent;
-  border-color: transparent;
   color: var(--ink);
 }
 
@@ -1519,12 +1728,6 @@ onMounted(load);
 .panel__edit-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.panel__edit-btn.is-active:hover {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
 }
 
 .profile-kv-grid {
@@ -1564,112 +1767,26 @@ onMounted(load);
   word-break: break-word;
 }
 
-.contact-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.contact-list__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.contact-list__row:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.contact-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.contact-row__info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.contact-row__label-wrap,
-.contact-row__value-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.contact-row__value {
-  font-size: 0.92rem;
-  font-weight: 500;
-  color: var(--ink);
-  word-break: break-word;
-}
-
-.visibility-chip {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: 999px;
-}
-
-.pill--icon {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--success);
-}
-
-.pill--icon svg {
-  display: block;
-}
-
-.type-chip {
-  font-size: 0.72rem;
-  font-weight: 500;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-
 .address-hero__view,
 .summary-hero__view,
 .contact-hero__view,
-.experience-hero__wrap,
 .experience-hero__view,
-.education-hero__wrap,
 .links-hero__view {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-right: 42px;
+  min-width: 0;
 }
 
 .address-hero__text {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   line-height: 1.5;
   color: var(--ink);
   word-break: break-word;
 }
 
-.summary-hero__box,
 .section-box {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -1677,6 +1794,39 @@ onMounted(load);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.address-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.address-item-card__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.address-item-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.address-item-card__label {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.address-item-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .section-box--clickable {
@@ -1690,178 +1840,11 @@ onMounted(load);
   outline: none;
 }
 
-.address-hero__preview {
-  margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.45;
-  color: var(--muted);
-  word-break: break-word;
-}
-
-.sensitive-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.textarea-counter-wrap {
-  position: relative;
-}
-
-.textarea--autogrow {
-  display: block;
-  min-height: 58px;
-  max-height: 144px;
-  padding-bottom: 24px;
-  line-height: 1.45;
-  resize: none;
-  overflow-y: auto;
-}
-
-.textarea-counter {
-  position: absolute;
-  right: 10px;
-  bottom: 6px;
-  font-size: 0.72rem;
-  line-height: 1;
-  color: var(--muted);
-  opacity: 0.65;
-  pointer-events: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.sensitive-field__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.select--compact {
-  width: auto;
-  min-width: 0;
-  min-height: 26px;
-  height: 26px;
-  padding: 2px 8px;
-  font-size: 0.74rem;
-  line-height: 1.2;
-  border-radius: var(--radius-sm);
-}
-
-.slug-input-wrap {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.phone-input-group {
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-
-.phone-code-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-
-.phone-flag {
-  width: 18px !important;
-  height: 13px !important;
-  border-radius: 3px;
-  border: 1px solid var(--line);
-  background-size: cover;
-  flex-shrink: 0;
-}
-
-@media (max-width: 520px) {
-  .phone-input-group {
-    grid-template-columns: 1fr;
-  }
-}
-
-.birthday-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.month-year-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 520px) {
-  .birthday-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.slug-input-prefix {
-  padding: 0 10px;
-  font-size: 0.84rem;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-right: 1px solid var(--line);
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.slug-input-wrap .input {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 .card-edit-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 4px;
-}
-
-.card-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 2px 0;
-}
-
-.card-empty-state p {
-  margin: 0;
-  font-size: 0.8rem;
-}
-
-.btn--verify-warn {
-  background: #f59e0b;
-  border-color: #f59e0b;
-  color: #111827;
-  font-weight: 600;
-}
-
-.btn--verify-warn:hover {
-  background: #d97706;
-  border-color: #d97706;
-  color: #ffffff;
-}
-
-.verify-dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .split--profile {
@@ -1873,18 +1856,6 @@ onMounted(load);
 .split--profile.is-complete {
   grid-template-columns: minmax(0, 1fr) 0px;
   gap: 0;
-}
-
-.split--profile.has-cv-preview {
-  grid-template-columns: minmax(0, 1fr) 460px;
-}
-
-.cv-pdf-frame {
-  width: 100%;
-  height: 520px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: #ffffff;
 }
 
 .profile-todo-rail {
@@ -1910,57 +1881,13 @@ onMounted(load);
     grid-template-columns: 1fr;
   }
 
-  .profile-todo-rail {
-    max-height: 800px;
-  }
-
   .profile-todo-rail .rail-card {
     width: 100%;
   }
 
   .profile-todo-rail.is-complete {
     max-height: 0;
-    transform: translateY(-10px) scale(0.98);
   }
-}
-
-.todo-sub-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: translateY(-4px);
-  pointer-events: none;
-  transition:
-    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.todo-sub-collapse.is-open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.todo-sub-collapse__inner {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.profile-todo-sublist {
-  list-style: none;
-  margin: 2px 0 4px 16px;
-  padding: 0 0 0 10px;
-  border-left: 1.5px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.profile-todo-item--sub {
-  font-size: 0.8rem;
-  padding: 6px 8px;
 }
 
 .profile-todo-head {
@@ -2014,16 +1941,6 @@ onMounted(load);
   font-size: 0.84rem;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.profile-todo-list:not(.sliding-menu-host) .profile-todo-item:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.profile-todo-list.sliding-menu-host .profile-todo-item:hover {
-  color: var(--ink);
 }
 
 .profile-todo-box {
@@ -2034,13 +1951,6 @@ onMounted(load);
   border: 1.5px solid var(--line-strong);
   display: grid;
   place-items: center;
-  line-height: 1;
-  overflow: hidden;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.profile-todo-box svg {
-  display: block;
 }
 
 .profile-todo-item.is-done .profile-todo-box {
@@ -2049,24 +1959,9 @@ onMounted(load);
   color: #ffffff;
 }
 
-.profile-todo-label {
-  flex: 1;
-  min-width: 0;
-}
-
 .profile-todo-item.is-done .profile-todo-label {
   color: var(--muted);
   text-decoration: line-through;
-}
-
-.profile-todo-arrow {
-  font-size: 0.82rem;
-  color: var(--muted);
-  transition: transform 150ms ease, color 150ms ease;
-}
-
-.profile-todo-item:hover .profile-todo-arrow {
-  color: var(--ink);
 }
 
 .profile-avatar-btn {
@@ -2082,23 +1977,27 @@ onMounted(load);
 }
 
 .profile-avatar-btn .profile-avatar {
-  transition: filter 180ms ease;
+  transition: filter 180ms ease, opacity 180ms ease;
 }
 
-.profile-avatar-btn:hover .profile-avatar {
-  filter: brightness(0.5);
+.profile-avatar-btn:not(.is-empty):hover .profile-avatar {
+  filter: brightness(0.58);
+}
+
+.profile-avatar-btn.is-empty:hover .profile-avatar {
+  opacity: 0.25;
 }
 
 .profile-avatar-btn__overlay {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: rgba(9, 13, 22, 0.38);
+  background: rgba(15, 23, 42, 0.56);
   color: #ffffff;
   display: grid;
   place-items: center;
   opacity: 0;
-  transform: scale(0.75);
+  transform: scale(0.84);
   pointer-events: none;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2109,30 +2008,28 @@ onMounted(load);
   transform: scale(1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .profile-avatar-btn .profile-avatar,
-  .profile-avatar-btn__overlay {
-    transition: none;
-  }
-}
-
 .photo-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: center;
   padding-right: 42px;
 }
 
 @media (max-width: 680px) {
   .photo-editor {
     grid-template-columns: 1fr;
+    padding-right: 0;
+  }
+
+  .editing-form {
+    padding-right: 0;
   }
 }
 
 .photo-editor__stage {
   position: relative;
-  min-height: 240px;
+  min-height: 184px;
   border-radius: var(--radius-surface);
   border: 1.5px dashed var(--line-strong);
   background: var(--surface-2);
@@ -2147,11 +2044,11 @@ onMounted(load);
   background: var(--accent-soft);
 }
 
-.photo-editor__canvas-wrap {
+.photo-editor__frame {
   position: relative;
   display: inline-block;
   max-width: 100%;
-  max-height: 300px;
+  max-height: 260px;
   overflow: hidden;
   user-select: none;
   touch-action: none;
@@ -2160,7 +2057,7 @@ onMounted(load);
 .photo-editor__img {
   display: block;
   max-width: 100%;
-  max-height: 300px;
+  max-height: 260px;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -2173,10 +2070,6 @@ onMounted(load);
   box-shadow: 0 0 0 9999px rgba(9, 13, 22, 0.64);
   cursor: grab;
   touch-action: none;
-}
-
-.crop-circle:active {
-  cursor: grabbing;
 }
 
 .crop-circle__resize {
@@ -2195,7 +2088,7 @@ onMounted(load);
 .photo-editor__empty {
   width: 100%;
   height: 100%;
-  min-height: 240px;
+  min-height: 184px;
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -2204,7 +2097,7 @@ onMounted(load);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 20px;
+  padding: 18px;
   cursor: pointer;
   text-align: center;
 }
@@ -2216,231 +2109,25 @@ onMounted(load);
 .photo-editor__controls {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 100%;
+  justify-content: center;
+  gap: 14px;
 }
 
-.drive-import-box {
+.photo-editor__actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.photo-editor__actions .card-edit-actions {
+  margin-left: auto;
+  padding-top: 0;
 }
 
 .crop-slider {
   width: 100%;
   accent-color: var(--accent);
-}
-
-.end-date-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.end-date-collapse {
-  width: 100%;
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.end-date-collapse.is-collapsed {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: translateY(-6px);
-  margin-bottom: -8px;
-  pointer-events: none;
-}
-
-.end-date-collapse__inner {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.exp-current-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  font-size: 0.86rem;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.end-date-collapse:not(.is-collapsed) + .exp-current-check {
-  min-height: 0;
-}
-
-.end-date-collapse.is-collapsed + .exp-current-check {
-  margin-top: 25px;
-}
-
-@media (max-width: 680px) {
-  .end-date-collapse.is-collapsed + .exp-current-check {
-    margin-top: 0;
-    min-height: 0;
-  }
-}
-
-.exp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.exp-item:not(.section-box) {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.exp-item--row {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.exp-item__body {
-  flex: 1;
-  min-width: 0;
-  padding-right: 36px;
-}
-
-.exp-item__top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.exp-item__dates {
-  margin-left: auto;
-  font-size: 0.78rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.exp-item__edit {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  flex-shrink: 0;
-  opacity: 0;
-  transform: translateY(-50%) translateX(4px) scale(0.9);
-  pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
-}
-
-.exp-item:hover .exp-item__edit,
-.exp-item:focus-within .exp-item__edit {
-  opacity: 1;
-  transform: translateY(-50%) translateX(0) scale(1);
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .exp-item__body {
-    padding-right: 36px;
-  }
-
-  .exp-item__edit {
-    opacity: 1;
-    transform: translateY(-50%);
-    pointer-events: auto;
-  }
-}
-
-.exp-item:not(.section-box):last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.exp-item__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.exp-item__title {
-  margin: 0;
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.exp-item__meta {
-  margin: 2px 0 0;
-  font-size: 0.86rem;
-  color: var(--ink-2);
-}
-
-.exp-item__sub {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.exp-item__desc {
-  margin: 8px 0 0;
-  font-size: 0.86rem;
-  color: var(--ink-2);
-  white-space: pre-line;
-}
-
-.card-swap-enter-active,
-.card-swap-leave-active {
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.card-swap-enter-from {
-  opacity: 0;
-  transform: translateY(6px) scale(0.985);
-}
-
-.card-swap-leave-to {
-  opacity: 0;
-  transform: translateY(-6px) scale(0.985);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-swap-enter-active,
-  .card-swap-leave-active {
-    transition: none;
-  }
-}
-
-.identity-hero__cv-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  margin-left: auto;
-  margin-right: 28px;
-  flex-shrink: 0;
-}
-
-@media (max-width: 680px) {
-  .identity-hero__cv-actions {
-    margin-left: 0;
-    margin-right: 0;
-    width: 100%;
-  }
-}
-
-.profile-cv-hero {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
 }
 
 .custom-link-row {
@@ -2462,29 +2149,6 @@ onMounted(load);
   }
 }
 
-.cert-item__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.cert-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  line-height: 1.3;
-}
-
-.cert-badge--unverified {
-  background: var(--warning-soft);
-  color: var(--warning);
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-}
-
 .profile-cv-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2492,7 +2156,6 @@ onMounted(load);
   justify-content: space-between;
   gap: 10px 14px;
   width: 100%;
-  min-width: 0;
 }
 
 .profile-cv-bar__info {
@@ -2501,15 +2164,6 @@ onMounted(load);
   gap: 4px;
   min-width: 0;
   flex: 1 1 220px;
-}
-
-.profile-cv-bar__filename {
-  font-size: 0.84rem;
-  font-weight: 500;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .profile-cv-bar__hint {
@@ -2522,21 +2176,5 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.skill-remove {
-  margin-left: 4px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: 0.9rem;
-  line-height: 1;
-  padding: 0 2px;
-  opacity: 0.7;
-}
-
-.skill-remove:hover {
-  opacity: 1;
 }
 </style>

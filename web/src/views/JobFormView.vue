@@ -1,104 +1,150 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { createJob, getJob, getMyCompany, importJobFromDocument, updateJob } from '../api';
-import { CITY_OPTIONS } from '../data/cities';
+import {
+  createJob,
+  getJob,
+  getMyCompany,
+  importJobFromDocument,
+  parseJobFromText,
+  updateJob
+} from '../api';
 import { extractJobSuggestions } from '../utils/jobDescriptionParser';
-import PageHeader from '../components/PageHeader.vue';
+import { formatAddressByCountry } from '../utils/addressFormat';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import SlidingSelect from '../components/SlidingSelect.vue';
+import AddressFields from '../components/AddressFields.vue';
 
 const statusSelectOptions = [
   { label: 'Açık', value: 'open' },
   { label: 'Kapalı', value: 'closed' }
 ];
 
+const WORK_TYPE_OPTIONS = [
+  { label: 'Tam zamanlı', value: 'Tam zamanlı' },
+  { label: 'Yarı zamanlı', value: 'Yarı zamanlı' },
+  { label: 'Staj', value: 'Staj' },
+  { label: 'Sözleşmeli', value: 'Sözleşmeli' },
+  { label: 'Freelance', value: 'Freelance' }
+];
+
+const WORK_MODEL_OPTIONS = [
+  { label: 'İş yerinde', value: 'İş yerinde' },
+  { label: 'Hibrit', value: 'Hibrit' },
+  { label: 'Uzaktan', value: 'Uzaktan' }
+];
+
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const id = computed(() => route.params.id);
 const isEdit = computed(() => Boolean(id.value));
 const loading = ref(false);
 const saving = ref(false);
 const importingDoc = ref(false);
+const parsingImportText = ref(false);
+const analyzingDescription = ref(false);
+const analyzeDoneBadge = ref(false);
 const docDragOver = ref(false);
 const docInputRef = ref(null);
 const importedMeta = ref(null);
+const importDrawerOpen = ref(false);
+const importMode = ref('file');
+const importRawText = ref('');
 const skillDraft = ref('');
+const companyInfo = ref(null);
+const selectedCompanyAddressId = ref('primary');
+const lastAnalyzeSummary = ref('');
+
+let analyzeBadgeTimer = null;
+
+const workType = ref('Tam zamanlı');
+const workModel = ref('Hibrit');
+const isRemoteModel = computed(() => workModel.value === 'Uzaktan');
 
 const form = reactive({
   title: '',
   company: '',
-  city: '',
   salary: '',
-  employmentType: 'Tam zamanlı',
   description: '',
   skills: [],
-  status: 'open'
-});
-
-const citySelectOptions = computed(() => {
-  const base = [
-    { label: 'Şehir seç', value: '' },
-    { label: 'Uzaktan', value: 'Uzaktan' },
-    ...CITY_OPTIONS.map((city) => ({ label: city, value: city }))
-  ];
-  const current = String(form.city ?? '').trim();
-  if (current && !base.some((opt) => opt.value === current)) {
-    base.splice(2, 0, { label: current, value: current });
+  status: 'open',
+  workplace: {
+    id: '',
+    label: '',
+    country: 'Türkiye',
+    region: '',
+    city: '',
+    district: '',
+    postalCode: '',
+    address: ''
   }
-  return base;
 });
 
-const parsedSuggestions = computed(() => extractJobSuggestions(form.title, form.description));
+const savedCompanyAddresses = computed(() => companyInfo.value?.addresses ?? []);
 
-const suggestedCity = computed(() => {
-  const c = parsedSuggestions.value.city;
-  if (!c || c === form.city) return '';
-  return c;
-});
+const combinedEmploymentType = computed(() =>
+  [workType.value, workModel.value].filter(Boolean).join(' · ')
+);
 
-const suggestedSalary = computed(() => {
-  const s = parsedSuggestions.value.salary;
-  if (!s || s === String(form.salary ?? '').trim()) return '';
-  return s;
-});
+function parseEmploymentTypeParts(raw) {
+  const value = String(raw ?? '');
+  const lower = value.toLocaleLowerCase('tr-TR');
+  let nextType = 'Tam zamanlı';
+  if (/yarı\s*zamanlı|part[\s-]?time/.test(lower)) nextType = 'Yarı zamanlı';
+  else if (/staj/.test(lower)) nextType = 'Staj';
+  else if (/sözleşmeli|contract/.test(lower)) nextType = 'Sözleşmeli';
+  else if (/freelance/.test(lower)) nextType = 'Freelance';
 
-const suggestedEmploymentType = computed(() => {
-  const e = parsedSuggestions.value.employmentType;
-  if (!e || e === form.employmentType.trim()) return '';
-  return e;
-});
+  let nextModel = 'Hibrit';
+  if (/uzaktan|remote/.test(lower)) nextModel = 'Uzaktan';
+  else if (/iş\s*yerinde|yerinde|on[\s-]?site|ofis/.test(lower)) nextModel = 'İş yerinde';
+  else if (/hibrit|hybrid/.test(lower)) nextModel = 'Hibrit';
 
-const suggestedSkills = computed(() => {
-  const existing = new Set(form.skills.map((s) => s.toLocaleLowerCase('tr-TR')));
-  return parsedSuggestions.value.skills.filter((s) => !existing.has(s.toLocaleLowerCase('tr-TR')));
-});
-
-function approveCitySuggestion() {
-  if (!suggestedCity.value) return;
-  form.city = suggestedCity.value;
+  return { workType: nextType, workModel: nextModel };
 }
 
-function approveSalarySuggestion() {
-  if (!suggestedSalary.value) return;
-  form.salary = suggestedSalary.value;
+function applyCompanyAddress(addr) {
+  if (!addr) return;
+  selectedCompanyAddressId.value = addr.id || 'custom';
+  Object.assign(form.workplace, {
+    id: addr.id || '',
+    label: addr.label || '',
+    country: addr.country || 'Türkiye',
+    region: addr.region || '',
+    city: addr.city || '',
+    district: addr.district || '',
+    postalCode: addr.postalCode || '',
+    address: addr.address || ''
+  });
 }
 
-function approveEmploymentSuggestion() {
-  if (!suggestedEmploymentType.value) return;
-  form.employmentType = suggestedEmploymentType.value;
+function chooseCustomAddress() {
+  selectedCompanyAddressId.value = 'custom';
+  Object.assign(form.workplace, {
+    id: '',
+    label: '',
+    country: form.workplace.country || 'Türkiye',
+    region: '',
+    city: '',
+    district: '',
+    postalCode: '',
+    address: ''
+  });
 }
 
-function approveSkillSuggestion(skill) {
-  const exists = form.skills.some((s) => s.toLocaleLowerCase('tr-TR') === skill.toLocaleLowerCase('tr-TR'));
-  if (!exists) form.skills.push(skill);
-}
-
-function approveAllSkillSuggestions() {
-  for (const skill of suggestedSkills.value) {
-    approveSkillSuggestion(skill);
-  }
+function addSkillValue(raw) {
+  const value = String(raw ?? '').trim().replace(/,$/, '').trim();
+  if (!value) return false;
+  if (value.length > 100) return false;
+  const exists = form.skills.some(
+    (skill) => skill.toLocaleLowerCase('tr-TR') === value.toLocaleLowerCase('tr-TR')
+  );
+  if (exists) return false;
+  form.skills.push(value);
+  return true;
 }
 
 function addSkill() {
@@ -108,15 +154,94 @@ function addSkill() {
     ElMessage.warning('Yetkinlik en fazla 100 karakter olabilir');
     return;
   }
-  const exists = form.skills.some(
-    (skill) => skill.toLocaleLowerCase('tr-TR') === value.toLocaleLowerCase('tr-TR')
-  );
-  if (!exists) form.skills.push(value);
+  addSkillValue(value);
   skillDraft.value = '';
 }
 
 function removeSkill(index) {
   form.skills.splice(index, 1);
+}
+
+function applyParsedJobFields(parsed, { overwriteDescription = false } = {}) {
+  if (!parsed) return { addedSkills: 0 };
+
+  if (parsed.title && (!form.title.trim() || overwriteDescription)) {
+    form.title = parsed.title;
+  }
+  if (parsed.salary && (!form.salary.trim() || overwriteDescription)) {
+    form.salary = parsed.salary;
+  }
+  if (parsed.employmentType) {
+    const parts = parseEmploymentTypeParts(parsed.employmentType);
+    workType.value = parts.workType;
+    workModel.value = parts.workModel;
+  }
+  if (parsed.city) {
+    if (String(parsed.city).toLocaleLowerCase('tr-TR') === 'uzaktan') {
+      workModel.value = 'Uzaktan';
+    } else if (!isRemoteModel.value) {
+      form.workplace.city = parsed.city;
+      selectedCompanyAddressId.value = 'custom';
+    }
+  }
+  if (overwriteDescription && parsed.description) {
+    form.description = parsed.description;
+  }
+
+  let addedSkills = 0;
+  if (Array.isArray(parsed.skills)) {
+    parsed.skills.forEach((skill, idx) => {
+      window.setTimeout(() => {
+        addSkillValue(skill);
+      }, Math.min(idx * 45, 360));
+      if (
+        !form.skills.some((existing) => existing.toLocaleLowerCase('tr-TR') === String(skill).trim().toLocaleLowerCase('tr-TR'))
+      ) {
+        addedSkills += 1;
+      }
+    });
+  }
+  return { addedSkills };
+}
+
+async function analyzeDescription() {
+  if (analyzingDescription.value) return;
+  const text = form.description.trim();
+  if (!text) {
+    ElMessage.info('Analiz etmek için önce ilan açıklaması yazın');
+    return;
+  }
+
+  analyzingDescription.value = true;
+  analyzeDoneBadge.value = false;
+  lastAnalyzeSummary.value = '';
+  try {
+    let parsed = null;
+    if (text.length >= 15) {
+      parsed = await parseJobFromText(`${form.title ? `${form.title}\n` : ''}${text}`).catch(() => null);
+    }
+    if (!parsed) {
+      parsed = extractJobSuggestions(form.title, text);
+    }
+    const { addedSkills } = applyParsedJobFields(parsed, { overwriteDescription: false });
+    lastAnalyzeSummary.value = addedSkills
+      ? `${addedSkills} yeni yetkinlik ve ilan detayları eklendi`
+      : 'Mevcut açıklama ile alanlar güncellendi';
+    analyzeDoneBadge.value = true;
+    if (analyzeBadgeTimer) window.clearTimeout(analyzeBadgeTimer);
+    analyzeBadgeTimer = window.setTimeout(() => {
+      analyzeDoneBadge.value = false;
+    }, 2400);
+  } finally {
+    analyzingDescription.value = false;
+  }
+}
+
+function onDescriptionKeydown(event) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    analyzeDescription();
+  }
 }
 
 const ALLOWED_DOC_EXT = /\.(pdf|md|txt|docx)$/i;
@@ -131,26 +256,38 @@ async function handleDocumentImport(file) {
   importingDoc.value = true;
   try {
     const parsed = await importJobFromDocument(file);
-    if (parsed?.title) form.title = parsed.title;
-    if (parsed?.company) form.company = parsed.company;
-    if (parsed?.city) form.city = parsed.city;
-    if (parsed?.salary) form.salary = parsed.salary;
-    if (parsed?.employmentType) form.employmentType = parsed.employmentType;
-    if (parsed?.description) form.description = parsed.description;
-    if (Array.isArray(parsed?.skills)) {
-      for (const skill of parsed.skills) {
-        approveSkillSuggestion(skill);
-      }
-    }
+    applyParsedJobFields(parsed, { overwriteDescription: true });
     importedMeta.value = {
       filename: file.name,
       source: parsed?.meta?.source || 'heuristic'
     };
-    ElMessage.success('İlan bilgileri dökümandan dolduruldu; kontrol edip kaydedebilirsin');
+    ElMessage.success('İlan bilgileri dökümandan dolduruldu');
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     importingDoc.value = false;
+  }
+}
+
+async function handleTextImport() {
+  const text = importRawText.value.trim();
+  if (text.length < 10) {
+    ElMessage.warning('Metinden doldurmak için en az 10 karakter yazın');
+    return;
+  }
+  parsingImportText.value = true;
+  try {
+    const parsed = await parseJobFromText(text).catch(() => extractJobSuggestions('', text));
+    applyParsedJobFields(parsed, { overwriteDescription: true });
+    importedMeta.value = {
+      filename: 'Yapıştırılan metin',
+      source: parsed?.meta?.source || 'heuristic'
+    };
+    ElMessage.success('İlan alanları metinden dolduruldu');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    parsingImportText.value = false;
   }
 }
 
@@ -166,19 +303,56 @@ async function onDocDrop(event) {
   if (file) await handleDocumentImport(file);
 }
 
-async function load() {
-  if (!isEdit.value) {
-    try {
-      const company = await getMyCompany();
-      if (company) {
-        if (!form.company && company.name) form.company = company.name;
-        if (!form.city && company.city) form.city = company.city;
+function goBack() {
+  router.push({ name: 'employer-jobs' });
+}
+
+watch(
+  () => form.workplace,
+  () => {
+    if (selectedCompanyAddressId.value !== 'custom') {
+      const matched = savedCompanyAddresses.value.find((a) => a.id === selectedCompanyAddressId.value);
+      if (
+        matched &&
+        (matched.country !== form.workplace.country ||
+          matched.region !== form.workplace.region ||
+          matched.city !== form.workplace.city ||
+          matched.district !== form.workplace.district ||
+          matched.postalCode !== form.workplace.postalCode ||
+          matched.address !== form.workplace.address)
+      ) {
+        selectedCompanyAddressId.value = 'custom';
       }
-    } catch {
-      // Prefill is best-effort.
+    }
+  },
+  { deep: true }
+);
+
+async function load() {
+  try {
+    companyInfo.value = await getMyCompany();
+    if (companyInfo.value?.name) {
+      form.company = companyInfo.value.name;
+    }
+  } catch {
+    companyInfo.value = null;
+  }
+
+  if (!isEdit.value) {
+    const primary =
+      companyInfo.value?.addresses?.find((item) => item.isPrimary) ||
+      companyInfo.value?.addresses?.[0] ||
+      null;
+    if (primary) {
+      applyCompanyAddress(primary);
+    } else if (companyInfo.value?.city) {
+      form.workplace.city = companyInfo.value.city;
+      form.workplace.district = companyInfo.value.district || '';
+      form.workplace.address = companyInfo.value.address || '';
+      form.workplace.country = companyInfo.value.country || 'Türkiye';
     }
     if (route.query.import === '1') {
-      window.setTimeout(() => docInputRef.value?.click(), 120);
+      importDrawerOpen.value = true;
     }
     return;
   }
@@ -193,34 +367,72 @@ async function load() {
     }
 
     form.title = job.title ?? '';
-    form.company = job.company ?? '';
-    form.city = job.city ?? '';
+    form.company = companyInfo.value?.name || job.company || '';
     form.salary = job.salary ?? '';
-    form.employmentType = job.employmentType ?? '';
     form.description = job.description ?? '';
     form.skills = job.skills ?? [];
     form.status = job.status ?? 'open';
+
+    const parts = parseEmploymentTypeParts(job.employmentType);
+    workType.value = parts.workType;
+    workModel.value = parts.workModel;
+
+    if (job.workplaceAddress?.isRemote || String(job.city ?? '').toLocaleLowerCase('tr-TR') === 'uzaktan') {
+      workModel.value = 'Uzaktan';
+    } else if (job.workplaceAddress) {
+      applyCompanyAddress(job.workplaceAddress);
+      if (!savedCompanyAddresses.value.some((a) => a.id === job.workplaceAddress.id)) {
+        selectedCompanyAddressId.value = 'custom';
+      }
+    } else if (job.city) {
+      form.workplace.city = job.city;
+      selectedCompanyAddressId.value = 'custom';
+    }
   } catch (error) {
     ElMessage.error(error.message);
-    router.push({ name: 'jobs' });
+    router.push({ name: 'employer-jobs' });
   } finally {
     loading.value = false;
   }
 }
 
 async function submit() {
+  if (saving.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail(isEdit.value ? 'İlanı güncellemek' : 'İlanı yayınlamak'))) return;
+
+  if (!isRemoteModel.value && !form.workplace.city.trim()) {
+    ElMessage.warning('Lütfen iş yeri şehri ve adres bilgisi girin ya da çalışma modelini Uzaktan seçin');
+    return;
+  }
+
   saving.value = true;
   try {
     if (skillDraft.value.trim()) addSkill();
+
+    const workplaceAddress = isRemoteModel.value
+      ? { isRemote: true, city: 'Uzaktan' }
+      : {
+          id: form.workplace.id || undefined,
+          label: form.workplace.label || '',
+          isRemote: false,
+          country: form.workplace.country || '',
+          region: form.workplace.region || '',
+          city: form.workplace.city || '',
+          district: form.workplace.district || '',
+          postalCode: form.workplace.postalCode || '',
+          address: form.workplace.address || ''
+        };
+
     const payload = {
       title: form.title.trim(),
-      company: form.company.trim(),
-      city: form.city || undefined,
+      company: form.company.trim() || companyInfo.value?.name || undefined,
+      city: isRemoteModel.value ? 'Uzaktan' : form.workplace.city.trim() || undefined,
+      workplaceAddress,
       salary: form.salary === '' ? undefined : String(form.salary),
-      employmentType: form.employmentType || undefined,
+      employmentType: combinedEmploymentType.value || undefined,
       description: form.description || undefined,
       skills: [...new Set(form.skills.map((skill) => skill.trim()).filter(Boolean))],
-      status: form.status
+      ...(isEdit.value ? { status: form.status } : {})
     };
 
     const job = isEdit.value
@@ -230,7 +442,9 @@ async function submit() {
     ElMessage.success(isEdit.value ? 'İlan güncellendi' : 'İlan oluşturuldu');
     router.push({ name: 'job-detail', params: { id: job.id } });
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     saving.value = false;
   }
@@ -240,303 +454,722 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page page--form">
-    <PageHeader>
-      <template #actions>
-        <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">Geri</button>
-      </template>
-    </PageHeader>
+  <div class="page page--job-form">
+    <div class="job-form-bar">
+      <button
+        type="button"
+        class="btn--icon-plain job-form-back"
+        aria-label="Geri dön"
+        title="Geri dön"
+        @click="goBack"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      </button>
+
+      <div v-if="!isEdit" class="job-form-bar__actions">
+        <button
+          type="button"
+          class="btn btn--sm"
+          :class="importDrawerOpen ? 'btn--primary' : 'btn--ghost'"
+          @click="importDrawerOpen = !importDrawerOpen"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <path d="M12 18v-6" />
+            <path d="m9 15 3-3 3 3" />
+          </svg>
+          <span>{{ importDrawerOpen ? 'Paneli kapat' : 'Döküman / Metinden Doldur' }}</span>
+        </button>
+      </div>
+    </div>
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--line" style="width: 100%"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <form v-else @submit.prevent="submit">
-      <section class="panel" style="margin-bottom: 18px">
-        <div class="panel__head">
-          <h2 class="panel__title">Künye</h2>
-          <span class="mono small muted">01 / temel</span>
-        </div>
-        <div class="panel__body stack">
-          <div class="field-grid">
-            <label class="field">
-              <span class="field__label">İlan başlığı</span>
-              <input v-model="form.title" class="input" placeholder="Örn. Senior Backend Developer" required />
-            </label>
-            <label class="field">
-              <span class="field__label">Şirket</span>
-              <input v-model="form.company" class="input" placeholder="Şirket adı" required />
-            </label>
+    <div v-else class="job-form-shell" :class="{ 'has-drawer': !isEdit && importDrawerOpen }">
+      <form class="job-form-main" @submit.prevent="submit">
+        <section class="panel" style="margin-bottom: 18px">
+          <div class="panel__head">
+            <h2 class="panel__title">İlan Bilgileri</h2>
           </div>
+          <div class="panel__body stack">
+            <div class="field-grid">
+              <label class="field">
+                <span class="field__label">İlan başlığı</span>
+                <input v-model="form.title" class="input" placeholder="Örn. Senior Backend Developer" required />
+              </label>
 
-          <div class="field-grid">
-            <div class="field">
-              <span class="field__label">Şehir</span>
-              <SlidingSelect
-                v-model="form.city"
-                searchable
-                search-placeholder="Şehir ara…"
-                :options="citySelectOptions"
-                aria-label="Şehir"
-              />
-              <div v-if="suggestedCity" class="suggest-bar">
-                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedCity }}</strong></span>
-                <button type="button" class="suggest-bar__btn" @click="approveCitySuggestion">Onayla</button>
+              <div class="field">
+                <span class="field__label">Şirket</span>
+                <div class="locked-company-field" title="İlanlar yalnızca kayıtlı şirketiniz adına yayınlanabilir">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>{{ form.company || 'Şirket Profilim' }}</span>
+                </div>
               </div>
             </div>
-            <div class="field">
-              <span class="field__label">Aylık maaş</span>
-              <input
-                v-model="form.salary"
-                class="input"
-                type="text"
-                maxlength="100"
-                placeholder="Örn. 90.000 - 125.000 TL"
-              />
-              <div v-if="suggestedSalary" class="suggest-bar">
-                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedSalary }}</strong></span>
-                <button type="button" class="suggest-bar__btn" @click="approveSalarySuggestion">Onayla</button>
+
+            <div class="field-grid">
+              <div class="field">
+                <span class="field__label">Çalışma tipi</span>
+                <SlidingSelect v-model="workType" :options="WORK_TYPE_OPTIONS" aria-label="Çalışma tipi" />
+              </div>
+
+              <div class="field">
+                <span class="field__label">Çalışma modeli</span>
+                <SlidingSelect v-model="workModel" :options="WORK_MODEL_OPTIONS" aria-label="Çalışma modeli" />
               </div>
             </div>
+
+            <div class="field-grid">
+              <label class="field">
+                <span class="field__label">Aylık maaş <span class="muted small">(opsiyonel)</span></span>
+                <input
+                  v-model="form.salary"
+                  class="input"
+                  type="text"
+                  maxlength="100"
+                  placeholder="Örn. 90.000 - 125.000 TL"
+                />
+              </label>
+
+              <div v-if="isEdit" class="field">
+                <span class="field__label">Durum</span>
+                <SlidingSelect v-model="form.status" :options="statusSelectOptions" aria-label="Durum" />
+              </div>
+            </div>
+
+            <div class="workplace-collapse" :class="{ 'is-collapsed': isRemoteModel }">
+              <div class="workplace-collapse__inner">
+                <div class="workplace-card">
+                  <div class="workplace-card__head">
+                    <span class="field__label" style="margin: 0">İş Yeri Adresi</span>
+                    <span class="small muted">Adayların çalışma konumunu görmesi için gerekli</span>
+                  </div>
+
+                  <div v-if="savedCompanyAddresses.length" class="workplace-presets">
+                    <button
+                      v-for="addr in savedCompanyAddresses"
+                      :key="addr.id"
+                      type="button"
+                      class="workplace-preset-btn"
+                      :class="{ 'is-active': selectedCompanyAddressId === addr.id }"
+                      @click="applyCompanyAddress(addr)"
+                    >
+                      <span v-if="addr.isPrimary" class="workplace-preset-btn__tag">Ana adres</span>
+                      <span>{{ addr.label || addr.city || formatAddressByCountry(addr) }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="workplace-preset-btn"
+                      :class="{ 'is-active': selectedCompanyAddressId === 'custom' }"
+                      @click="chooseCustomAddress"
+                    >
+                      <span>Farklı adres gir</span>
+                    </button>
+                  </div>
+
+                  <AddressFields
+                    v-model="form.workplace"
+                    address-placeholder="İş yeri açık adresi (bina, cadde, sokak)…"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <p v-if="isRemoteModel" class="form-note" style="margin: 0">
+              Uzaktan çalışma modeli seçildiği için iş yeri adres bilgisi istenmez.
+            </p>
           </div>
+        </section>
 
-          <div class="field-grid">
-            <div class="field">
-              <span class="field__label">Çalışma tipi ve modeli</span>
-              <input v-model="form.employmentType" class="input" placeholder="Örn. Tam zamanlı · Hibrit" />
-              <div v-if="suggestedEmploymentType" class="suggest-bar">
-                <span class="suggest-bar__label">Açıklamadan öneri: <strong>{{ suggestedEmploymentType }}</strong></span>
-                <button type="button" class="suggest-bar__btn" @click="approveEmploymentSuggestion">Onayla</button>
-              </div>
-            </div>
-            <div class="field">
-              <span class="field__label">Durum</span>
-              <SlidingSelect v-model="form.status" :options="statusSelectOptions" aria-label="Durum" />
-            </div>
+        <section class="panel" style="margin-bottom: 18px">
+          <div class="panel__head">
+            <h2 class="panel__title">İçerik ve Yetkinlikler</h2>
           </div>
-        </div>
-      </section>
-
-      <section class="panel" style="margin-bottom: 18px">
-        <div class="panel__head">
-          <h2 class="panel__title">Metin ve yetkinlik</h2>
-          <span class="mono small muted">02 / içerik</span>
-        </div>
-        <div class="panel__body stack">
-          <label class="field">
-            <span class="field__label">Açıklama</span>
-            <textarea
-              v-model="form.description"
-              class="textarea"
-              rows="7"
-              placeholder="Rol, sorumluluklar ve aranan yetkinlikler"
-            ></textarea>
-          </label>
-
-          <div class="field">
-            <span class="field__label">Yetkinlikler</span>
-            <div v-if="form.skills.length" class="skill-picker__chips">
-              <span v-for="(skill, index) in form.skills" :key="`${skill}-${index}`" class="skill-picker__chip">
-                {{ skill }}
-                <button type="button" aria-label="Yetkinliği kaldır" @click="removeSkill(index)">×</button>
-              </span>
-            </div>
-            <div class="skill-picker__input">
-              <input
-                v-model="skillDraft"
-                class="input"
-                maxlength="100"
-                placeholder="Yetkinlik yaz (örn. React, C#, AWS)"
-                @keydown.enter.prevent="addSkill"
-              />
-              <button type="button" class="btn btn--sm" @click="addSkill">Ekle</button>
-            </div>
-            <div v-if="suggestedSkills.length" class="suggest-skills-box">
-              <div class="suggest-skills-box__head">
-                <span class="suggest-bar__label">Açıklamadan tespit edilen yetkinlikler</span>
-                <button type="button" class="suggest-bar__btn" @click="approveAllSkillSuggestions">
-                  Tümünü ekle ({{ suggestedSkills.length }})
-                </button>
+          <div class="panel__body stack">
+            <div class="field">
+              <span class="field__label">Açıklama</span>
+              <div class="desc-composer" :class="{ 'is-analyzing': analyzingDescription }">
+                <textarea
+                  v-model="form.description"
+                  class="desc-composer__input"
+                  rows="5"
+                  placeholder="Rol, sorumluluklar ve aranan yetkinlikleri yazın… Enter'a basarak alanları ve yetkinlikleri otomatik analiz edebilirsiniz."
+                  @keydown="onDescriptionKeydown"
+                ></textarea>
+                <div class="desc-composer__foot">
+                  <span class="desc-composer__hint">
+                    <template v-if="lastAnalyzeSummary && analyzeDoneBadge">
+                      {{ lastAnalyzeSummary }}
+                    </template>
+                    <template v-else>
+                      Enter · Analiz et · Shift+Enter · Yeni satır
+                    </template>
+                  </span>
+                  <button
+                    type="button"
+                    class="desc-analyze-btn"
+                    :class="{ 'is-loading': analyzingDescription, 'is-done': analyzeDoneBadge }"
+                    :disabled="analyzingDescription || !form.description.trim()"
+                    @click="analyzeDescription"
+                  >
+                    <span v-if="analyzingDescription" class="desc-analyze-btn__spinner" aria-hidden="true"></span>
+                    <svg
+                      v-else-if="analyzeDoneBadge"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    <svg
+                      v-else
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 3v3" />
+                      <path d="M18.364 5.636 16.24 7.76" />
+                      <path d="M21 12h-3" />
+                      <path d="M5.636 5.636 7.76 7.76" />
+                      <path d="M6 12H3" />
+                      <path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                      <path d="M12 18v3" />
+                    </svg>
+                    <span>
+                      {{ analyzingDescription ? 'Analiz ediliyor…' : analyzeDoneBadge ? 'Analiz edildi' : 'Analiz et' }}
+                    </span>
+                  </button>
+                </div>
               </div>
-              <div class="suggest-skills-box__chips">
+            </div>
+
+            <div class="field">
+              <span class="field__label">Yetkinlikler</span>
+              <div class="skill-picker__input">
+                <input
+                  v-model="skillDraft"
+                  class="input"
+                  maxlength="100"
+                  placeholder="Yetkinlik yaz (örn. React, C#, AWS)"
+                  @keydown.enter.prevent="addSkill"
+                />
                 <button
-                  v-for="skill in suggestedSkills"
-                  :key="skill"
                   type="button"
-                  class="suggest-skill-chip"
-                  @click="approveSkillSuggestion(skill)"
+                  class="skill-add-btn"
+                  aria-label="Yetkinlik ekle"
+                  title="Yetkinlik ekle"
+                  :disabled="!skillDraft.trim()"
+                  @click="addSkill"
                 >
-                  + {{ skill }}
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                  </svg>
+                </button>
+              </div>
+
+              <TransitionGroup v-if="form.skills.length" name="skill-pop" tag="div" class="skill-picker__chips">
+                <span v-for="(skill, index) in form.skills" :key="skill" class="job-skill-chip">
+                  <span>{{ skill }}</span>
+                  <button
+                    type="button"
+                    class="job-skill-chip__del"
+                    aria-label="Yetkinliği kaldır"
+                    @click="removeSkill(index)"
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                </span>
+              </TransitionGroup>
+
+              <p class="form-note">Açıklamayı analiz ederek veya yazarak aranan yetkinlikleri ekleyebilirsin.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn--ghost" @click="goBack">İptal</button>
+          <button type="submit" class="btn btn--accent" :disabled="saving">
+            {{ saving ? 'Kaydediliyor…' : isEdit ? 'Güncelle' : 'İlanı Yayınla' }}
+          </button>
+        </div>
+      </form>
+
+      <Transition name="drawer-slide">
+        <aside v-if="!isEdit && importDrawerOpen" class="job-import-drawer" aria-label="Döküman veya metinden ilan doldur">
+          <div class="panel">
+            <div class="panel__head">
+              <h3 class="panel__title">Otomatik İlan Doldur</h3>
+              <button
+                type="button"
+                class="btn--icon-plain"
+                aria-label="Paneli kapat"
+                @click="importDrawerOpen = false"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="panel__body stack">
+              <div class="mode" role="tablist" aria-label="İçe aktarma yöntemi">
+                <button type="button" :class="{ 'is-active': importMode === 'file' }" @click="importMode = 'file'">
+                  Döküman Yükle
+                </button>
+                <button type="button" :class="{ 'is-active': importMode === 'text' }" @click="importMode = 'text'">
+                  Metin Yapıştır
+                </button>
+              </div>
+
+              <div v-if="importMode === 'file'" class="stack-sm">
+                <input
+                  ref="docInputRef"
+                  type="file"
+                  accept=".pdf,.md,.txt,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  hidden
+                  @change="onDocFileChange"
+                />
+                <div
+                  class="doc-dropzone"
+                  :class="{ 'is-dragover': docDragOver }"
+                  role="button"
+                  tabindex="0"
+                  @dragover.prevent="docDragOver = true"
+                  @dragleave="docDragOver = false"
+                  @drop.prevent="onDocDrop"
+                  @click="docInputRef?.click()"
+                  @keydown.enter.prevent="docInputRef?.click()"
+                  @keydown.space.prevent="docInputRef?.click()"
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <strong v-if="importingDoc">Döküman analiz ediliyor…</strong>
+                  <strong v-else-if="importedMeta">{{ importedMeta.filename }} yüklendi</strong>
+                  <strong v-else>Dosyayı sürükle veya seç</strong>
+                  <span class="small muted">PDF, MD, TXT veya DOCX · başlık, konum, maaş ve yetkinlikler otomatik aktarılır</span>
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--primary"
+                    :disabled="importingDoc"
+                    @click.stop="docInputRef?.click()"
+                  >
+                    {{ importingDoc ? 'Analiz ediliyor…' : 'Dosya seç' }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-else class="stack-sm">
+                <label class="field">
+                  <span class="field__label">İlan metni</span>
+                  <textarea
+                    v-model="importRawText"
+                    class="textarea"
+                    rows="6"
+                    placeholder="Var olan ilan metnini, iş tanımını veya notlarını buraya yapıştır…"
+                  ></textarea>
+                </label>
+                <button
+                  type="button"
+                  class="btn btn--primary btn--block"
+                  :disabled="parsingImportText || !importRawText.trim()"
+                  @click="handleTextImport"
+                >
+                  {{ parsingImportText ? 'Alanlar çıkarılıyor…' : 'Metinden Formu Doldur' }}
                 </button>
               </div>
             </div>
-            <p class="form-note">İlan gereksinimleri bu yetkinliklerden üretilir; eşleşme skorunu besler.</p>
           </div>
-        </div>
-      </section>
-
-      <section v-if="!isEdit" class="panel" style="margin-bottom: 18px">
-        <div class="panel__head">
-          <h2 class="panel__title">Dökümandan ilan doldur</h2>
-          <span class="mono small muted">PDF · MD · TXT · DOCX</span>
-        </div>
-        <div class="panel__body">
-          <input
-            ref="docInputRef"
-            type="file"
-            accept=".pdf,.md,.txt,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            hidden
-            @change="onDocFileChange"
-          />
-          <div
-            class="doc-import-box"
-            :class="{ 'is-dragover': docDragOver }"
-            role="button"
-            tabindex="0"
-            @dragover.prevent="docDragOver = true"
-            @dragleave="docDragOver = false"
-            @drop.prevent="onDocDrop"
-            @click="docInputRef?.click()"
-            @keydown.enter.prevent="docInputRef?.click()"
-            @keydown.space.prevent="docInputRef?.click()"
-          >
-            <div class="doc-import-box__info">
-              <strong v-if="importingDoc">Döküman analiz ediliyor…</strong>
-              <strong v-else-if="importedMeta">
-                {{ importedMeta.filename }} yüklendi
-              </strong>
-              <strong v-else>PDF, MD, TXT veya DOCX dosyası yükle</strong>
-              <span class="muted small">
-                <template v-if="importedMeta">
-                  Alanlar {{ importedMeta.source === 'gemini' ? 'yapay zekâ' : 'otomatik analiz' }} ile dolduruldu. Başka dosya seçmek için tıkla.
-                </template>
-                <template v-else>
-                  Sürükle bırak veya tıklayarak seç; başlık, şehir, maaş, açıklama ve yetkinlikler otomatik doldurulur.
-                </template>
-              </span>
-            </div>
-            <button type="button" class="btn btn--sm btn--accent" :disabled="importingDoc" @click.stop="docInputRef?.click()">
-              {{ importingDoc ? 'Analiz ediliyor…' : importedMeta ? 'Dosya değiştir' : 'Dosya seç' }}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <div class="form-actions">
-        <button type="button" class="btn btn--ghost" @click="router.push({ name: 'jobs' })">İptal</button>
-        <button type="submit" class="btn btn--accent" :disabled="saving">
-          {{ saving ? 'Kaydediliyor…' : isEdit ? 'Güncelle' : 'Kaydet' }}
-        </button>
-      </div>
-    </form>
+        </aside>
+      </Transition>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.doc-import-box {
+.page--job-form {
+  max-width: 1120px;
+}
+
+.job-form-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 14px 16px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
-.doc-import-box:hover,
-.doc-import-box:focus-visible,
-.doc-import-box.is-dragover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  outline: none;
-}
-
-.doc-import-box__info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1 1 260px;
-}
-
-.suggest-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 5px 10px;
-  border-radius: var(--radius-control-sm);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-}
-
-.suggest-bar__label {
-  font-size: 0.78rem;
+.btn--icon-plain {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--ink-2);
-}
-
-.suggest-bar__btn {
-  padding: 3px 9px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #ffffff;
-  font-size: 0.74rem;
-  font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
-  transition: background 140ms ease;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 150ms var(--ease);
 }
 
-.suggest-bar__btn:hover {
-  background: var(--accent-hover);
+.btn--icon-plain:hover {
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
-.suggest-skills-box {
-  margin-top: 10px;
-  padding: 10px 12px;
+.job-form-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.job-form-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.job-form-shell.has-drawer {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+@media (max-width: 960px) {
+  .job-form-shell.has-drawer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.job-form-main {
+  min-width: 0;
+}
+
+.job-import-drawer {
+  position: sticky;
+  top: 20px;
+}
+
+.drawer-slide-enter-active,
+.drawer-slide-leave-active {
+  transition: opacity 220ms var(--ease), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drawer-slide-enter-from,
+.drawer-slide-leave-to {
+  opacity: 0;
+  transform: translateX(18px);
+}
+
+.locked-company-field {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.workplace-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.workplace-collapse.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workplace-collapse__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workplace-card {
+  padding: 14px;
   border-radius: var(--radius-control);
   background: var(--surface-2);
   border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
-.suggest-skills-box__head {
+.workplace-card__head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.suggest-skills-box__chips {
+.workplace-presets {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.suggest-skill-chip {
-  padding: 4px 10px;
+.workplace-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
-  border: 1px dashed var(--accent-border);
+  border: 1px solid var(--line-strong);
   background: var(--surface);
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 600;
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: border-color 140ms var(--ease), color 140ms var(--ease), background-color 140ms var(--ease);
 }
 
-.suggest-skill-chip:hover {
-  background: var(--accent);
+.workplace-preset-btn:hover {
   border-color: var(--accent);
+  color: var(--ink);
+}
+
+.workplace-preset-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.workplace-preset-btn__tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
   color: #ffffff;
+}
+
+.desc-composer {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 10px 12px 10px;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.desc-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.desc-composer__input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desc-composer__foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.desc-composer__hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.desc-analyze-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease), transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+.desc-analyze-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.desc-analyze-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.desc-analyze-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.desc-analyze-btn.is-done {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.desc-analyze-btn__spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: analyze-spin 0.7s linear infinite;
+}
+
+@keyframes analyze-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skill-add-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.skill-add-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.skill-add-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.skill-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+.job-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.job-skill-chip__del {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.job-skill-chip__del:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.skill-pop-enter-active,
+.skill-pop-leave-active {
+  transition: opacity 220ms var(--ease), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.skill-pop-enter-from,
+.skill-pop-leave-to {
+  opacity: 0;
+  transform: translateY(4px) scale(0.9);
+}
+
+.doc-dropzone {
+  padding: 20px 16px;
+  border-radius: var(--radius-control);
+  border: 1.5px dashed var(--line-strong);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.doc-dropzone:hover,
+.doc-dropzone:focus-visible,
+.doc-dropzone.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
 }
 </style>
