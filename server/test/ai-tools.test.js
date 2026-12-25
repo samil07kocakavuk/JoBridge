@@ -5,12 +5,21 @@ import {
   isSideEffectTool,
   validateToolStep
 } from '../src/modules/ai/tools.js';
+import {
+  buildFallbackSuggestions,
+  inferSuggestionTone,
+  isYesNoQuestion,
+  normalizeSuggestions
+} from '../src/modules/ai/suggestions.js';
+import { buildAcademicDraftFromAuthor } from '../src/modules/ai/planner.js';
+import { sanitizeAcademicAiDraft } from '../src/modules/research/academic-ai.service.js';
 
 const employer = { sub: '11111111-1111-4111-8111-111111111111', role: 'employer' };
 const candidate = { sub: '22222222-2222-4222-8222-222222222222', role: 'candidate' };
 
 test('employer catalog exposes interview and message tools but not candidate apply', () => {
   const names = getToolCatalog('employer').map((tool) => tool.name);
+  assert.ok(names.includes('list_my_jobs'));
   assert.ok(names.includes('schedule_interview'));
   assert.ok(names.includes('send_application_message'));
   assert.ok(names.includes('create_job'));
@@ -35,7 +44,113 @@ test('candidate catalog exposes apply but not interview scheduling', () => {
   assert.ok(names.includes('list_my_conversations'));
   assert.ok(names.includes('get_job_detail'));
   assert.ok(names.includes('search_research_opportunities'));
+  assert.equal(names.includes('list_my_jobs'), false);
   assert.equal(names.includes('schedule_interview'), false);
+});
+
+test('normalizeSuggestions handles strings, tones, deduplication, and cap', () => {
+  const result = normalizeSuggestions([
+    'Evet, devam et',
+    { label: 'evet, devam et', tone: 'neutral' },
+    { label: 'Hayır, vazgeç', tone: 'negative' },
+    'Detayları göster',
+    'Başka seçenek',
+    'Beşinci öğe'
+  ]);
+  assert.equal(result.length, 4);
+  assert.deepEqual(result[0], { label: 'Evet, devam et', text: 'Evet, devam et', tone: 'positive' });
+  assert.deepEqual(result[1], { label: 'Hayır, vazgeç', text: 'Hayır, vazgeç', tone: 'negative' });
+  assert.equal(inferSuggestionTone('Şimdilik kalsın'), 'negative');
+  assert.equal(inferSuggestionTone('Olur, uygula'), 'positive');
+});
+
+test('isYesNoQuestion detects Turkish confirmation prompts and ignores open questions', () => {
+  assert.equal(isYesNoQuestion('Bu ilanı yayınlamamı ister misin?'), true);
+  assert.equal(isYesNoQuestion('Mülakatı iptal edeyim mi?'), true);
+  assert.equal(isYesNoQuestion('Devam edelim mi?'), true);
+  assert.equal(isYesNoQuestion('Hangi ilan için mülakat planlayayım?'), false);
+  assert.equal(isYesNoQuestion('Tarih ve saat nedir?'), false);
+});
+
+test('buildFallbackSuggestions provides positive and negative options for questions', () => {
+  const cancelReply = buildFallbackSuggestions({ reply: 'Bu mülakatı iptal edeyim mi?', role: 'employer' });
+  assert.ok(cancelReply.some((item) => item.tone === 'positive' && item.label.includes('iptal')));
+  assert.ok(cancelReply.some((item) => item.tone === 'negative'));
+
+  const jobsReply = buildFallbackSuggestions({
+    reply: 'Senin için ilanlar buldum.',
+    role: 'candidate',
+    data: { type: 'jobs', jobs: [{ id: '1' }, { id: '2' }] }
+  });
+  assert.equal(jobsReply.some((item) => /CV’lerimi|CV'lerimi/i.test(item.label)), false);
+  assert.ok(jobsReply.some((item) => item.label === 'Profilimi göster'));
+
+  assert.deepEqual(
+    buildFallbackSuggestions({ reply: 'Onaylar mısın?', role: 'employer', hasPlan: true }),
+    []
+  );
+});
+
+test('buildAcademicDraftFromAuthor fills institution, orcid, and topics without inventing biography', () => {
+  const draft = buildAcademicDraftFromAuthor({
+    id: 'https://openalex.org/A5019378858',
+    name: 'Emin Borandağ',
+    orcid: 'https://orcid.org/0000-0001-5553-2707',
+    worksCount: 84,
+    citedByCount: 586,
+    institutions: ['Manisa Celal Bayar University', 'Trakya University'],
+    topics: ['Software Engineering Research', 'Artificial intelligence']
+  });
+  assert.equal(draft.orcid, '0000-0001-5553-2707');
+  assert.equal(draft.institution, 'Manisa Celal Bayar University');
+  assert.equal(draft.field, 'Software Engineering Research');
+  assert.ok(draft.researchInterests.includes('Artificial intelligence'));
+  assert.equal(draft.biography, undefined);
+});
+
+test('sanitizeAcademicAiDraft keeps valid fields and strips invalid ORCID or URLs', () => {
+  const draft = sanitizeAcademicAiDraft({
+    institution: 'Manisa Celal Bayar University',
+    academicTitle: 'Doç. Dr.',
+    orcid: 'https://orcid.org/0000-0001-5553-2707',
+    scholarUrl: 'javascript:alert(1)',
+    biography: 'Yazılım mühendisliği alanında araştırmacı.',
+    department: '   '
+  });
+  assert.equal(draft.institution, 'Manisa Celal Bayar University');
+  assert.equal(draft.academicTitle, 'Doç. Dr.');
+  assert.equal(draft.orcid, '0000-0001-5553-2707');
+  assert.equal(draft.scholarUrl, undefined);
+  assert.equal(draft.department, undefined);
+  assert.equal(draft.biography, 'Yazılım mühendisliği alanında araştırmacı.');
+});
+
+test('buildFallbackSuggestions offers direct selection buttons for academic_authors', () => {
+  const single = buildFallbackSuggestions({
+    reply: 'Eşleşen profil bulundu.',
+    role: 'candidate',
+    data: {
+      type: 'academic_authors',
+      authors: [{ id: 'https://openalex.org/A1', name: 'Emin Borandağ', worksCount: 84 }]
+    }
+  });
+  assert.ok(single.some((item) => item.tone === 'positive' && item.text.includes('https://openalex.org/A1')));
+  assert.ok(single.some((item) => item.tone === 'negative'));
+
+  const multi = buildFallbackSuggestions({
+    reply: 'Birden fazla profil bulundu.',
+    role: 'candidate',
+    data: {
+      type: 'academic_authors',
+      authors: [
+        { id: 'https://openalex.org/A1', name: 'Emin Borandağ', worksCount: 84 },
+        { id: 'https://openalex.org/A2', name: 'Emin Borandağ', worksCount: 1 }
+      ]
+    }
+  });
+  assert.ok(multi.some((item) => item.text.includes('https://openalex.org/A1')));
+  assert.ok(multi.some((item) => item.text.includes('https://openalex.org/A2')));
+  assert.ok(multi.some((item) => item.tone === 'negative'));
 });
 
 test('side-effect tools are marked for confirmation', () => {

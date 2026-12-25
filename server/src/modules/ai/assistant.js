@@ -5,6 +5,8 @@ import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
+import { buildFallbackSuggestions, normalizeSuggestions } from './suggestions.js';
+import { academicCv, getOpportunity } from '../research/research.service.js';
 import { runTool, validateToolStep } from './tools.js';
 import { claimPlan, completePlan, createPlan, failPlan, getPlan, updatePlanSteps, cancelPlan } from './ai.plan.repository.js';
 
@@ -41,8 +43,10 @@ async function enrichContext(user, context = {}) {
       const applicants = await applicationsService.listApplicantsForJob(user.sub, enriched.jobId);
       enriched.applicants = applicants.slice(0, 50).map(compactApplicant);
     } catch (error) {
-      if (error.code === 'JOB_FORBIDDEN' || error.code === 'JOB_NOT_FOUND') throw error;
       enriched.applicants = [];
+      if (error.code === 'JOB_FORBIDDEN' || error.code === 'JOB_NOT_FOUND') {
+        enriched.contextWarning = error.message || 'İlan bağlamına erişilemedi';
+      }
     }
   }
 
@@ -92,6 +96,9 @@ async function enrichContext(user, context = {}) {
 
 function toAssistantData(tool, result, args) {
   if (!result) return null;
+  if (tool === 'list_my_jobs') return { type: 'employer_jobs', ...result };
+  if (tool === 'search_jobs') return { type: 'jobs_search', jobs: Array.isArray(result) ? result : [] };
+  if (tool === 'get_my_profile') return { type: 'profile', ...result };
   if (tool === 'rank_applicants') return { type: 'applicants', jobId: args.jobId, ...result };
   if (tool === 'list_job_applicants') {
     return { type: 'applicants', jobId: args.jobId, summary: '', candidates: result.candidates };
@@ -103,6 +110,9 @@ function toAssistantData(tool, result, args) {
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
+  if (tool === 'search_authors') return { type: 'academic_authors', authors: Array.isArray(result) ? result : [] };
+  if (tool === 'preview_works') return { type: 'academic_works', works: Array.isArray(result) ? result : [] };
+  if (tool === 'get_academic_profile') return { type: 'academic_profile', profile: result };
   if (tool === 'assist_profile' || tool === 'tailor_profile') return { type: 'cv', ...result };
   if (tool === 'draft_job') return { type: 'job_draft', ...result };
   if (tool === 'rewrite_message') return { type: 'message', ...result };
@@ -131,34 +141,125 @@ export async function assistantReply(user, { message, context = {}, history = []
 
   // Validate the complete plan before executing any read, so an invalid later
   // side-effect cannot leave a half-read or half-applied turn.
-  const steps = planned.steps.map((step) => validateToolStep(user, step));
+  let steps;
+  try {
+    steps = planned.steps.map((step) => validateToolStep(user, step));
+  } catch (error) {
+    if (['AI_TOOL_UNKNOWN', 'AI_TOOL_FORBIDDEN', 'AI_TOOL_ARGS_INVALID'].includes(error.code)) {
+      const reply = error.code === 'AI_TOOL_FORBIDDEN'
+        ? 'Bu işlem mevcut hesabının rolü için kullanılamıyor. Başka bir konuda yardımcı olabilir miyim?'
+        : error.code === 'AI_TOOL_ARGS_INVALID'
+          ? 'Bu işlem için bazı bilgiler eksik veya geçersiz görünüyor. Detayları (ör. ilgili ilan, başvuru veya tarih/saat) yazar mısın?'
+          : 'Bu isteği şu an otomatik olarak uygulayamıyorum. Desteklenen bir işlemle devam etmemi ister misin?';
+      return {
+        reply,
+        data: null,
+        suggestions: buildFallbackSuggestions({ reply, role: user.role })
+      };
+    }
+    throw error;
+  }
 
   const readSteps = steps.filter((step) => !step.sideEffect);
   const writeSteps = steps.filter((step) => step.sideEffect);
-  let data = null;
+  let data = planned.extraData ?? null;
   const readResults = [];
+  let overrideReply = null;
+  let overrideSuggestions = null;
 
   for (const step of readSteps) {
-    const { result } = await runTool(user, step, enriched);
-    readResults.push({ step: publicStep(step), result });
-    const mapped = toAssistantData(step.tool, result, step.args);
-    if (mapped) data = mapped;
+    try {
+      const { result } = await runTool(user, step, enriched);
+      readResults.push({ step: publicStep(step), result });
+      const mapped = toAssistantData(step.tool, result, step.args);
+      if (mapped) data = mapped;
+      if (step.tool === 'search_authors' && mapped) {
+        const authors = mapped.authors ?? [];
+        if (!authors.length) {
+          overrideReply = 'Bu isimle OpenAlex üzerinde eşleşen bir yazar profili bulamadım. ORCID numaranı veya farklı bir yazımı paylaşabilir misin?';
+          overrideSuggestions = normalizeSuggestions([
+            { label: 'ORCID ile ara', text: 'ORCID numaramla profilimi bulmak istiyorum', tone: 'neutral' },
+            { label: 'Vazgeç', tone: 'negative' }
+          ]);
+        } else if (authors.length === 1) {
+          const single = authors[0];
+          overrideReply = `${single.name} için 1 eşleşen profil buldum. Bu senin profilin mi? Seçtiğinde bilgilerini ve yayınlarını hazırlayayım.`;
+          overrideSuggestions = normalizeSuggestions([
+            {
+              label: 'Evet, bu benim profilim',
+              text: `Bu benim profilim: ${single.name} (${single.id})`,
+              tone: 'positive'
+            },
+            { label: 'Hayır, bu ben değilim', tone: 'negative' }
+          ]);
+        } else {
+          overrideReply = `${authors.length} eşleşen profil buldum. Hangi profil senin profilin? Seçtiğinde bilgilerini ve yayınlarını hazırlayayım.`;
+          const pickChips = authors.slice(0, 3).map((author, index) => {
+            const inst = author.institutions?.[0] ? ` · ${author.institutions[0]}` : '';
+            return {
+              label: `${index + 1}. ${author.name}${inst} (${author.worksCount} yayın)`.slice(0, 76),
+              text: `Bu benim profilim: ${author.name} (${author.id})`,
+              tone: 'neutral'
+            };
+          });
+          overrideSuggestions = normalizeSuggestions([
+            ...pickChips,
+            { label: 'Hiçbiri benim değil', tone: 'negative' }
+          ]);
+        }
+      }
+      if (step.tool === 'preview_works' && mapped) {
+        const count = mapped.works?.length ?? 0;
+        if (count > 0 && !writeSteps.length) {
+          overrideReply = `Toplam ${count} yayın bulundu. Görmek için aşağıdaki "Yayınlar (${count})" başlığına tıklayabilirsin.`;
+        }
+      }
+    } catch (error) {
+      if (error instanceof AppError && error.status < 500) {
+        const reply = error.message || 'İstediğin bilgi şu an getirilemedi.';
+        const suggestions = error.code === 'CV_REQUIRED'
+          ? normalizeSuggestions([{ label: 'Profilimi aç', text: 'Profil sayfasına git', tone: 'positive' }, { label: 'Vazgeç', tone: 'negative' }])
+          : error.code === 'NO_APPLICANTS'
+            ? normalizeSuggestions(['İlanlarımı göster', 'Bana ilan metni yaz'])
+            : buildFallbackSuggestions({ reply, role: user.role, data });
+        return { reply, data, suggestions };
+      }
+      throw error;
+    }
   }
 
   if (!writeSteps.length) {
+    const finalReply = overrideReply ?? planned.reply;
+    const suggestions = overrideSuggestions?.length
+      ? overrideSuggestions
+      : planned.suggestions?.length
+        ? normalizeSuggestions(planned.suggestions)
+        : buildFallbackSuggestions({ reply: finalReply, role: user.role, data });
     return {
-      reply: planned.reply,
+      reply: finalReply,
       data,
+      suggestions,
       ...(readResults.length > 1 ? { results: readResults } : {})
     };
   }
 
+  const previews = {};
+  for (const step of writeSteps) {
+    if (step.tool !== 'apply_research') continue;
+    const opportunity = await getOpportunity(step.args.opportunityId);
+    const { snapshot, revision } = await academicCv(user.sub, opportunity);
+    step.args.revision = revision;
+    previews[revision] = snapshot;
+  }
   const saved = await createPlan(user.sub, writeSteps.map(publicStep));
   return {
-    reply: planned.reply,
+    reply: overrideReply ?? planned.reply,
     data,
+    suggestions: [],
     plan: {
       id: saved.id,
+      previews,
+      ...(planned.institutionOptions?.length ? { institutionOptions: planned.institutionOptions } : {}),
       expiresAt: saved.expiresAt,
       requiresConfirmation: true,
       steps: saved.steps
@@ -243,9 +344,15 @@ export async function executeAssistantPlan(user, { planId, stepIndexes = [] } = 
     const baseReply = failed
       ? `${completed} adım tamamlandı; "${failed.step.label}" adımı uygulanamadı: ${failed.error.message}`
       : 'Plan tamamlandı.';
+    const finalReply = warnings.length ? `${baseReply} ${warnings.join(' ')}` : baseReply;
     const payload = {
-      reply: warnings.length ? `${baseReply} ${warnings.join(' ')}` : baseReply,
-      data: { type: 'plan_result', results }
+      reply: finalReply,
+      data: { type: 'plan_result', results },
+      suggestions: buildFallbackSuggestions({
+        reply: finalReply,
+        role: user.role,
+        data: { type: 'plan_result', results }
+      })
     };
     await completePlan(user.sub, planId, payload);
     return payload;
