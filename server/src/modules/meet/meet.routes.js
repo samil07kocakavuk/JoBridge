@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { createMeetSchema, joinStatusSchema } from './meet.schemas.js';
 import * as meetService from './meet.service.js';
@@ -31,10 +32,13 @@ meetApiRouter.get(
       typeof req.query.returnPath === 'string' && req.query.returnPath
         ? req.query.returnPath
         : '/meet';
+    const loginHint =
+      typeof req.query.loginHint === 'string' ? req.query.loginHint.trim() : '';
     const result = meetService.createOAuthAuthorizationUrl({
       userId: req.user.sub,
       returnOrigin,
-      returnPath
+      returnPath,
+      loginHint
     });
     res.json({ data: result });
   })
@@ -66,6 +70,7 @@ meetApiRouter.post(
   '/create',
   requireAuth,
   requireRole('employer', 'admin'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = createMeetSchema.parse(req.body ?? {});
     const meeting = await meetService.createMeetMeeting(input, {
@@ -80,6 +85,7 @@ meetApiRouter.patch(
   '/interviews/:id/join-status',
   requireAuth,
   requireRole('employer', 'admin'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = joinStatusSchema.parse(req.body ?? {});
     const interview = await meetService.setInterviewJoinStatus({
