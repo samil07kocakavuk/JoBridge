@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { messageCreateSchema, startConversationSchema } from './messages.schemas.js';
 import * as messagesService from './messages.service.js';
@@ -26,6 +27,7 @@ router.post(
 
 router.post(
   '/',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = startConversationSchema.parse(req.body ?? {});
     const conversation = await messagesService.startConversation(req.user, input);
@@ -43,6 +45,7 @@ router.get(
 
 router.post(
   '/:id/messages',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = messageCreateSchema.parse(req.body ?? {});
     const message = await messagesService.sendMessage(req.user, req.params.id, input.body);
@@ -84,6 +87,7 @@ router.delete(
 
 router.delete(
   '/:id/messages/:messageId',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const result = await messagesService.deleteMessage(
       req.user,

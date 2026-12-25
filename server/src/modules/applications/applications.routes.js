@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
   applicationMetaSchema,
@@ -80,6 +81,7 @@ router.get(
 router.post(
   '/:id/test/start',
   requireRole('candidate'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const result = await testService.startTest(req.user.sub, req.params.id);
     res.status(201).json({ data: result });
@@ -89,6 +91,7 @@ router.post(
 router.post(
   '/:id/test/submit',
   requireRole('candidate'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = testSubmitSchema.parse(req.body ?? {});
     const result = await testService.submitTest(req.user.sub, req.params.id, input.answers);
@@ -136,6 +139,7 @@ router.get(
 router.patch(
   '/:id/meta',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = applicationMetaSchema.parse(req.body ?? {});
     const application = await applicationsService.updateApplicationMeta(
@@ -159,6 +163,7 @@ router.get(
 router.patch(
   '/:id/status',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const { status, interview, rejectionReason } = applicationStatusSchema.parse(req.body);
     const application = await applicationsService.updateApplicationStatus(
@@ -175,6 +180,7 @@ router.patch(
 router.post(
   '/:id/interview',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const interviewInput = interviewScheduleSchema.parse(req.body ?? {});
     const application = await applicationsService.scheduleApplicationInterview(
@@ -189,6 +195,7 @@ router.post(
 router.delete(
   '/:id',
   requireRole('candidate'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     await applicationsService.withdrawApplication(req.user.sub, req.params.id);
     res.status(204).end();
