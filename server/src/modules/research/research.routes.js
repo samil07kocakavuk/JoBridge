@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { optionalAuth, requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
   researchApplicationSchema,
@@ -55,7 +56,7 @@ router.get('/saved', requireAuth, requireRole('candidate'), asyncHandler(async (
   res.json({ data: await researchService.listSaved(req.user.sub) });
 }));
 
-router.post('/opportunities/:id/apply', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+router.post('/opportunities/:id/apply', requireAuth, requireRole('candidate'), requireVerifiedEmail, asyncHandler(async (req, res) => {
   const input = researchApplicationSchema.parse(req.body ?? {});
   res.status(201).json({ data: await researchService.applyToOpportunity(req.user.sub, req.params.id, input.note) });
 }));
@@ -77,7 +78,7 @@ router.get('/employer/opportunities', requireAuth, requireRole('employer', 'admi
   res.json({ data: await researchService.listEmployerOpportunities(req.user.sub) });
 }));
 
-router.post('/employer/opportunities', requireAuth, requireRole('employer', 'admin'), asyncHandler(async (req, res) => {
+router.post('/employer/opportunities', requireAuth, requireRole('employer', 'admin'), requireVerifiedEmail, asyncHandler(async (req, res) => {
   const input = researchOpportunitySchema.parse(req.body ?? {});
   res.status(201).json({ data: await researchService.createOpportunity(req.user.sub, input) });
 }));

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { logoUrlFor, removeLogoFile } from './companies.storage.js';
@@ -15,8 +16,12 @@ async function ensureCompanyColumns() {
     ['founded_year', 'SMALLINT NULL'],
     ['email', 'VARCHAR(255) NULL'],
     ['phone', 'VARCHAR(40) NULL'],
+    ['country', 'VARCHAR(100) NULL'],
+    ['region', 'VARCHAR(100) NULL'],
+    ['postal_code', 'VARCHAR(30) NULL'],
     ['address', 'VARCHAR(300) NULL'],
     ['district', 'VARCHAR(100) NULL'],
+    ['addresses', 'JSON NULL'],
     ['linkedin_url', 'VARCHAR(500) NULL'],
     ['github_url', 'VARCHAR(500) NULL'],
     ['custom_links', 'JSON NULL'],
@@ -64,14 +69,72 @@ function parseCustomLinks(raw) {
     .filter((item) => item.label && item.url);
 }
 
+function normalizeAddresses(raw, fallbackRow = null) {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = [];
+    }
+  }
+  const items = Array.isArray(parsed)
+    ? parsed
+        .map((item, idx) => ({
+          id: String(item?.id ?? '').trim().slice(0, 80) || `addr-${idx + 1}`,
+          label: String(item?.label ?? '').trim().slice(0, 80),
+          country: String(item?.country ?? '').trim().slice(0, 100),
+          region: String(item?.region ?? '').trim().slice(0, 100),
+          city: String(item?.city ?? '').trim().slice(0, 100),
+          district: String(item?.district ?? '').trim().slice(0, 100),
+          postalCode: String(item?.postalCode ?? '').trim().slice(0, 30),
+          address: String(item?.address ?? '').trim().slice(0, 300),
+          isPrimary: Boolean(item?.isPrimary)
+        }))
+        .filter((item) => item.country || item.region || item.city || item.district || item.postalCode || item.address)
+    : [];
+
+  if (!items.length && fallbackRow && (fallbackRow.country || fallbackRow.region || fallbackRow.city || fallbackRow.district || fallbackRow.postal_code || fallbackRow.address)) {
+    items.push({
+      id: 'primary',
+      label: '',
+      country: String(fallbackRow.country ?? '').trim(),
+      region: String(fallbackRow.region ?? '').trim(),
+      city: String(fallbackRow.city ?? '').trim(),
+      district: String(fallbackRow.district ?? '').trim(),
+      postalCode: String(fallbackRow.postal_code ?? '').trim(),
+      address: String(fallbackRow.address ?? '').trim(),
+      isPrimary: true
+    });
+  }
+
+  if (items.length) {
+    const primaryIndex = Math.max(0, items.findIndex((item) => item.isPrimary));
+    items.forEach((item, idx) => {
+      item.isPrimary = idx === primaryIndex;
+    });
+  }
+
+  return items;
+}
+
 function mapCompany(row, jobs = []) {
   const customLinks = parseCustomLinks(row.custom_links);
+  const addresses = normalizeAddresses(row.addresses, row);
+  const primaryAddress = addresses.find((item) => item.isPrimary) || addresses[0] || null;
+  const resolvedCountry = primaryAddress?.country ?? row.country ?? '';
+  const resolvedRegion = primaryAddress?.region ?? row.region ?? '';
+  const resolvedCity = primaryAddress?.city ?? row.city ?? '';
+  const resolvedDistrict = primaryAddress?.district ?? row.district ?? '';
+  const resolvedPostal = primaryAddress?.postalCode ?? row.postal_code ?? '';
+  const resolvedAddress = primaryAddress?.address ?? row.address ?? '';
+
   const fields = [
     row.logo_path,
     row.industry,
     row.tagline,
     row.about,
-    row.city,
+    resolvedCity || resolvedAddress,
     row.website || row.linkedin_url || row.github_url || customLinks.length
   ];
   const filled = fields.filter(Boolean).length;
@@ -82,9 +145,13 @@ function mapCompany(row, jobs = []) {
     name: row.name,
     tagline: row.tagline ?? '',
     logoUrl: logoUrlFor(row.logo_path),
-    city: row.city ?? '',
-    district: row.district ?? '',
-    address: row.address ?? '',
+    country: resolvedCountry,
+    region: resolvedRegion,
+    city: resolvedCity,
+    district: resolvedDistrict,
+    postalCode: resolvedPostal,
+    address: resolvedAddress,
+    addresses,
     companySize: row.company_size ?? '',
     foundedYear: row.founded_year ?? null,
     email: row.email ?? '',
@@ -202,6 +269,25 @@ export async function updateMyCompany(employerId, patch) {
     throw new AppError('COMPANY_NOT_FOUND', 'Şirket bulunamadı', 404);
   }
 
+  const normalizedPatchAddresses = Array.isArray(patch.addresses)
+    ? normalizeAddresses(
+        patch.addresses.map((item) => ({
+          ...item,
+          id: item.id || crypto.randomUUID()
+        }))
+      )
+    : null;
+  const primaryPatchAddress = normalizedPatchAddresses?.[0]
+    ? normalizedPatchAddresses.find((item) => item.isPrimary) || normalizedPatchAddresses[0]
+    : null;
+
+  const countryPatch = normalizedPatchAddresses ? (primaryPatchAddress?.country ?? '') : patch.country;
+  const regionPatch = normalizedPatchAddresses ? (primaryPatchAddress?.region ?? '') : patch.region;
+  const cityPatch = normalizedPatchAddresses ? (primaryPatchAddress?.city ?? '') : patch.city;
+  const districtPatch = normalizedPatchAddresses ? (primaryPatchAddress?.district ?? '') : patch.district;
+  const postalPatch = normalizedPatchAddresses ? (primaryPatchAddress?.postalCode ?? '') : patch.postalCode;
+  const addressPatch = normalizedPatchAddresses ? (primaryPatchAddress?.address ?? '') : patch.address;
+
   const sets = [];
   const values = [];
   const fields = {
@@ -218,8 +304,11 @@ export async function updateMyCompany(employerId, patch) {
           : Number(patch.foundedYear),
     email: nullIfEmpty(patch.email),
     phone: nullIfEmpty(patch.phone),
-    district: nullIfEmpty(patch.district),
-    address: nullIfEmpty(patch.address),
+    country: nullIfEmpty(countryPatch),
+    region: nullIfEmpty(regionPatch),
+    district: nullIfEmpty(districtPatch),
+    postal_code: nullIfEmpty(postalPatch),
+    address: nullIfEmpty(addressPatch),
     website: nullIfEmpty(patch.website),
     linkedin_url: nullIfEmpty(patch.linkedinUrl),
     github_url: nullIfEmpty(patch.githubUrl)
@@ -230,10 +319,40 @@ export async function updateMyCompany(employerId, patch) {
     values.push(value);
   }
 
-  if (patch.city !== undefined) {
-    const cityId = await ensureCity(patch.city);
+  if (cityPatch !== undefined) {
+    const cityId = await ensureCity(cityPatch);
     sets.push('city_id = ?');
     values.push(cityId);
+  }
+
+  if (normalizedPatchAddresses !== null) {
+    sets.push('addresses = ?');
+    values.push(JSON.stringify(normalizedPatchAddresses));
+  } else if (
+    patch.country !== undefined ||
+    patch.region !== undefined ||
+    patch.city !== undefined ||
+    patch.district !== undefined ||
+    patch.postalCode !== undefined ||
+    patch.address !== undefined
+  ) {
+    const current = await getCompany(companyId);
+    const updatedPrimary = normalizeAddresses([
+      {
+        id: current?.addresses?.[0]?.id || 'primary',
+        label: current?.addresses?.[0]?.label || '',
+        country: (countryPatch ?? current?.country ?? ''),
+        region: (regionPatch ?? current?.region ?? ''),
+        city: (cityPatch ?? current?.city ?? ''),
+        district: (districtPatch ?? current?.district ?? ''),
+        postalCode: (postalPatch ?? current?.postalCode ?? ''),
+        address: (addressPatch ?? current?.address ?? ''),
+        isPrimary: true
+      },
+      ...(current?.addresses?.slice(1) || [])
+    ]);
+    sets.push('addresses = ?');
+    values.push(JSON.stringify(updatedPrimary));
   }
 
   if (patch.customLinks !== undefined) {

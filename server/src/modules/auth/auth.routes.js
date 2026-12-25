@@ -44,7 +44,7 @@ const registerSchema = z.object({
     .transform((value) => normalizeFullName(value))
     .refine((value) => value.length <= 100, { message: 'Ad soyad çok uzun' })
     .refine((value) => value.length >= 2 && hasFirstAndLastName(value), {
-      message: 'Lütfen ad ve soyadınızı en az iki kelime olarak girin'
+      message: 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun'
     }),
   email: emailSchema,
   password: passwordSchema,
@@ -56,7 +56,8 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Şifre gerekli').max(72, 'Şifre çok uzun')
+  password: z.string().min(1, 'Şifre gerekli').max(72, 'Şifre çok uzun'),
+  rememberMe: z.boolean().optional().default(true)
 });
 
 // A valid bcrypt hash used only to keep timing similar for unknown e-mails.
@@ -75,8 +76,8 @@ function publicUser(user) {
   };
 }
 
-function issueToken(user) {
-  return issueAuthToken(user);
+function issueToken(user, options) {
+  return issueAuthToken(user, options);
 }
 
 router.post('/register', async (req, res, next) => {
@@ -181,7 +182,11 @@ router.post('/login', async (req, res, next) => {
     }
 
     res.json({
-      data: { token: issueToken(user), user: publicUser(user) }
+      data: {
+        token: issueToken(user, { rememberMe: input.rememberMe }),
+        user: publicUser(user),
+        rememberMe: input.rememberMe
+      }
     });
   } catch (error) {
     next(error);
@@ -198,6 +203,28 @@ router.get('/me', requireAuth, async (req, res, next) => {
       throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
     }
     res.json({ data: publicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/me', requireAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      name: z
+        .string()
+        .transform((value) => normalizeFullName(value))
+        .refine((value) => value.length <= 100, { message: 'Ad soyad çok uzun' })
+        .refine((value) => value.length >= 2 && hasFirstAndLastName(value), {
+          message: 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun'
+        })
+    });
+    const input = schema.parse(req.body ?? {});
+    const updated = await usersRepository.updateName(req.user.sub, input.name);
+    if (!updated) {
+      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    }
+    res.json({ data: publicUser(updated) });
   } catch (error) {
     next(error);
   }
@@ -291,6 +318,13 @@ router.post(
   requireAuth,
   async (req, res, next) => {
     try {
+      const currentUser = await usersRepository.findById(req.user.sub);
+      if (!currentUser) {
+        throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+      }
+      if (currentUser.isActive === false) {
+        throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
+      }
       const code = String(req.body?.code ?? '').trim();
       await verifyEmailCode(req.user.sub, code);
       const user = await usersRepository.findById(req.user.sub);
@@ -308,6 +342,9 @@ router.post(
     try {
       const user = await usersRepository.findById(req.user.sub);
       if (!user) throw new AppError('UNAUTHENTICATED', 'Kullanıcı bulunamadı', 401);
+      if (user.isActive === false) {
+        throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
+      }
       const result = await issueVerificationCode(user);
       res.json({ data: result });
     } catch (error) {

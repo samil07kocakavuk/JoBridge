@@ -7,6 +7,7 @@ import {
   deleteMessage as deleteMessageRequest,
   getConversationCandidateProfile,
   listConversations,
+  listEmployerApplications,
   listMessages,
   markConversationRead,
   previewConversationTarget,
@@ -16,11 +17,13 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { subscribeRealtime } from '../realtime';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const {
   formatDateTime,
   formatTime,
@@ -37,6 +40,8 @@ const conversations = ref([]);
 const draftConversation = ref(null);
 const selectedId = ref('');
 const searchQuery = ref('');
+const searchFocused = ref(false);
+const applicantSuggestions = ref([]);
 const messages = ref([]);
 const body = ref('');
 const loading = ref(true);
@@ -246,6 +251,75 @@ watch(
   { flush: 'post' }
 );
 
+const filteredApplicantSuggestions = computed(() => {
+  if (!auth.isEmployer || !applicantSuggestions.value.length) return [];
+  const q = searchQuery.value.trim().toLocaleLowerCase('tr-TR');
+  const seen = new Set();
+  const list = [];
+  for (const item of applicantSuggestions.value) {
+    if (!item?.candidateEmail && !item?.candidateName) continue;
+    const key = `${item.candidateEmail || item.candidateId || item.id}`.toLocaleLowerCase('tr-TR');
+    if (seen.has(key)) continue;
+    const hay = [item.candidateName, item.candidateEmail, item.jobTitle]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase('tr-TR');
+    if (q && !hay.includes(q)) continue;
+    seen.add(key);
+    list.push(item);
+    if (list.length >= 6) break;
+  }
+  return list;
+});
+
+let searchBlurTimer = null;
+
+function onSearchFocus() {
+  if (searchBlurTimer) {
+    window.clearTimeout(searchBlurTimer);
+    searchBlurTimer = null;
+  }
+  searchFocused.value = true;
+}
+
+function onSearchBlur() {
+  searchBlurTimer = window.setTimeout(() => {
+    searchFocused.value = false;
+  }, 140);
+}
+
+async function selectApplicantSuggestion(applicant) {
+  searchFocused.value = false;
+  if (!applicant?.id) return;
+  const existing = conversations.value.find(
+    (c) =>
+      c.applicationId === applicant.id ||
+      (applicant.candidateId && c.candidateId === applicant.candidateId && c.jobId === applicant.jobId)
+  );
+  if (existing) {
+    searchQuery.value = '';
+    await selectConversation(existing.id);
+    return;
+  }
+  try {
+    const res = await previewConversationTarget({ applicationId: applicant.id });
+    if (res?.existingId) {
+      await loadConversations();
+      searchQuery.value = '';
+      await selectConversation(res.existingId);
+      return;
+    }
+    if (res?.draft) {
+      draftConversation.value = res.draft;
+      selectedId.value = res.draft.id;
+      messages.value = [];
+      searchQuery.value = '';
+    }
+  } catch (error) {
+    ElMessage.error(error.message || 'Konuşma başlatılamadı');
+  }
+}
+
 const filteredConversations = computed(() => {
   const q = searchQuery.value.trim().toLocaleLowerCase('tr-TR');
   if (!q) return conversations.value;
@@ -423,11 +497,12 @@ async function ensureConversation() {
 
 async function send() {
   const text = body.value.trim();
-  if (!text || !selectedId.value) return;
+  if (!text || !selectedId.value || sending.value || verifyPromptOpen.value) return;
   if (text.length > MAX_MESSAGE_LENGTH) {
     ElMessage.warning(`Mesaj en fazla ${MAX_MESSAGE_LENGTH} karakter olabilir`);
     return;
   }
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
 
   sending.value = true;
   try {
@@ -453,7 +528,9 @@ async function send() {
     scrollThreadToBottom();
     await loadConversations();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     sending.value = false;
   }
@@ -462,7 +539,16 @@ async function send() {
 async function init() {
   loading.value = true;
   try {
-    await loadConversations();
+    await Promise.all([
+      loadConversations(),
+      auth.isEmployer
+        ? listEmployerApplications()
+            .then((rows) => {
+              applicantSuggestions.value = Array.isArray(rows) ? rows : [];
+            })
+            .catch(() => {})
+        : Promise.resolve()
+    ]);
     await ensureConversation();
     if (!messages.value.length && selectedId.value) await loadThread();
   } catch (error) {
@@ -535,15 +621,18 @@ async function applyMessageRemoval(messageId, conversationId) {
 }
 
 async function removeMessage(message) {
-  if (!message?.id || !selectedId.value || selectedId.value === '__draft__') return;
+  if (!message?.id || !selectedId.value || selectedId.value === '__draft__' || verifyPromptOpen.value) return;
   if (deletingMessageIds.value.has(message.id)) return;
+  if (!(await ensureVerifiedEmail('Mesajı silmek'))) return;
   const conversationId = selectedId.value;
   deletingMessageIds.value = new Set([...deletingMessageIds.value, message.id]);
   try {
     await deleteMessageRequest(conversationId, message.id);
     await applyMessageRemoval(message.id, conversationId);
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     const next = new Set(deletingMessageIds.value);
     next.delete(message.id);
@@ -698,6 +787,7 @@ onBeforeUnmount(() => {
   if (composeResizeObserver) composeResizeObserver.disconnect();
   if (poll) window.clearInterval(poll);
   if (copyTimer) window.clearTimeout(copyTimer);
+  if (searchBlurTimer) window.clearTimeout(searchBlurTimer);
   if (offRealtime) offRealtime();
   bubbleEls.clear();
 });
@@ -713,18 +803,57 @@ onBeforeUnmount(() => {
     <div v-else class="messages-layout">
       <aside class="conversation-list">
         <div class="conversation-list__head">
-          <div class="conversation-search">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              v-model="searchQuery"
-              type="search"
-              class="conversation-search__input"
-              placeholder="Kişi veya mesaj ara…"
-              aria-label="Kişi veya mesaj ara"
-            />
+          <div class="conversation-search-wrap">
+            <div class="conversation-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                v-model="searchQuery"
+                type="search"
+                class="conversation-search__input"
+                :placeholder="auth.isEmployer ? 'Aday, e-posta veya mesaj ara…' : 'Kişi veya mesaj ara…'"
+                :aria-label="auth.isEmployer ? 'Aday, e-posta veya mesaj ara' : 'Kişi veya mesaj ara'"
+                @focus="onSearchFocus"
+                @blur="onSearchBlur"
+              />
+            </div>
+
+            <Transition name="jf-morph">
+              <div
+                v-if="auth.isEmployer && searchFocused && filteredApplicantSuggestions.length"
+                class="applicant-suggest-menu"
+                role="listbox"
+                aria-label="Başvuran aday önerileri"
+              >
+                <div class="applicant-suggest-menu__head">Başvuran adaylar</div>
+                <div v-sliding-menu="{ selector: '.applicant-suggest-row', radius: '9px' }" class="applicant-suggest-menu__list">
+                  <button
+                    v-for="item in filteredApplicantSuggestions"
+                    :key="item.id"
+                    type="button"
+                    class="applicant-suggest-row"
+                    @mousedown.prevent="selectApplicantSuggestion(item)"
+                  >
+                    <img
+                      v-if="item.candidatePhotoUrl"
+                      :src="item.candidatePhotoUrl"
+                      alt=""
+                      class="person-avatar person-avatar--xs"
+                    />
+                    <span v-else class="applicant-suggest-row__avatar" aria-hidden="true">
+                      {{ (item.candidateName || item.candidateEmail || 'A').slice(0, 1).toUpperCase() }}
+                    </span>
+                    <span class="applicant-suggest-row__body">
+                      <span class="applicant-suggest-row__name">{{ item.candidateName || 'Aday' }}</span>
+                      <span class="applicant-suggest-row__email">{{ item.candidateEmail }}</span>
+                      <span v-if="item.jobTitle" class="applicant-suggest-row__job">{{ item.jobTitle }}</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </Transition>
           </div>
         </div>
 
@@ -1091,17 +1220,109 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.conversation-search-wrap {
+  position: relative;
+}
+
 .conversation-search {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
   height: 36px;
-  border-radius: var(--radius-control);
+  border-radius: 11px;
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--muted);
-  transition: border-color 140ms ease, background 140ms ease;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.applicant-suggest-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: var(--surface-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  max-height: 268px;
+  overflow-y: auto;
+}
+
+.applicant-suggest-menu__head {
+  padding: 4px 8px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.applicant-suggest-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.applicant-suggest-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.applicant-suggest-row__avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.applicant-suggest-row__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.applicant-suggest-row__name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.applicant-suggest-row__email {
+  font-size: 0.74rem;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.applicant-suggest-row__job {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .conversation-search:focus-within {

@@ -14,9 +14,14 @@ import { getMyCompany, getProfile, getUnreadNotificationCount, updateProfile } f
 import { useLocale } from './composables/useLocale';
 import { useTheme } from './composables/useTheme';
 import { syncGoogleHintFromSession } from './composables/useGoogleHint';
+import {
+  dismissEmailVerifyPrompt,
+  initEmailVerifyPromptListener
+} from './composables/useEmailVerifyPrompt';
 import { startRealtime, stopRealtime, subscribeRealtime } from './realtime';
 import AssistantWidget from './components/AssistantWidget.vue';
 import BrandLogo from './components/BrandLogo.vue';
+import EmailVerificationModal from './components/EmailVerificationModal.vue';
 import NotificationsPopover from './components/NotificationsPopover.vue';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
@@ -262,6 +267,7 @@ async function logout() {
   loggingOut.value = true;
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  dismissEmailVerifyPrompt();
   stopRealtime();
   auth.logout();
   ElMessage.closeAll();
@@ -280,6 +286,7 @@ async function logout() {
 function handleUnauthorized() {
   userMenuOpen.value = false;
   notificationsOpen.value = false;
+  dismissEmailVerifyPrompt();
   stopRealtime();
   auth.logout();
   ElMessage.closeAll();
@@ -375,6 +382,7 @@ watch(
 );
 
 onMounted(async () => {
+  initEmailVerifyPromptListener();
   updateNavIndicator();
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
@@ -408,6 +416,7 @@ watch(
       startRealtime();
       refreshProfileAvatar();
     } else {
+      dismissEmailVerifyPrompt();
       stopRealtime();
       profilePhotoUrl.value = '';
       isSeekingJob.value = true;
@@ -459,13 +468,6 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="topbar__right">
-          <router-link
-            v-if="auth.user?.emailVerified === false"
-            to="/verify-email"
-            class="topbar__verify"
-          >
-            {{ t('topbar.verify') }}
-          </router-link>
           <div ref="notificationsMenuRef" class="topbar__notifications">
             <button
               type="button"
@@ -692,5 +694,7 @@ onBeforeUnmount(() => {
 
       <AssistantWidget />
     </div>
+
+    <EmailVerificationModal />
   </el-config-provider>
 </template>

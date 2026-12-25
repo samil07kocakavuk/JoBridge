@@ -37,7 +37,7 @@ export async function getMeetStatusForUser(userId) {
   };
 }
 
-export function createOAuthAuthorizationUrl({ userId, returnOrigin, returnPath } = {}) {
+export function createOAuthAuthorizationUrl({ userId, returnOrigin, returnPath, loginHint } = {}) {
   assertGoogleConfigured();
 
   if (!userId) {
@@ -56,7 +56,7 @@ export function createOAuthAuthorizationUrl({ userId, returnOrigin, returnPath }
     { expiresIn: '15m' }
   );
 
-  const url = buildConsentUrl(state);
+  const url = buildConsentUrl(state, loginHint);
   return { url };
 }
 

@@ -11,6 +11,7 @@ import {
   updateApplicationStatus,
   updateInterviewJoinStatus
 } from '../api';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -19,6 +20,7 @@ import SkillList from '../components/SkillList.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const job = ref(null);
 const applicants = ref([]);
@@ -114,6 +116,15 @@ async function load() {
 }
 
 async function setStatus(applicant, status) {
+  if (!applicant?.id || updatingId.value || verifyPromptOpen.value) return;
+  const actionText =
+    status === 'shortlisted'
+      ? 'Adayı kısa listeye almak'
+      : status === 'rejected'
+        ? 'Başvuruyu reddetmek'
+        : 'Mülakat durumunu güncellemek';
+  if (!(await ensureVerifiedEmail(actionText))) return;
+
   let rejectionReason;
   if (status === 'rejected') {
     try {
@@ -144,27 +155,42 @@ async function setStatus(applicant, status) {
     }
     await load();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     updatingId.value = '';
   }
 }
 
 async function setJoinStatus(applicant, joinStatus) {
-  if (!applicant.interview?.id) return;
+  if (!applicant.interview?.id || updatingJoinId.value || verifyPromptOpen.value) return;
+  const actionText =
+    joinStatus === 'approved' ? 'Meet katılımını onaylamak' : 'Meet katılımını reddetmek';
+  if (!(await ensureVerifiedEmail(actionText))) return;
   updatingJoinId.value = applicant.id;
   try {
     await updateInterviewJoinStatus(applicant.interview.id, joinStatus);
     ElMessage.success(joinStatus === 'approved' ? 'Meet katılımı onaylandı' : 'Meet katılımı reddedildi');
     await load();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     updatingJoinId.value = '';
   }
 }
 
-function openInterviewScheduler(applicant) {
+async function openMessages(applicant) {
+  if (!applicant?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
+  router.push({ name: 'messages', query: { applicationId: applicant.id } });
+}
+
+async function openInterviewScheduler(applicant) {
+  if (!applicant?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mülakat planlamak'))) return;
   const slot = defaultInterviewSlot();
   scheduleTarget.value = applicant;
   interviewForm.title = `Mülakat: ${job.value?.title ?? 'Pozisyon'} — ${displayName(applicant)}`;
@@ -196,7 +222,8 @@ async function connectGoogleFromApplicants() {
 }
 
 async function submitInterviewSchedule() {
-  if (!scheduleTarget.value) return;
+  if (!scheduleTarget.value || scheduling.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mülakat planlamak'))) return;
   const extra = interviewForm.extraAttendees
     .split(/[,;\n]+/)
     .map((e) => e.trim())
@@ -215,13 +242,16 @@ async function submitInterviewSchedule() {
     scheduleTarget.value = null;
     await load();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     scheduling.value = false;
   }
 }
 
 async function markInterviewWithoutMeet(applicant) {
+  if (!(await ensureVerifiedEmail('Mülakat durumunu güncellemek'))) return;
   closeInterviewScheduler();
   await setStatus(applicant, 'interview');
 }
@@ -486,7 +516,7 @@ onMounted(async () => {
                 <button
                   type="button"
                   class="btn btn--sm btn--primary"
-                  @click="router.push({ name: 'messages', query: { applicationId: applicant.id } })"
+                  @click="openMessages(applicant)"
                 >
                   Mesaj
                 </button>
