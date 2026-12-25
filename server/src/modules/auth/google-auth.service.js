@@ -3,7 +3,13 @@ import jwt from 'jsonwebtoken';
 import { google } from 'googleapis';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  normalizeHttpOrigin,
+  sanitizeReturnOrigin,
+  sanitizeReturnPath
+} from '../../lib/validators.js';
 import { usersRepository } from '../users/users.repository.js';
+import { findOrCreateEmployerCompanyId } from '../companies/companies.service.js';
 import { profileService } from '../profile/profile.service.js';
 import { savePhotoFromUrl } from '../profile/profile.storage.js';
 
@@ -32,17 +38,51 @@ function createOAuthClient() {
   );
 }
 
-function resolveAllowedOrigin(origin) {
-  const fallback = config.corsOrigin[0] || 'http://localhost:5173';
-  if (!origin || typeof origin !== 'string') return fallback;
-  return config.corsOrigin.includes(origin) ? origin : fallback;
+export function resolveAllowedOrigin(origin, { requestHost = '', allowStateOrigin = false } = {}) {
+  const configured = (Array.isArray(config.corsOrigin) ? config.corsOrigin : [])
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean);
+  const allowAny = configured.includes('*');
+  const explicitOrigins = configured
+    .filter((item) => item !== '*')
+    .map(normalizeHttpOrigin)
+    .filter(Boolean);
+  const redirectOrigin = normalizeHttpOrigin(config.google.redirectUri);
+
+  const fallback =
+    explicitOrigins[0] ||
+    (redirectOrigin && redirectOrigin !== 'http://localhost:3100' ? redirectOrigin : '') ||
+    'http://localhost:5173';
+
+  if (explicitOrigins.length > 0) {
+    return sanitizeReturnOrigin(origin, explicitOrigins, fallback);
+  }
+
+  const normalized = normalizeHttpOrigin(origin);
+  if (!normalized) return fallback;
+
+  if (allowAny) {
+    if (allowStateOrigin) return normalized;
+    try {
+      const parsed = new URL(normalized);
+      if (
+        normalized === redirectOrigin ||
+        (requestHost && parsed.host === requestHost) ||
+        parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1'
+      ) {
+        return normalized;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+
+  return fallback;
 }
 
-function resolveSafeRedirect(redirect) {
-  if (typeof redirect !== 'string' || !redirect.startsWith('/') || redirect.startsWith('//')) {
-    return '';
-  }
-  return redirect;
+export function resolveSafeRedirect(redirect) {
+  return sanitizeReturnPath(redirect, '');
 }
 
 export function issueAuthToken(user, { rememberMe = true } = {}) {
@@ -58,10 +98,16 @@ export function issueAuthToken(user, { rememberMe = true } = {}) {
   );
 }
 
-export function buildGoogleLoginUrl({ role = 'candidate', origin = '', redirect = '', loginHint = '' } = {}) {
+export function buildGoogleLoginUrl({
+  role = 'candidate',
+  origin = '',
+  redirect = '',
+  loginHint = '',
+  requestHost = ''
+} = {}) {
   const oauth2Client = createOAuthClient();
   const safeRole = role === 'employer' ? 'employer' : 'candidate';
-  const safeOrigin = resolveAllowedOrigin(origin);
+  const safeOrigin = resolveAllowedOrigin(origin, { requestHost });
   const safeRedirect = resolveSafeRedirect(redirect);
   const safeHint = typeof loginHint === 'string' ? loginHint.trim().toLowerCase() : '';
 
@@ -158,20 +204,21 @@ async function resolveOrCreateGoogleUser({
     );
   }
 
+  if (verifiedEmail !== true) {
+    throw new AppError(
+      'GOOGLE_EMAIL_UNVERIFIED',
+      'Bu Google hesabının e-posta adresi doğrulanmamış',
+      403,
+      origin ? { origin } : undefined
+    );
+  }
+
   let user = await usersRepository.findByEmailWithPassword(googleEmail);
   if (user) {
     if (user.isActive === false) {
       throw new AppError(
         'ACCOUNT_DISABLED',
         'Hesap yönetici tarafından kapatıldı',
-        403,
-        origin ? { origin } : undefined
-      );
-    }
-    if (verifiedEmail === false) {
-      throw new AppError(
-        'GOOGLE_EMAIL_UNVERIFIED',
-        'Bu Google hesabının e-posta adresi doğrulanmamış',
         403,
         origin ? { origin } : undefined
       );
@@ -192,14 +239,26 @@ async function resolveOrCreateGoogleUser({
         passwordHash: null,
         authProvider: 'google'
       });
-      if (verifiedEmail !== false) {
+      if (verifiedEmail === true) {
         user = await usersRepository.markEmailVerified(user.id);
       }
     } catch (error) {
       if (error?.code !== 'ER_DUP_ENTRY') throw error;
       user = await usersRepository.findByEmailWithPassword(googleEmail);
       if (!user) throw error;
+      if (user.isActive === false) {
+        throw new AppError(
+          'ACCOUNT_DISABLED',
+          'Hesap yönetici tarafından kapatıldı',
+          403,
+          origin ? { origin } : undefined
+        );
+      }
     }
+  }
+
+  if (user.role === 'employer' && config.db.driver !== 'memory') {
+    await findOrCreateEmployerCompanyId(user.id);
   }
 
   const profile = await syncGoogleCandidateProfile(user, {
@@ -263,7 +322,7 @@ export async function completeGoogleLogin({ code, state, error }) {
     throw new AppError('INVALID_OAUTH_STATE', 'Google oturum doğrulama durumu geçersiz veya süresi doldu', 400);
   }
 
-  const origin = resolveAllowedOrigin(decoded.origin);
+  const origin = resolveAllowedOrigin(decoded.origin, { allowStateOrigin: true });
   const redirect = resolveSafeRedirect(decoded.redirect);
 
   if (error) {

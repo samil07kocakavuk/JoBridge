@@ -2,9 +2,23 @@
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getAnalyticsOverview } from '../api';
+import { useLocale } from '../composables/useLocale';
 import EmptyState from '../components/EmptyState.vue';
 
+const INTL_LOCALES = {
+  tr: 'tr-TR',
+  en: 'en-US',
+  zh: 'zh-CN',
+  hi: 'hi-IN',
+  es: 'es-ES',
+  fr: 'fr-FR'
+};
+
+const { locale } = useLocale();
+const intlLocale = computed(() => INTL_LOCALES[locale.value] || 'tr-TR');
+
 const loading = ref(true);
+const loadError = ref('');
 const data = ref(null);
 const cityFilter = ref('');
 const skillFilter = ref('');
@@ -20,7 +34,7 @@ const filteredCitySkills = computed(() => {
 });
 
 function percent(value) {
-  return `${Number(value ?? 0).toLocaleString('tr-TR')}%`;
+  return `${Number(value ?? 0).toLocaleString(intlLocale.value)}%`;
 }
 
 function barWidth(value) {
@@ -29,10 +43,13 @@ function barWidth(value) {
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
     data.value = await getAnalyticsOverview();
   } catch (error) {
-    ElMessage.error(error.message);
+    data.value = null;
+    loadError.value = error?.message || 'Analitik verileri yüklenemedi.';
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
@@ -47,6 +64,15 @@ onMounted(load);
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
+
+    <EmptyState
+      v-else-if="loadError"
+      index="HATA"
+      title="Analitik verileri yüklenemedi."
+      :text="loadError"
+    >
+      <button type="button" class="btn btn--primary" @click="load">Tekrar dene</button>
+    </EmptyState>
 
     <EmptyState
       v-else-if="!data"
@@ -82,10 +108,10 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">Talep</p>
+            <p class="eyebrow eyebrow--plain">Pazar · Talep</p>
             <h2>En çok aranan yetkinlikler</h2>
           </div>
-          <span class="small muted">İlan gereksinimleri</span>
+          <span class="small muted">Platform geneli ilan gereksinimleri</span>
         </div>
         <div class="skill-bars">
           <div v-for="row in data.topSkills" :key="row.skill" class="skill-bar">
@@ -99,7 +125,7 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">Huni</p>
+            <p class="eyebrow eyebrow--plain">{{ data.scope === 'employer' ? 'İlanlarınız · Huni' : 'Huni' }}</p>
             <h2>Başvuru dönüşümü</h2>
           </div>
           <span class="small muted">Başvuru → kısa liste → mülakat</span>
@@ -135,10 +161,10 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">Coğrafya</p>
+            <p class="eyebrow eyebrow--plain">Pazar · Coğrafya</p>
             <h2>Şehir × yetkinlik talebi</h2>
           </div>
-          <span class="small muted">Top 50 içinden ilk 25</span>
+          <span class="small muted">Platform geneli · Top 50 içinden ilk 25</span>
         </div>
 
         <div class="filter-row">

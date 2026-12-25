@@ -1,26 +1,9 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 
 const PLAN_TTL_MS = 15 * 60 * 1000;
-
-function toSqlDate(value) {
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function toIso(value) {
-  return value ? (value instanceof Date ? value.toISOString() : new Date(value).toISOString()) : null;
-}
-
-function parseJson(value, fallback) {
-  if (value == null) return fallback;
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-}
 
 function rowToPlan(row) {
   return {

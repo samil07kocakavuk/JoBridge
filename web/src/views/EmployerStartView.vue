@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -66,7 +67,8 @@ async function submit() {
       name: normalizeFullName(form.name),
       email: form.email.trim().toLowerCase(),
       password: form.password,
-      role: 'employer'
+      role: 'employer',
+      acceptLegal: Boolean(form.acceptLegal)
     });
     ElMessage.success('İşveren hesabınız oluşturuldu');
     router.push({ name: 'job-new' });
@@ -76,6 +78,8 @@ async function submit() {
     loading.value = false;
   }
 }
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -114,7 +118,7 @@ async function submit() {
               v-model="form.password"
               class="input"
               type="password"
-              minlength="10"
+              minlength="8"
               maxlength="72"
               autocomplete="new-password"
               placeholder="En az 8 karakter"
@@ -188,7 +192,7 @@ async function submit() {
 
     <footer class="landing__bottom">
       <span>JoBridge · İşveren Çözümleri</span>
-      <nav class="landing__footer-links" aria-label="Yasal metinler">
+      <nav class="landing__footer-links" :aria-label="t('ui.yasal_metinler_if2z')">
         <button type="button" @click="openLegal('kvkk')">KVKK Aydınlatma Metni</button>
         <button type="button" @click="openLegal('terms')">Kullanım Koşulları</button>
         <button type="button" @click="openLegal('privacy')">Gizlilik & Çerezler</button>

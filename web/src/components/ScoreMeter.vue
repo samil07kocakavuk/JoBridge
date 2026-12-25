@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -58,6 +59,8 @@ const parts = computed(() =>
         }))
     : []
 );
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -68,7 +71,7 @@ const parts = computed(() =>
       :aria-valuenow="safeScore"
       aria-valuemin="0"
       aria-valuemax="100"
-      aria-label="Uyum skoru"
+      :aria-label="t('ui.uyum_skoru_ugsp')"
     >
       <span class="score__value">{{ displayScore }}</span>
       <span class="score__denom">/ 100</span>

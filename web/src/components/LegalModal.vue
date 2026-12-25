@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -93,8 +94,10 @@ const docs = {
 
 const activeDoc = computed(() => docs[props.docKey] ?? docs.kvkk);
 const tabs = computed(() => Object.entries(docs).map(([key, item]) => ({ key, label: item.label })));
+const panelRef = ref(null);
 const tabRefs = ref([]);
 const indicatorStyle = ref({ width: '0px', transform: 'translateX(0px)', opacity: '0' });
+let previousActiveElement = null;
 
 async function updateIndicator() {
   if (!props.open) return;
@@ -109,13 +112,68 @@ async function updateIndicator() {
   };
 }
 
-watch(() => [props.open, props.docKey], () => {
-  updateIndicator();
-});
+watch(
+  () => props.open,
+  async (isOpen) => {
+    if (isOpen) {
+      previousActiveElement =
+        typeof document !== 'undefined' ? document.activeElement : null;
+      await nextTick();
+      updateIndicator();
+      const activeIdx = tabs.value.findIndex((t) => t.key === props.docKey);
+      const targetEl = tabRefs.value[activeIdx] || tabRefs.value[0];
+      targetEl?.focus?.();
+    } else if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+      previousActiveElement.focus();
+      previousActiveElement = null;
+    }
+  }
+);
+
+watch(
+  () => props.docKey,
+  () => {
+    updateIndicator();
+  }
+);
+
+function onTabKeydown(event, index) {
+  const list = tabs.value;
+  if (!list.length) return;
+  let nextIdx = -1;
+  if (event.key === 'ArrowRight') nextIdx = (index + 1) % list.length;
+  else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + list.length) % list.length;
+  else if (event.key === 'Home') nextIdx = 0;
+  else if (event.key === 'End') nextIdx = list.length - 1;
+  if (nextIdx < 0) return;
+  event.preventDefault();
+  emit('select', list[nextIdx].key);
+  nextTick(() => tabRefs.value[nextIdx]?.focus?.());
+}
 
 function onKeydown(event) {
-  if (props.open && event.key === 'Escape') {
+  if (!props.open) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
     emit('close');
+    return;
+  }
+  if (event.key === 'Tab' && panelRef.value) {
+    const focusables = Array.from(
+      panelRef.value.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !panelRef.value.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !panelRef.value.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 }
 
@@ -128,32 +186,39 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('resize', updateIndicator);
+  previousActiveElement = null;
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="legal-modal" role="dialog" aria-modal="true" :aria-label="activeDoc.title">
       <div class="legal-modal__backdrop" @click="emit('close')"></div>
-      <div class="legal-modal__panel">
+      <div ref="panelRef" class="legal-modal__panel">
         <header class="legal-modal__head">
           <div class="legal-modal__tabs" role="tablist">
             <span class="legal-modal__indicator" :style="indicatorStyle" aria-hidden="true"></span>
             <button
               v-for="(tab, index) in tabs"
+              :id="`legal-tab-${tab.key}`"
               :key="tab.key"
               :ref="(el) => { if (el) tabRefs[index] = el; }"
               type="button"
               role="tab"
+              :tabindex="docKey === tab.key ? 0 : -1"
               :aria-selected="docKey === tab.key"
+              :aria-controls="`legal-panel-${tab.key}`"
               class="legal-modal__tab"
               :class="{ 'is-active': docKey === tab.key }"
               @click="emit('select', tab.key)"
+              @keydown="onTabKeydown($event, index)"
             >
               {{ tab.label }}
             </button>
           </div>
-          <button type="button" class="legal-modal__close" aria-label="Kapat" @click="emit('close')">
+          <button type="button" class="legal-modal__close" :aria-label="t('common.close')" @click="emit('close')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
@@ -161,7 +226,12 @@ onBeforeUnmount(() => {
           </button>
         </header>
 
-        <div class="legal-modal__body">
+        <div
+          :id="`legal-panel-${activeDoc.title ? docKey : 'kvkk'}`"
+          class="legal-modal__body"
+          role="tabpanel"
+          :aria-labelledby="`legal-tab-${docKey}`"
+        >
           <h2>{{ activeDoc.title }}</h2>
           <p class="legal-modal__note">{{ activeDoc.note }}</p>
           <div class="legal-modal__sections">
@@ -173,7 +243,7 @@ onBeforeUnmount(() => {
         </div>
 
         <footer class="legal-modal__foot">
-          <button type="button" class="btn btn--primary btn--sm" @click="emit('close')">Anladım, kapat</button>
+          <button type="button" class="btn btn--primary btn--sm" @click="emit('close')">{{ t('ui.anladim_kapat_916b') }}</button>
         </footer>
       </div>
     </div>

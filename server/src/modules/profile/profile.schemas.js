@@ -1,8 +1,11 @@
 import { z } from 'zod';
+import { httpUrlSchema, optionalHttpUrlSchema } from '../../lib/validators.js';
 
-const optionalUrl = z
-  .union([z.string().trim().url('Geçerli bir URL gir'), z.literal(''), z.null()])
-  .optional();
+const httpUrl = httpUrlSchema({ max: 500, schemeMessage: 'Yalnızca http:// veya https:// URL kabul edilir' });
+const optionalUrl = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim() : value),
+  optionalHttpUrlSchema({ max: 500, schemeMessage: 'Yalnızca http:// veya https:// URL kabul edilir' })
+);
 
 const visibilityEnum = z.enum(['only_me', 'employers', 'everyone']);
 
@@ -46,7 +49,7 @@ export const profileUpdateSchema = z.object({
     .array(
       z.object({
         label: z.string().trim().min(1, 'Platform adı gerekli').max(60, 'Platform adı çok uzun'),
-        url: z.string().trim().url('Geçerli bir URL gir').max(500, 'URL çok uzun')
+        url: httpUrl
       })
     )
     .max(20)

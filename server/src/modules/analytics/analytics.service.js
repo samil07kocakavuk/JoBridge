@@ -1,5 +1,30 @@
 import { pool } from '../../db.js';
 
+const VIRTUAL_WORK_MODE_LABELS = new Set([
+  'evden calismak',
+  'evden calisma',
+  'uzaktan',
+  'uzaktan calisma',
+  'uzaktan calismak',
+  'remote',
+  'hibrit',
+  'hybrid',
+  'is yerinde',
+  'on-site',
+  'onsite'
+]);
+
+function isVirtualWorkModeCity(city) {
+  const normalized = String(city ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ı/g, 'i')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return !normalized || VIRTUAL_WORK_MODE_LABELS.has(normalized);
+}
+
 function number(value) {
   return Number(value ?? 0);
 }
@@ -12,7 +37,7 @@ export async function analyticsOverview(user) {
     `SELECT city, skill, demand
      FROM vw_city_skill_demand
      ORDER BY demand DESC, city ASC, skill ASC
-     LIMIT 50`
+     LIMIT 100`
   );
 
   const [topSkillRows] = await pool.query(
@@ -33,11 +58,14 @@ export async function analyticsOverview(user) {
     employerParams
   );
 
-  const citySkill = citySkillRows.map((row) => ({
-    city: row.city,
-    skill: row.skill,
-    demand: number(row.demand)
-  }));
+  const citySkill = citySkillRows
+    .filter((row) => !isVirtualWorkModeCity(row.city))
+    .slice(0, 50)
+    .map((row) => ({
+      city: row.city,
+      skill: row.skill,
+      demand: number(row.demand)
+    }));
   const topSkills = topSkillRows.map((row) => ({
     skill: row.skill,
     demand: number(row.demand)

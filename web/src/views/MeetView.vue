@@ -12,6 +12,7 @@ import {
   listMeetInterviews
 } from '../api';
 import { useDateFormat } from '../composables/useDateFormat';
+import { useLocale } from '../composables/useLocale';
 import { useTimezone } from '../composables/useTimezone';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import GoogleAuthButton from '../components/GoogleAuthButton.vue';
@@ -21,7 +22,8 @@ import EmptyState from '../components/EmptyState.vue';
 
 const route = useRoute();
 const router = useRouter();
-const { formatDate, formatTime } = useDateFormat();
+const { formatDate, formatTime, getMessageDayKey } = useDateFormat();
+const { locale , t } = useLocale();
 const { timezone } = useTimezone();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
@@ -44,22 +46,130 @@ const interviews = ref([]);
 const applicantDirectory = ref([]);
 const linkedApplication = ref(null);
 
-const MONTH_OPTIONS = [
-  { label: 'Ocak', value: '01' },
-  { label: 'Şubat', value: '02' },
-  { label: 'Mart', value: '03' },
-  { label: 'Nisan', value: '04' },
-  { label: 'Mayıs', value: '05' },
-  { label: 'Haziran', value: '06' },
-  { label: 'Temmuz', value: '07' },
-  { label: 'Ağustos', value: '08' },
-  { label: 'Eylül', value: '09' },
-  { label: 'Ekim', value: '10' },
-  { label: 'Kasım', value: '11' },
-  { label: 'Aralık', value: '12' }
+const INTL_LOCALES = {
+  tr: 'tr-TR',
+  en: 'en-US',
+  zh: 'zh-CN',
+  hi: 'hi-IN',
+  es: 'es-ES',
+  fr: 'fr-FR'
+};
+
+const TR_MONTH_LABELS = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık'
 ];
 
 const WEEKDAYS_TR = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+const intlLocale = computed(() => INTL_LOCALES[locale.value] || 'tr-TR');
+
+const monthOptions = computed(() => {
+  if (locale.value === 'tr') {
+    return TR_MONTH_LABELS.map((label, idx) => ({
+      value: String(idx + 1).padStart(2, '0'),
+      label
+    }));
+  }
+  const formatter = new Intl.DateTimeFormat(intlLocale.value, { month: 'long', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, idx) => {
+    const raw = formatter.format(new Date(Date.UTC(2024, idx, 15)));
+    return {
+      value: String(idx + 1).padStart(2, '0'),
+      label: raw.charAt(0).toLocaleUpperCase(intlLocale.value) + raw.slice(1)
+    };
+  });
+});
+
+const weekdayLabels = computed(() => {
+  if (locale.value === 'tr') return WEEKDAYS_TR;
+  const formatter = new Intl.DateTimeFormat(intlLocale.value, { weekday: 'short', timeZone: 'UTC' });
+  // 2024-01-01 is a Monday
+  return Array.from({ length: 7 }, (_, idx) => formatter.format(new Date(Date.UTC(2024, 0, 1 + idx))));
+});
+
+const activeTimezone = computed(() => timezone.value || 'Europe/Istanbul');
+
+function getTimeZoneOffsetMinutesAt(utcMs, tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(new Date(utcMs));
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const tzAsUtc = Date.UTC(
+    Number(map.year),
+    Number(map.month) - 1,
+    Number(map.day),
+    Number(map.hour),
+    Number(map.minute),
+    Number(map.second)
+  );
+  return Math.round((tzAsUtc - utcMs) / 60000);
+}
+
+function wallPartsToUtcMs(year, month, day, time, tz) {
+  const [h, min] = String(time || '09:00').split(':').map((n) => Number(n) || 0);
+  const targetWall = Date.UTC(Number(year), Number(month) - 1, Number(day), h, min, 0);
+  try {
+    let offsetMin = getTimeZoneOffsetMinutesAt(targetWall, tz);
+    let utcMs = targetWall - offsetMin * 60000;
+    const refinedOffsetMin = getTimeZoneOffsetMinutesAt(utcMs, tz);
+    if (refinedOffsetMin !== offsetMin) {
+      offsetMin = refinedOffsetMin;
+      utcMs = targetWall - offsetMin * 60000;
+    }
+    return { utcMs, offsetMin };
+  } catch {
+    const localDt = new Date(Number(year), Number(month) - 1, Number(day), h, min, 0, 0);
+    return { utcMs: localDt.getTime(), offsetMin: -localDt.getTimezoneOffset() };
+  }
+}
+
+function formatDatePartsInTimezone(utcMs, tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(new Date(utcMs));
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return {
+      year: map.year,
+      month: map.month,
+      day: map.day,
+      time: `${map.hour}:${map.minute}`
+    };
+  } catch {
+    const d = new Date(utcMs);
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      year: String(d.getFullYear()),
+      month: pad(d.getMonth() + 1),
+      day: pad(d.getDate()),
+      time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
+    };
+  }
+}
 
 const baseYear = new Date().getFullYear();
 const yearOptions = Array.from({ length: 4 }, (_, idx) => {
@@ -88,18 +198,19 @@ function defaultSlot() {
   const now = new Date();
   now.setSeconds(0, 0);
   const remainder = 15 - (now.getMinutes() % 15);
-  const start = new Date(now.getTime() + (remainder + 15) * 60 * 1000);
-  const end = new Date(start.getTime() + 30 * 60 * 1000);
-  const pad = (n) => String(n).padStart(2, '0');
+  const startMs = now.getTime() + (remainder + 15) * 60 * 1000;
+  const endMs = startMs + 30 * 60 * 1000;
+  const startParts = formatDatePartsInTimezone(startMs, activeTimezone.value);
+  const endParts = formatDatePartsInTimezone(endMs, activeTimezone.value);
   return {
-    startYear: String(start.getFullYear()),
-    startMonth: pad(start.getMonth() + 1),
-    startDay: pad(start.getDate()),
-    startTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
-    endYear: String(end.getFullYear()),
-    endMonth: pad(end.getMonth() + 1),
-    endDay: pad(end.getDate()),
-    endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`
+    startYear: startParts.year,
+    startMonth: startParts.month,
+    startDay: startParts.day,
+    startTime: startParts.time,
+    endYear: endParts.year,
+    endMonth: endParts.month,
+    endDay: endParts.day,
+    endTime: endParts.time
   };
 }
 
@@ -126,11 +237,6 @@ const attendeeFocused = ref(false);
 const attendeesList = ref([]);
 let attendeeBlurTimer = null;
 
-function datePartsToDate(year, month, day, time) {
-  const [h, min] = String(time || '09:00').split(':').map((n) => Number(n) || 0);
-  return new Date(Number(year), Number(month) - 1, Number(day), h, min, 0, 0);
-}
-
 watch(
   () => [form.startYear, form.startMonth, form.startDay, form.startTime],
   () => {
@@ -138,15 +244,26 @@ watch(
     if (Number(form.startDay) > maxStart) {
       form.startDay = String(maxStart).padStart(2, '0');
     }
-    const startDt = datePartsToDate(form.startYear, form.startMonth, form.startDay, form.startTime);
-    const endDt = datePartsToDate(form.endYear, form.endMonth, form.endDay, form.endTime);
-    if (endDt.getTime() <= startDt.getTime()) {
-      const nextEnd = new Date(startDt.getTime() + 30 * 60 * 1000);
-      const pad = (n) => String(n).padStart(2, '0');
-      form.endYear = String(nextEnd.getFullYear());
-      form.endMonth = pad(nextEnd.getMonth() + 1);
-      form.endDay = pad(nextEnd.getDate());
-      form.endTime = `${pad(nextEnd.getHours())}:${pad(nextEnd.getMinutes())}`;
+    const startUtc = wallPartsToUtcMs(
+      form.startYear,
+      form.startMonth,
+      form.startDay,
+      form.startTime,
+      activeTimezone.value
+    ).utcMs;
+    const endUtc = wallPartsToUtcMs(
+      form.endYear,
+      form.endMonth,
+      form.endDay,
+      form.endTime,
+      activeTimezone.value
+    ).utcMs;
+    if (endUtc <= startUtc) {
+      const nextEnd = formatDatePartsInTimezone(startUtc + 30 * 60 * 1000, activeTimezone.value);
+      form.endYear = nextEnd.year;
+      form.endMonth = nextEnd.month;
+      form.endDay = nextEnd.day;
+      form.endTime = nextEnd.time;
     }
   }
 );
@@ -175,22 +292,19 @@ const timezoneOffsetLabel = computed(() => {
   }
 });
 
-function toIsoWithLocalOffset(year, month, day, time) {
-  const dt = datePartsToDate(year, month, day, time);
+function toIsoInTimezone(year, month, day, time) {
   const pad = (n) => String(n).padStart(2, '0');
-  const offsetMin = -dt.getTimezoneOffset();
+  const { offsetMin } = wallPartsToUtcMs(year, month, day, time, activeTimezone.value);
+  const [h, min] = String(time || '09:00').split(':').map((n) => Number(n) || 0);
   const sign = offsetMin >= 0 ? '+' : '-';
   const abs = Math.abs(offsetMin);
   const oh = pad(Math.floor(abs / 60));
   const om = pad(abs % 60);
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:00${sign}${oh}:${om}`;
+  return `${year}-${pad(Number(month))}-${pad(Number(day))}T${pad(h)}:${pad(min)}:00${sign}${oh}:${om}`;
 }
 
 function toDayKey(dateLike) {
-  const d = new Date(dateLike);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return getMessageDayKey(dateLike);
 }
 
 function formatMeetingWhen(isoString) {
@@ -322,7 +436,9 @@ function onAttendeeBlur() {
 const calendarCursor = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
 const calendarMonthLabel = computed(() =>
-  calendarCursor.value.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })
+  new Date(
+    Date.UTC(calendarCursor.value.getFullYear(), calendarCursor.value.getMonth(), 15)
+  ).toLocaleDateString(intlLocale.value, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 );
 
 function shiftCalendarMonth(delta) {
@@ -418,22 +534,32 @@ const statusBadgeClass = computed(() => {
   return 'pill pill--success';
 });
 
+let statusRefreshTimer = null;
+let lastStatusLoadAt = 0;
+let activeStatusPromise = null;
+
 async function loadStatus() {
+  if (activeStatusPromise) return activeStatusPromise;
   loadingStatus.value = true;
-  try {
-    const [st, list, apps] = await Promise.all([
-      getMeetStatus(),
-      listMeetInterviews().catch(() => []),
-      listEmployerApplications().catch(() => [])
-    ]);
-    status.value = st;
-    interviews.value = Array.isArray(list) ? list : [];
-    applicantDirectory.value = Array.isArray(apps) ? apps : [];
-  } catch (error) {
-    ElMessage.error(error.message || 'Google Meet durumu alınamadı');
-  } finally {
-    loadingStatus.value = false;
-  }
+  activeStatusPromise = (async () => {
+    try {
+      const [st, list, apps] = await Promise.all([
+        getMeetStatus(),
+        listMeetInterviews().catch(() => []),
+        listEmployerApplications().catch(() => [])
+      ]);
+      status.value = st;
+      interviews.value = Array.isArray(list) ? list : [];
+      applicantDirectory.value = Array.isArray(apps) ? apps : [];
+    } catch (error) {
+      ElMessage.error(error.message || 'Google Meet durumu alınamadı');
+    } finally {
+      lastStatusLoadAt = Date.now();
+      loadingStatus.value = false;
+      activeStatusPromise = null;
+    }
+  })();
+  return activeStatusPromise;
 }
 
 async function startMeetOauth(loginHint = '') {
@@ -481,8 +607,8 @@ async function handleSubmit() {
     addAttendeeEmail(attendeeInput.value);
   }
 
-  const startAt = toIsoWithLocalOffset(form.startYear, form.startMonth, form.startDay, form.startTime);
-  const endAt = toIsoWithLocalOffset(form.endYear, form.endMonth, form.endDay, form.endTime);
+  const startAt = toIsoInTimezone(form.startYear, form.startMonth, form.startDay, form.startTime);
+  const endAt = toIsoInTimezone(form.endYear, form.endMonth, form.endDay, form.endTime);
 
   creating.value = true;
   try {
@@ -555,9 +681,15 @@ async function prefillFromApplication(applicationId) {
 }
 
 function handleVisibilityOrFocusRefresh() {
-  if (document.visibilityState === 'visible') {
-    loadStatus();
-  }
+  if (document.visibilityState !== 'visible') return;
+  if (Date.now() - lastStatusLoadAt < 2000) return;
+  if (statusRefreshTimer) window.clearTimeout(statusRefreshTimer);
+  statusRefreshTimer = window.setTimeout(() => {
+    statusRefreshTimer = null;
+    if (document.visibilityState === 'visible' && !activeStatusPromise) {
+      loadStatus();
+    }
+  }, 180);
 }
 
 onMounted(async () => {
@@ -576,6 +708,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('focus', handleVisibilityOrFocusRefresh);
   document.removeEventListener('visibilitychange', handleVisibilityOrFocusRefresh);
+  if (statusRefreshTimer) window.clearTimeout(statusRefreshTimer);
   if (attendeeBlurTimer) window.clearTimeout(attendeeBlurTimer);
 });
 </script>
@@ -661,6 +794,8 @@ onBeforeUnmount(() => {
             <div class="mode" role="tablist" aria-label="Toplantı görünümü">
               <button
                 type="button"
+                role="tab"
+                :aria-selected="meetingTab === 'upcoming'"
                 :class="{ 'is-active': meetingTab === 'upcoming' }"
                 @click="meetingTab = 'upcoming'"
               >
@@ -668,6 +803,8 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                role="tab"
+                :aria-selected="meetingTab === 'past'"
                 :class="{ 'is-active': meetingTab === 'past' }"
                 @click="meetingTab = 'past'"
               >
@@ -720,7 +857,7 @@ onBeforeUnmount(() => {
 
               <div class="panel__body stack">
                 <label class="field">
-                  <span class="field__label">Başlık</span>
+                  <span class="field__label">{{ t('ui.baslik_wwln') }}</span>
                   <input
                     v-model="form.title"
                     class="input"
@@ -732,20 +869,20 @@ onBeforeUnmount(() => {
 
                 <div class="meet-datetime-grid">
                   <div class="field">
-                    <span class="field__label">Başlangıç</span>
+                    <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                     <div class="meet-datetime-row">
                       <SlidingSelect v-model="form.startDay" :options="startDayOptions" aria-label="Başlangıç günü" />
-                      <SlidingSelect v-model="form.startMonth" :options="MONTH_OPTIONS" aria-label="Başlangıç ayı" />
+                      <SlidingSelect v-model="form.startMonth" :options="monthOptions" aria-label="Başlangıç ayı" />
                       <SlidingSelect v-model="form.startYear" :options="yearOptions" aria-label="Başlangıç yılı" />
                       <SlidingSelect v-model="form.startTime" :options="timeOptions" aria-label="Başlangıç saati" />
                     </div>
                   </div>
 
                   <div class="field">
-                    <span class="field__label">Bitiş</span>
+                    <span class="field__label">{{ t('ui.bitis_127x') }}</span>
                     <div class="meet-datetime-row">
                       <SlidingSelect v-model="form.endDay" :options="endDayOptions" aria-label="Bitiş günü" />
-                      <SlidingSelect v-model="form.endMonth" :options="MONTH_OPTIONS" aria-label="Bitiş ayı" />
+                      <SlidingSelect v-model="form.endMonth" :options="monthOptions" aria-label="Bitiş ayı" />
                       <SlidingSelect v-model="form.endYear" :options="yearOptions" aria-label="Bitiş yılı" />
                       <SlidingSelect v-model="form.endTime" :options="timeOptions" aria-label="Bitiş saati" />
                     </div>
@@ -856,7 +993,7 @@ onBeforeUnmount(() => {
                 </label>
 
                 <div class="form-actions" style="margin-top: 4px; padding-top: 12px">
-                  <button type="button" class="btn btn--ghost" @click="createPanelOpen = false">Vazgeç</button>
+                  <button type="button" class="btn btn--ghost" @click="createPanelOpen = false">{{ t('account.cancel') }}</button>
                   <button
                     type="submit"
                     class="btn btn--primary"
@@ -865,6 +1002,13 @@ onBeforeUnmount(() => {
                     {{ creating ? 'Oluşturuluyor…' : 'Google Meet Oluştur' }}
                   </button>
                 </div>
+                <p v-if="!status.configured || !status.connected" class="meet-create-hint muted small">
+                  {{
+                    !status.configured
+                      ? 'Google Meet entegrasyonu bu ortamda yapılandırılmamış.'
+                      : 'Toplantı oluşturmak için önce yukarıdan Google hesabınızı bağlayın.'
+                  }}
+                </p>
               </div>
             </form>
           </div>
@@ -988,7 +1132,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="meet-calendar-weekdays">
-                <span v-for="wd in WEEKDAYS_TR" :key="wd">{{ wd }}</span>
+                <span v-for="wd in weekdayLabels" :key="wd">{{ wd }}</span>
               </div>
 
               <div class="meet-calendar-days">
@@ -1298,21 +1442,27 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.meet-create-hint {
+  margin: 6px 0 0;
+  text-align: right;
+}
+
 .attendee-capsule {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 6px 7px;
+  max-width: 100%;
+  padding: 6px 32px 6px 7px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-xs);
-  transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms var(--ease);
+  transition: border-color 150ms var(--ease);
 }
 
-.attendee-capsule:hover {
-  padding-right: 30px;
+.attendee-capsule:hover,
+.attendee-capsule:focus-within {
   border-color: var(--accent-border);
 }
 
@@ -1338,26 +1488,34 @@ onBeforeUnmount(() => {
   flex-direction: column;
   line-height: 1.15;
   min-width: 0;
+  flex: 1;
 }
 
 .attendee-capsule__name {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attendee-capsule__email {
   font-size: 0.72rem;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attendee-capsule__remove {
   position: absolute;
   right: 7px;
   top: 50%;
-  transform: translateY(-50%) scale(0.75);
-  width: 18px;
-  height: 18px;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1366,16 +1524,30 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0.85;
+  pointer-events: auto;
   transition: opacity 160ms var(--ease), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .attendee-capsule:hover .attendee-capsule__remove,
 .attendee-capsule:focus-within .attendee-capsule__remove {
   opacity: 1;
-  transform: translateY(-50%) scale(1);
+  transform: translateY(-50%) scale(1.04);
   pointer-events: auto;
+}
+
+@media (hover: none) {
+  .attendee-capsule__remove {
+    opacity: 1;
+    transform: translateY(-50%);
+    pointer-events: auto;
+  }
+}
+
+.pill--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 
 .pill-pop-enter-active,

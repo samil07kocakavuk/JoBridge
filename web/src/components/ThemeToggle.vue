@@ -1,15 +1,17 @@
 <script setup>
 import { useTheme } from '../composables/useTheme';
+import { useLocale } from '../composables/useLocale';
 
 const { theme, toggleTheme } = useTheme();
+const { t } = useLocale();
 </script>
 
 <template>
   <button
     type="button"
     class="theme-toggle"
-    :aria-label="theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'"
-    :title="theme === 'dark' ? 'Açık tema' : 'Koyu tema'"
+    :aria-label="theme === 'dark' ? t('theme.toLight') : t('theme.toDark')"
+    :title="theme === 'dark' ? t('theme.lightTitle') : t('theme.darkTitle')"
     @click="toggleTheme($event)"
   >
     <Transition name="theme-icon" mode="out-in">

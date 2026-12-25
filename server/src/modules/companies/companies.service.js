@@ -1,49 +1,8 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { toIso } from '../../lib/formatters.js';
 import { logoUrlFor, removeLogoFile } from './companies.storage.js';
-
-let schemaEnsured = false;
-
-async function ensureCompanyColumns() {
-  if (schemaEnsured) return;
-  const needed = [
-    ['about', 'TEXT NULL'],
-    ['industry', 'VARCHAR(120) NULL'],
-    ['logo_path', 'VARCHAR(500) NULL'],
-    ['tagline', 'VARCHAR(200) NULL'],
-    ['company_size', 'VARCHAR(60) NULL'],
-    ['founded_year', 'SMALLINT NULL'],
-    ['email', 'VARCHAR(255) NULL'],
-    ['phone', 'VARCHAR(40) NULL'],
-    ['country', 'VARCHAR(100) NULL'],
-    ['region', 'VARCHAR(100) NULL'],
-    ['postal_code', 'VARCHAR(30) NULL'],
-    ['address', 'VARCHAR(300) NULL'],
-    ['district', 'VARCHAR(100) NULL'],
-    ['addresses', 'JSON NULL'],
-    ['linkedin_url', 'VARCHAR(500) NULL'],
-    ['github_url', 'VARCHAR(500) NULL'],
-    ['custom_links', 'JSON NULL'],
-    ['owner_user_id', 'VARCHAR(64) NULL']
-  ];
-  const [cols] = await pool.execute(
-    `SELECT COLUMN_NAME
-     FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'companies'`
-  );
-  const existing = new Set(cols.map((c) => String(c.COLUMN_NAME ?? c.column_name ?? '').toLowerCase()));
-  for (const [colName, colDef] of needed) {
-    if (!existing.has(colName)) {
-      await pool.execute(`ALTER TABLE companies ADD COLUMN ${colName} ${colDef}`);
-    }
-  }
-  schemaEnsured = true;
-}
-
-function toIso(value) {
-  return value instanceof Date ? value.toISOString() : value ? new Date(value).toISOString() : null;
-}
 
 function nullIfEmpty(value) {
   if (value === undefined) return undefined;
@@ -176,37 +135,18 @@ function mapCompany(row, jobs = []) {
 
 async function ensureCity(name) {
   const city = nullIfEmpty(name);
-  if (!city) return null;
+  if (!city || city.toLocaleLowerCase('tr-TR') === 'uzaktan') return null;
   await pool.execute('INSERT IGNORE INTO cities (name) VALUES (?)', [city]);
   const [rows] = await pool.execute('SELECT id FROM cities WHERE name = ? LIMIT 1', [city]);
   return rows[0]?.id ?? null;
 }
 
 export async function findOrCreateEmployerCompanyId(employerId, preferredName = '') {
-  await ensureCompanyColumns();
-
   const [ownedRows] = await pool.execute(
     'SELECT id FROM companies WHERE owner_user_id = ? LIMIT 1',
     [employerId]
   );
   if (ownedRows[0]?.id) return ownedRows[0].id;
-
-  const [jobRows] = await pool.execute(
-    `SELECT c.id
-     FROM job_postings j
-     JOIN companies c ON c.id = j.company_id
-     WHERE j.employer_id = ? AND j.source = 'internal' AND j.company_id IS NOT NULL
-     ORDER BY j.created_at DESC
-     LIMIT 1`,
-    [employerId]
-  );
-  if (jobRows[0]?.id) {
-    await pool.execute(
-      'UPDATE companies SET owner_user_id = COALESCE(owner_user_id, ?) WHERE id = ?',
-      [employerId, jobRows[0].id]
-    );
-    return jobRows[0].id;
-  }
 
   const [userRows] = await pool.execute(
     'SELECT name, email FROM users WHERE id = ? LIMIT 1',
@@ -216,27 +156,40 @@ export async function findOrCreateEmployerCompanyId(employerId, preferredName = 
   if (!user) return null;
 
   const baseName = String(preferredName ?? '').trim().slice(0, 180) || 'Şirketim';
+  const suffix =
+    String(employerId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) ||
+    crypto.randomUUID().slice(0, 8);
   const now = new Date().toISOString().slice(0, 23).replace('T', ' ');
 
-  const [byName] = await pool.execute('SELECT id, owner_user_id FROM companies WHERE name = ? LIMIT 1', [baseName]);
-  if (byName[0]) {
-    if (!byName[0].owner_user_id) {
-      await pool.execute('UPDATE companies SET owner_user_id = ? WHERE id = ?', [employerId, byName[0].id]);
-      return byName[0].id;
+  const [byName] = await pool.execute('SELECT id FROM companies WHERE name = ? LIMIT 1', [baseName]);
+  let candidateName = byName[0] ? `${baseName} (${suffix})` : baseName;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const [inserted] = await pool.execute(
+        `INSERT INTO companies (name, email, owner_user_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [candidateName.slice(0, 200), user.email || null, employerId, now, now]
+      );
+      return inserted.insertId;
+    } catch (error) {
+      if (error?.code !== 'ER_DUP_ENTRY') throw error;
+
+      const [racedOwned] = await pool.execute(
+        'SELECT id FROM companies WHERE owner_user_id = ? LIMIT 1',
+        [employerId]
+      );
+      if (racedOwned[0]?.id) return racedOwned[0].id;
+
+      const salt = crypto.randomBytes(2).toString('hex');
+      candidateName = `${baseName.slice(0, 180)} (${suffix}-${salt})`;
     }
   }
 
-  const uniqueName = byName[0] ? `${baseName} (${String(employerId).slice(0, 4)})` : baseName;
-  const [inserted] = await pool.execute(
-    `INSERT INTO companies (name, email, owner_user_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [uniqueName, user.email || null, employerId, now, now]
-  );
-  return inserted.insertId;
+  throw new AppError('COMPANY_CREATE_CONFLICT', 'Şirket kaydı oluşturulamadı', 409);
 }
 
 export async function getCompany(id) {
-  await ensureCompanyColumns();
   const [rows] = await pool.execute(
     `SELECT c.*, ci.name AS city
      FROM companies c
@@ -337,22 +290,31 @@ export async function updateMyCompany(employerId, patch) {
     patch.address !== undefined
   ) {
     const current = await getCompany(companyId);
-    const updatedPrimary = normalizeAddresses([
-      {
-        id: current?.addresses?.[0]?.id || 'primary',
-        label: current?.addresses?.[0]?.label || '',
-        country: (countryPatch ?? current?.country ?? ''),
-        region: (regionPatch ?? current?.region ?? ''),
-        city: (cityPatch ?? current?.city ?? ''),
-        district: (districtPatch ?? current?.district ?? ''),
-        postalCode: (postalPatch ?? current?.postalCode ?? ''),
-        address: (addressPatch ?? current?.address ?? ''),
-        isPrimary: true
-      },
-      ...(current?.addresses?.slice(1) || [])
-    ]);
+    const currentAddresses = current?.addresses ?? [];
+    const primaryIndex = currentAddresses.findIndex((item) => item.isPrimary);
+    const targetIndex = primaryIndex >= 0 ? primaryIndex : 0;
+    const target = currentAddresses[targetIndex] ?? null;
+
+    const updatedPrimaryItem = {
+      id: target?.id || 'primary',
+      label: target?.label || '',
+      country: countryPatch ?? target?.country ?? current?.country ?? '',
+      region: regionPatch ?? target?.region ?? current?.region ?? '',
+      city: cityPatch ?? target?.city ?? current?.city ?? '',
+      district: districtPatch ?? target?.district ?? current?.district ?? '',
+      postalCode: postalPatch ?? target?.postalCode ?? current?.postalCode ?? '',
+      address: addressPatch ?? target?.address ?? current?.address ?? '',
+      isPrimary: true
+    };
+
+    const nextAddresses = currentAddresses.length
+      ? currentAddresses.map((item, idx) =>
+          idx === targetIndex ? updatedPrimaryItem : { ...item, isPrimary: false }
+        )
+      : [updatedPrimaryItem];
+
     sets.push('addresses = ?');
-    values.push(JSON.stringify(updatedPrimary));
+    values.push(JSON.stringify(normalizeAddresses(nextAddresses)));
   }
 
   if (patch.customLinks !== undefined) {

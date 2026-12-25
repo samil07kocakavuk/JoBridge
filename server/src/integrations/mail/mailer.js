@@ -351,6 +351,23 @@ export async function sendPasswordResetCode({ to, code, expiresMinutes = 10 }) {
   });
 }
 
+export async function sendAccountDeleteCode({ to, code, expiresMinutes = 10 }) {
+  return sendCodeEmail({
+    to,
+    subject: `Hesap silme kodun: ${code} — JoBridge`,
+    preheader: `Hesap silme kodun: ${code}`,
+    title: 'Hesap silme doğrulaması',
+    lead: 'Hesabını kalıcı olarak silme işlemini onaylamak için aşağıdaki doğrulama kodunu kullan.',
+    codeLabel: 'Hesap silme kodun:',
+    code,
+    expiresMinutes,
+    textSummary: 'Hesap silme kodun',
+    securityNote: 'Bu talebi sen yapmadıysan şifreni değiştirmeni ve oturumunu kontrol etmeni öneririz.',
+    consoleMessage: `[mail:console] ${to} hesap silme kodu: ${code}`,
+    failureMessage: 'Hesap silme doğrulama e-postası gönderilemedi'
+  });
+}
+
 export async function sendDataExportEmail({ to, name, pdfBuffer, filename = 'jobridge-verilerim.pdf' }) {
   const subject = 'JoBridge kişisel veri raporunuz (PDF)';
   const greeting = name ? `Merhaba ${name},` : 'Merhaba,';

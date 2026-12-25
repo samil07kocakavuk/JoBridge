@@ -1,7 +1,10 @@
 <script setup>
 import { computed } from 'vue';
+import { useLocale } from '../composables/useLocale';
 import BrandLogo from './BrandLogo.vue';
 import ThemeToggle from './ThemeToggle.vue';
+
+const { t } = useLocale();
 
 const props = defineProps({
   redirect: { type: String, default: '' },
@@ -26,8 +29,8 @@ const registerLocation = computed(() => ({
 
       <div class="landing__nav-actions">
         <ThemeToggle />
-        <router-link :to="loginLocation" class="btn btn--ghost">Giriş yap</router-link>
-        <router-link v-if="showRegister" :to="registerLocation" class="btn btn--primary">Hemen başla</router-link>
+        <router-link :to="loginLocation" class="btn btn--ghost">{{ t('header.login') }}</router-link>
+        <router-link v-if="showRegister" :to="registerLocation" class="btn btn--primary">{{ t('header.getStarted') }}</router-link>
       </div>
     </div>
   </header>

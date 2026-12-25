@@ -50,6 +50,135 @@ const TURKEY_CITIES = [
   'Manisa'
 ];
 
+const EXTRA_SKILL_CATALOG = [
+  { canonical: 'HTML5', aliases: ['html5', 'html 5'] },
+  { canonical: 'CSS3', aliases: ['css3', 'css 3'] },
+  { canonical: 'Angular', aliases: ['angular', 'angularjs'] },
+  { canonical: 'Svelte', aliases: ['svelte', 'sveltekit'] },
+  { canonical: 'Redux', aliases: ['redux', 'redux toolkit'] },
+  { canonical: 'Zustand', aliases: ['zustand'] },
+  { canonical: 'Vite', aliases: ['vite'] },
+  { canonical: 'Webpack', aliases: ['webpack'] },
+  { canonical: 'Sass', aliases: ['sass', 'scss'] },
+  { canonical: 'Figma', aliases: ['figma'] },
+  { canonical: 'UI/UX', aliases: ['ui/ux', 'ux/ui'] },
+  { canonical: 'Material UI', aliases: ['material ui', 'mui'] },
+  { canonical: 'Ant Design', aliases: ['ant design', 'antd'] },
+  { canonical: 'Bootstrap', aliases: ['bootstrap'] },
+  { canonical: 'Storybook', aliases: ['storybook'] },
+  { canonical: 'Vitest', aliases: ['vitest'] },
+  { canonical: 'Testing Library', aliases: ['testing library', 'react testing library'] },
+  { canonical: 'RxJS', aliases: ['rxjs'] },
+  { canonical: 'jQuery', aliases: ['jquery'] },
+  { canonical: 'Rust', aliases: ['rust'] },
+  { canonical: 'Ruby', aliases: ['ruby', 'ruby on rails'] },
+  { canonical: 'Kotlin', aliases: ['kotlin'] },
+  { canonical: 'Swift', aliases: ['swift', 'swiftui'] },
+  { canonical: 'Dart', aliases: ['dart'] },
+  { canonical: 'Laravel', aliases: ['laravel'] },
+  { canonical: 'Symfony', aliases: ['symfony'] },
+  { canonical: 'Prisma', aliases: ['prisma'] },
+  { canonical: 'TypeORM', aliases: ['typeorm'] },
+  { canonical: 'Sequelize', aliases: ['sequelize'] },
+  { canonical: 'Drizzle', aliases: ['drizzle'] },
+  { canonical: 'tRPC', aliases: ['trpc'] },
+  { canonical: 'WebSocket', aliases: ['websocket', 'websockets', 'socket.io'] },
+  { canonical: 'OAuth', aliases: ['oauth', 'oauth2'] },
+  { canonical: 'JWT', aliases: ['jwt'] },
+  { canonical: 'GitHub', aliases: ['github', 'github actions'] },
+  { canonical: 'GitLab', aliases: ['gitlab', 'gitlab ci'] },
+  { canonical: 'Bitbucket', aliases: ['bitbucket'] },
+  { canonical: 'Jira', aliases: ['jira'] },
+  { canonical: 'Confluence', aliases: ['confluence'] },
+  { canonical: 'Jenkins', aliases: ['jenkins'] },
+  { canonical: 'Ansible', aliases: ['ansible'] },
+  { canonical: 'Prometheus', aliases: ['prometheus'] },
+  { canonical: 'Grafana', aliases: ['grafana'] },
+  { canonical: 'Datadog', aliases: ['datadog'] },
+  { canonical: 'Sentry', aliases: ['sentry'] },
+  { canonical: 'Firebase', aliases: ['firebase'] },
+  { canonical: 'Supabase', aliases: ['supabase'] },
+  { canonical: 'Vercel', aliases: ['vercel'] },
+  { canonical: 'Cloudflare', aliases: ['cloudflare'] },
+  { canonical: 'Snowflake', aliases: ['snowflake'] },
+  { canonical: 'Airflow', aliases: ['airflow', 'apache airflow'] },
+  { canonical: 'dbt', aliases: ['dbt'] },
+  { canonical: 'Power BI', aliases: ['power bi', 'powerbi'] },
+  { canonical: 'Tableau', aliases: ['tableau'] },
+  { canonical: 'Pandas', aliases: ['pandas'] },
+  { canonical: 'NumPy', aliases: ['numpy'] },
+  { canonical: 'PyTorch', aliases: ['pytorch'] },
+  { canonical: 'TensorFlow', aliases: ['tensorflow'] },
+  { canonical: 'LangChain', aliases: ['langchain'] },
+  { canonical: 'LLM', aliases: ['llm', 'llms'] },
+  { canonical: 'Selenium', aliases: ['selenium'] },
+  { canonical: 'Appium', aliases: ['appium'] },
+  { canonical: 'JMeter', aliases: ['jmeter'] },
+  { canonical: 'Microservices', aliases: ['microservices', 'mikroservis', 'mikroservisler'] },
+  { canonical: 'SOLID', aliases: ['solid'] },
+  { canonical: 'OOP', aliases: ['oop'] },
+  { canonical: 'TDD', aliases: ['tdd'] },
+  { canonical: 'BDD', aliases: ['bdd'] },
+  { canonical: 'WCAG', aliases: ['wcag'] }
+];
+
+const EXTRA_SKILL_MATCHERS = EXTRA_SKILL_CATALOG.flatMap((entry) =>
+  entry.aliases.map((alias) => ({
+    canonical: entry.canonical,
+    pattern: new RegExp(`(?<![a-z0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i')
+  }))
+);
+
+const SKILL_SECTION_HEADER_RE =
+  /^(?:yetenekler|yetkinlikler|aranan\s+yetkinlikler|teknik\s+yetkinlikler|teknik\s+beceriler|beceriler|teknolojiler|tech\s*stack|skills|required\s+skills)\s*[:：]\s*(.*)$/i;
+
+function extractAdditionalSkills(text) {
+  const haystack = String(text ?? '');
+  const found = [];
+  for (const matcher of EXTRA_SKILL_MATCHERS) {
+    if (matcher.pattern.test(haystack)) {
+      found.push(matcher.canonical);
+    }
+  }
+  return found;
+}
+
+function splitSkillTokens(raw) {
+  return String(raw ?? '')
+    .split(/[,;|•·]+/)
+    .map((item) => item.replace(/^[-*•\s]+/, '').trim())
+    .filter((item) => item.length >= 2 && item.length <= 40 && item.split(/\s+/).length <= 4);
+}
+
+function extractListedSkills(text) {
+  const lines = String(text ?? '').split('\n');
+  const listed = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].replace(/^[#>*\-•\s]+/, '').trim();
+    const match = line.match(SKILL_SECTION_HEADER_RE);
+    if (!match) continue;
+    if (match[1]?.trim()) {
+      listed.push(...splitSkillTokens(match[1]));
+      continue;
+    }
+    for (let j = i + 1; j < lines.length && j <= i + 15; j += 1) {
+      const next = lines[j].trim();
+      if (!next) break;
+      if (!/^[-*•]\s+/.test(next)) break;
+      listed.push(...splitSkillTokens(next));
+    }
+  }
+  return listed;
+}
+
+function extractAllSkills(text) {
+  return cleanSkillList([
+    ...extractSkills(text),
+    ...extractAdditionalSkills(text),
+    ...extractListedSkills(text)
+  ]);
+}
+
 function stripMarkdownFormatting(raw) {
   return String(raw ?? '')
     .replace(/\r\n/g, '\n')
@@ -158,7 +287,7 @@ function heuristicParseJob(rawText) {
     salary: detectSalary(text),
     employmentType: detectEmploymentType(text),
     description: text.slice(0, 10_000),
-    skills: cleanSkillList(extractSkills(text))
+    skills: extractAllSkills(text)
   };
 }
 
@@ -171,13 +300,13 @@ export async function parseJobFromText(rawText, meta = {}) {
   if (isGeminiConfigured()) {
     try {
       const result = await generateJson({
-        system: SYSTEM_PROMPT,
-        prompt: `Aşağıdaki ilan metninden yapılandırılmış iş ilanı bilgilerini çıkar:\n\n${text}`
+        systemInstruction: SYSTEM_PROMPT,
+        userPrompt: `Aşağıdaki ilan metninden yapılandırılmış iş ilanı bilgilerini çıkar:\n\n${text}`
       });
       const aiData = result?.data ?? result ?? {};
       const parsedSkills = cleanSkillList([
         ...(Array.isArray(aiData.skills) ? aiData.skills : []),
-        ...extractSkills(text)
+        ...extractAllSkills(text)
       ]);
       return {
         title: cleanStr(aiData.title, 160),

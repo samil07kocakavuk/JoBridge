@@ -1,8 +1,16 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { changePassword, deleteAccount, getGoogleAuthUrl, requestAccountDataEmail } from '../api';
+import {
+  changePassword,
+  deleteAccount,
+  getGoogleAuthUrl,
+  requestAccountDataEmail,
+  requestAccountDeleteCode
+} from '../api';
+import OtpCodeInput from '../components/OtpCodeInput.vue';
+import PasswordToggleButton from '../components/PasswordToggleButton.vue';
 import { useAuthStore } from '../stores/auth';
 import { useTheme } from '../composables/useTheme';
 import { LOCALE_SEARCH_NAMES, useLocale } from '../composables/useLocale';
@@ -206,7 +214,7 @@ const securityCopy = computed(() => {
       currentPassword: 'Current password',
       newPassword: 'New password',
       confirmPassword: 'Confirm new password',
-      passwordHint: 'At least 10 characters',
+      passwordHint: 'At least 8 characters',
       savePassword: hasPassword.value ? 'Update password' : 'Set password',
       savingPassword: 'Saving…',
       passwordMismatch: 'New passwords do not match',
@@ -227,7 +235,7 @@ const securityCopy = computed(() => {
       currentPassword: '当前密码',
       newPassword: '新密码',
       confirmPassword: '确认新密码',
-      passwordHint: '至少 10 个字符',
+      passwordHint: '至少 8 个字符',
       savePassword: hasPassword.value ? '更新密码' : '设置密码',
       savingPassword: '保存中…',
       passwordMismatch: '两次输入的新密码不一致',
@@ -248,7 +256,7 @@ const securityCopy = computed(() => {
       currentPassword: 'वर्तमान पासवर्ड',
       newPassword: 'नया पासवर्ड',
       confirmPassword: 'नए पासवर्ड की पुष्टि करें',
-      passwordHint: 'कम से कम 10 अक्षर',
+      passwordHint: 'कम से कम 8 अक्षर',
       savePassword: hasPassword.value ? 'पासवर्ड अपडेट करें' : 'पासवर्ड सेट करें',
       savingPassword: 'सहेजा जा रहा है…',
       passwordMismatch: 'नए पासवर्ड मेल नहीं खाते',
@@ -269,7 +277,7 @@ const securityCopy = computed(() => {
       currentPassword: 'Contraseña actual',
       newPassword: 'Nueva contraseña',
       confirmPassword: 'Confirmar nueva contraseña',
-      passwordHint: 'Al menos 10 caracteres',
+      passwordHint: 'Al menos 8 caracteres',
       savePassword: hasPassword.value ? 'Actualizar contraseña' : 'Guardar contraseña',
       savingPassword: 'Guardando…',
       passwordMismatch: 'Las nuevas contraseñas no coinciden',
@@ -290,7 +298,7 @@ const securityCopy = computed(() => {
       currentPassword: 'Mot de passe actuel',
       newPassword: 'Nouveau mot de passe',
       confirmPassword: 'Confirmer le nouveau mot de passe',
-      passwordHint: 'Au moins 10 caractères',
+      passwordHint: 'Au moins 8 caractères',
       savePassword: hasPassword.value ? 'Mettre à jour' : 'Définir le mot de passe',
       savingPassword: 'Enregistrement…',
       passwordMismatch: 'Les nouveaux mots de passe ne correspondent pas',
@@ -341,7 +349,7 @@ async function submitPasswordChange() {
   if (!isPasswordStrong(passwordForm.newPassword)) {
     ElMessage.warning(
       locale.value === 'en'
-        ? 'Password must be at least 10 characters with uppercase, lowercase, number, and symbol (no spaces).'
+        ? 'Password must be at least 8 characters with uppercase, lowercase, number, and symbol (no spaces).'
         : 'Şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermeli (boşluksuz).'
     );
     return;
@@ -364,8 +372,8 @@ async function submitPasswordChange() {
       currentPassword: hasPassword.value ? passwordForm.currentPassword : '',
       newPassword: passwordForm.newPassword
     });
-    if (updatedUser && auth.user) {
-      auth.user = { ...auth.user, ...updatedUser };
+    if (updatedUser) {
+      auth.setUser(auth.user ? { ...auth.user, ...updatedUser } : updatedUser);
     }
     passwordForm.currentPassword = '';
     passwordForm.newPassword = '';
@@ -661,21 +669,94 @@ const deleteCopy = computed(() => {
   };
 });
 
+const deletePassword = ref('');
+const deletePasswordShown = ref(false);
+const deleteOtp = ref('');
+const deleteOtpSent = ref(false);
+const deleteSendingCode = ref(false);
+const deleteError = ref('');
+const deleteCooldown = ref(0);
+let deleteCooldownTimer = null;
+
+const hasPasswordAccount = computed(() => Boolean(auth.user?.hasPassword));
+
+function stopDeleteCooldown() {
+  if (deleteCooldownTimer) {
+    window.clearInterval(deleteCooldownTimer);
+    deleteCooldownTimer = null;
+  }
+}
+
+function startDeleteCooldown(seconds = 60) {
+  stopDeleteCooldown();
+  deleteCooldown.value = Math.max(0, Number(seconds) || 0);
+  if (!deleteCooldown.value) return;
+  deleteCooldownTimer = window.setInterval(() => {
+    if (deleteCooldown.value <= 1) {
+      deleteCooldown.value = 0;
+      stopDeleteCooldown();
+    } else {
+      deleteCooldown.value -= 1;
+    }
+  }, 1000);
+}
+
+onBeforeUnmount(stopDeleteCooldown);
+
 function openDeleteModal() {
+  deletePassword.value = '';
+  deletePasswordShown.value = false;
+  deleteOtp.value = '';
+  deleteOtpSent.value = false;
+  deleteError.value = '';
   deleteModalOpen.value = true;
+}
+
+async function sendDeleteOtpCode() {
+  if (deleteSendingCode.value || deleteCooldown.value > 0) return;
+  deleteSendingCode.value = true;
+  deleteError.value = '';
+  try {
+    const res = await requestAccountDeleteCode();
+    deleteOtpSent.value = true;
+    startDeleteCooldown(res?.cooldownSeconds ?? 60);
+    ElMessage.success(t('account.deleteOtpSent'));
+  } catch (error) {
+    deleteError.value = error?.message || t('verify.sendFailed');
+  } finally {
+    deleteSendingCode.value = false;
+  }
 }
 
 async function confirmDeleteAccount() {
   if (deletingAccount.value) return;
+  deleteError.value = '';
+
+  let payload;
+  if (hasPasswordAccount.value) {
+    if (!deletePassword.value) {
+      deleteError.value = t('account.deletePwdRequired');
+      return;
+    }
+    payload = { password: deletePassword.value };
+  } else {
+    if (!/^\d{6}$/.test(deleteOtp.value)) {
+      deleteError.value = t('account.deleteOtpRequired');
+      return;
+    }
+    payload = { code: deleteOtp.value };
+  }
+
   deletingAccount.value = true;
   try {
-    await deleteAccount();
+    await deleteAccount(payload);
     deleteModalOpen.value = false;
     auth.logout();
     ElMessage.success(t('account.deleted'));
     router.push({ name: 'login' });
   } catch (error) {
-    ElMessage.error(error.message);
+    deleteError.value = error?.message || t('account.deleteFailed');
+    ElMessage.error(deleteError.value);
   } finally {
     deletingAccount.value = false;
   }
@@ -743,7 +824,7 @@ async function confirmDeleteAccount() {
                 v-model="passwordForm.newPassword"
                 class="input"
                 type="password"
-                minlength="10"
+                minlength="8"
                 maxlength="72"
                 autocomplete="new-password"
                 :placeholder="securityCopy.passwordHint"
@@ -756,7 +837,7 @@ async function confirmDeleteAccount() {
                 v-model="passwordForm.confirmPassword"
                 class="input"
                 type="password"
-                minlength="10"
+                minlength="8"
                 maxlength="72"
                 autocomplete="new-password"
                 required
@@ -976,7 +1057,7 @@ async function confirmDeleteAccount() {
     <el-dialog
       v-model="deleteModalOpen"
       :show-close="false"
-      width="min(380px, 92vw)"
+      width="min(420px, 92vw)"
       align-center
       class="delete-confirm-dialog"
     >
@@ -1002,6 +1083,57 @@ async function confirmDeleteAccount() {
             <span class="delete-info-tooltip" role="tooltip">{{ deleteCopy.tooltip }}</span>
           </span>
         </p>
+
+        <div v-if="hasPasswordAccount" class="delete-reauth">
+          <label class="delete-reauth__label" for="delete-account-password">
+            {{ t('account.deletePwdPrompt') }}
+          </label>
+          <div class="delete-reauth__password-wrap">
+            <input
+              id="delete-account-password"
+              v-model="deletePassword"
+              :type="deletePasswordShown ? 'text' : 'password'"
+              class="input"
+              :placeholder="t('account.deletePwdPlaceholder')"
+              autocomplete="current-password"
+              :disabled="deletingAccount"
+              @keyup.enter="confirmDeleteAccount"
+            />
+            <PasswordToggleButton v-model="deletePasswordShown" />
+          </div>
+        </div>
+
+        <div v-else class="delete-reauth">
+          <p class="delete-reauth__label">
+            {{ t('account.deleteOtpPrompt', { email: auth.user?.email || '' }) }}
+          </p>
+          <button
+            type="button"
+            class="btn btn--sm btn--ghost delete-reauth__send"
+            :disabled="deleteSendingCode || deleteCooldown > 0 || deletingAccount"
+            @click="sendDeleteOtpCode"
+          >
+            {{
+              deleteSendingCode
+                ? t('verify.sendingBtn')
+                : deleteCooldown > 0
+                  ? t('verify.resendCooldown', { s: deleteCooldown })
+                  : deleteOtpSent
+                    ? t('verify.resendBtn')
+                    : t('verify.sendBtn')
+            }}
+          </button>
+          <div v-if="deleteOtpSent" class="delete-reauth__otp">
+            <OtpCodeInput
+              v-model="deleteOtp"
+              :disabled="deletingAccount"
+              :has-error="Boolean(deleteError)"
+              @complete="confirmDeleteAccount"
+            />
+          </div>
+        </div>
+
+        <p v-if="deleteError" class="delete-reauth__error" role="alert">{{ deleteError }}</p>
 
         <div class="delete-confirm__actions">
           <button
@@ -1282,6 +1414,53 @@ async function confirmDeleteAccount() {
 
 .delete-btn--danger:hover:not(:disabled) {
   opacity: 0.92;
+}
+
+.delete-reauth {
+  margin-top: 16px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.delete-reauth__label {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.delete-reauth__password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.delete-reauth__password-wrap .input {
+  width: 100%;
+  padding-right: 40px;
+}
+
+.delete-reauth__password-wrap :deep(.password-toggle) {
+  position: absolute;
+  right: 6px;
+}
+
+.delete-reauth__send {
+  align-self: center;
+}
+
+.delete-reauth__otp {
+  margin-top: 4px;
+}
+
+.delete-reauth__error {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: var(--danger);
+  text-align: center;
 }
 
 @media (max-width: 820px) {

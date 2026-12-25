@@ -10,6 +10,7 @@ import {
   restoreApplicationFromTrash
 } from '../api';
 import { useDateFormat } from '../composables/useDateFormat';
+import { useLocale } from '../composables/useLocale';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import EmptyState from '../components/EmptyState.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -17,11 +18,14 @@ import SlidingSelect from '../components/SlidingSelect.vue';
 
 const router = useRouter();
 const { formatDate } = useDateFormat();
+const { locale , t } = useLocale();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const applications = ref([]);
 const trashItems = ref([]);
 const viewMode = ref('active');
 const loading = ref(true);
+const loadError = ref('');
+const trashError = ref('');
 const busyId = ref('');
 const status = ref('');
 const search = ref('');
@@ -46,7 +50,8 @@ const jobOptions = computed(() => {
       });
     }
   }
-  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+  const compareLocale = locale.value === 'tr' ? 'tr' : locale.value;
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, compareLocale));
 });
 
 const jobFilterSelectOptions = computed(() => [
@@ -55,14 +60,17 @@ const jobFilterSelectOptions = computed(() => [
 ]);
 
 const filtered = computed(() => {
-  const needle = search.value.trim().toLocaleLowerCase('tr-TR');
+  const loc = locale.value === 'tr' ? 'tr-TR' : undefined;
+  const needle = search.value.trim().toLocaleLowerCase(loc);
   return applications.value.filter((item) => {
     const statusOk = !status.value || item.status === status.value;
     const jobOk = !jobFilter.value || item.jobId === jobFilter.value;
-    const text = `${item.candidateName ?? ''} ${item.candidateEmail ?? ''} ${item.jobTitle ?? ''} ${item.jobCompany ?? ''}`.toLocaleLowerCase('tr-TR');
+    const text = `${item.candidateName ?? ''} ${item.candidateEmail ?? ''} ${item.jobTitle ?? ''} ${item.jobCompany ?? ''}`.toLocaleLowerCase(loc);
     return statusOk && jobOk && (!needle || text.includes(needle));
   });
 });
+
+const hasActiveFilter = computed(() => Boolean(search.value.trim() || status.value || jobFilter.value));
 
 const shortlisted = computed(
   () => applications.value.filter((item) => ['shortlisted', 'interview'].includes(item.status)).length
@@ -79,15 +87,26 @@ async function openMessages(application) {
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
+  trashError.value = '';
   try {
-    const [activeList, trashList] = await Promise.all([
+    const [activeRes, trashRes] = await Promise.allSettled([
       listEmployerApplications(),
-      listEmployerApplicationTrash().catch(() => [])
+      listEmployerApplicationTrash()
     ]);
-    applications.value = activeList;
-    trashItems.value = trashList;
+    if (activeRes.status === 'rejected') {
+      throw activeRes.reason;
+    }
+    applications.value = activeRes.value;
+    if (trashRes.status === 'fulfilled') {
+      trashItems.value = trashRes.value;
+    } else {
+      trashItems.value = [];
+      trashError.value = trashRes.reason?.message || 'Reddedilen başvurular arşivi yüklenemedi.';
+    }
   } catch (error) {
-    ElMessage.error(error.message);
+    loadError.value = error?.message || 'Başvurular yüklenemedi.';
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
@@ -175,11 +194,19 @@ onMounted(load);
       </div>
     </template>
 
+    <EmptyState
+      v-else-if="loadError"
+      title="Başvurular yüklenemedi."
+      :text="loadError"
+    >
+      <button type="button" class="btn btn--primary" @click="load">Tekrar dene</button>
+    </EmptyState>
+
     <template v-else>
       <div class="employer-apps-top">
         <div class="employer-apps-summary">
           <div class="employer-apps-chip">
-            <span class="employer-apps-chip__label">Toplam başvuru</span>
+            <span class="employer-apps-chip__label">{{ t('ui.toplam_basvuru_pjxk') }}</span>
             <strong class="employer-apps-chip__val">{{ applications.length }}</strong>
           </div>
           <div class="employer-apps-chip">
@@ -204,7 +231,15 @@ onMounted(load);
         </div>
 
         <EmptyState
-          v-if="!trashItems.length"
+          v-if="trashError"
+          title="Reddedilen başvurular yüklenemedi."
+          :text="trashError"
+        >
+          <button type="button" class="btn btn--primary" @click="load">Tekrar dene</button>
+        </EmptyState>
+
+        <EmptyState
+          v-else-if="!trashItems.length"
           title="Reddedilen başvurular boş."
           text="Reddettikten sonra kaldırdığın başvurular 30 gün boyunca burada tutulur."
         >
@@ -215,7 +250,7 @@ onMounted(load);
           <table class="data-table">
             <thead>
               <tr>
-                <th>Aday</th>
+                <th>{{ t('role.candidate') }}</th>
                 <th>İlan</th>
                 <th>Arşiv Tarihi</th>
                 <th>Kalan Süre</th>
@@ -299,11 +334,11 @@ onMounted(load);
 
         <EmptyState
           v-if="!filtered.length"
-          title="Başvuru bulunamadı."
-          text="Filtreyi temizleyerek tüm başvuruları tekrar görebilirsin."
+          :title="hasActiveFilter ? 'Başvuru bulunamadı.' : 'Henüz başvuru yok.'"
+          :text="hasActiveFilter ? 'Filtreyi temizleyerek tüm başvuruları tekrar görebilirsin.' : 'İlanlarınıza başvuru geldiğinde burada listelenecektir.'"
         >
           <button
-            v-if="search || status || jobFilter"
+            v-if="hasActiveFilter"
             type="button"
             class="btn btn--ghost"
             @click="search = ''; status = ''; jobFilter = ''"
@@ -316,7 +351,7 @@ onMounted(load);
           <table class="data-table">
             <thead>
               <tr>
-                <th>Aday</th>
+                <th>{{ t('role.candidate') }}</th>
                 <th>İlan</th>
                 <th>Durum</th>
                 <th>Uyum</th>
@@ -390,7 +425,7 @@ onMounted(load);
                       :disabled="busyId === application.id"
                       @click="handleMoveToTrash(application)"
                     >
-                      Sil
+                      {{ t('ui.sil_1s52') }}
                     </button>
                   </div>
                 </td>

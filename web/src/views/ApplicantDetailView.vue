@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -10,8 +11,10 @@ import {
   updateApplicationMeta,
   updateApplicationStatus
 } from '../api';
+import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
+import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -28,10 +31,12 @@ const ratingSelectOptions = [
 
 const route = useRoute();
 const router = useRouter();
+const { formatDate } = useDateFormat();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const application = ref(null);
 const technical = ref(null);
 const loading = ref(true);
+const loadError = ref('');
 const savingMeta = ref(false);
 const updating = ref(false);
 const downloadingCv = ref(false);
@@ -66,8 +71,7 @@ const technicalAttempts = computed(() => {
 
 const totalTechnicalScore = computed(() => {
   if (!technicalAttempts.value.length) return 0;
-  const sum = technicalAttempts.value.reduce((acc, item) => acc + Number(item.score ?? 0), 0);
-  return Math.round(sum / technicalAttempts.value.length);
+  return Number(technicalAttempts.value[0]?.score ?? 0);
 });
 
 const statusLabels = {
@@ -82,9 +86,15 @@ function statusLabel(status) {
   return statusLabels[status] ?? status;
 }
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
+function safeProjectUrl(rawUrl) {
+  const value = String(rawUrl ?? '').trim();
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
 }
 
 function fill(applicationData) {
@@ -95,6 +105,8 @@ function fill(applicationData) {
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
+  application.value = null;
   try {
     fill(await getApplicantDetail(route.params.applicationId));
     try {
@@ -103,8 +115,7 @@ async function load() {
       technical.value = null;
     }
   } catch (error) {
-    ElMessage.error(error.message);
-    router.push({ name: 'jobs' });
+    loadError.value = error?.message || 'Başvuru bulunamadı veya erişim izniniz yok.';
   } finally {
     loading.value = false;
   }
@@ -214,6 +225,8 @@ async function handleTrashApplication() {
 }
 
 onMounted(load);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -255,16 +268,9 @@ onMounted(load);
           <button
             type="button"
             class="btn btn--ghost"
-            @click="router.push({ name: 'job-applicants', params: { id: application.jobId } })"
+            @click="router.push({ name: 'employer-job-detail', params: { id: application.jobId } })"
           >
-            Başvuranlar
-          </button>
-          <button
-            type="button"
-            class="btn"
-            @click="router.push({ name: 'job-detail', params: { id: application.jobId } })"
-          >
-            İlana dön
+            İlan &amp; Başvurular
           </button>
         </template>
       </PageHeader>
@@ -335,7 +341,17 @@ onMounted(load);
                   <div class="recent-row__title">{{ project.name }}</div>
                   <p v-if="project.description" class="timeline__text">{{ project.description }}</p>
                 </div>
-                <span class="mono small muted">{{ project.url ? '↗' : '' }}</span>
+                <a
+                  v-if="safeProjectUrl(project.url)"
+                  :href="safeProjectUrl(project.url)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-link mono small timeline__link"
+                  :aria-label="`${project.name || 'Proje'} bağlantısını aç`"
+                  title="Bağlantıyı aç"
+                >
+                  ↗
+                </a>
               </div>
             </div>
           </section>
@@ -433,9 +449,21 @@ onMounted(load);
             </dl>
             <div class="rail-actions">
               <button type="button" class="btn btn--sm btn--primary btn--block" @click="openMessages">Mesaj</button>
-              <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
-              <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
-              <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>
+              <button
+                v-if="application.status === 'rejected'"
+                type="button"
+                class="btn btn--sm btn--block"
+                :disabled="updating"
+                @click="setStatus('reviewing')"
+              >
+                Reddi geri al (İnceleniyor)
+              </button>
+              <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
+              <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
+              <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>
+              <p v-if="application.status === 'withdrawn'" class="small muted" style="margin: 2px 0 0">
+                Aday bu başvuruyu geri çektiği için durum güncellenemez.
+              </p>
               <router-link
                 v-if="application.status === 'interview'"
                 :to="{ name: 'meet', query: { applicationId: application.id } }"
@@ -470,7 +498,7 @@ onMounted(load);
           </div>
 
           <div class="rail-card">
-            <p class="rail-card__label">Aday</p>
+            <p class="rail-card__label">{{ t('role.candidate') }}</p>
             <p class="small">{{ application.candidateEmail }}</p>
             <p class="mono small muted" style="margin-top: 8px">{{ application.cv?.headline }}</p>
           </div>
@@ -491,5 +519,80 @@ onMounted(load);
         </aside>
       </div>
     </template>
+
+    <EmptyState
+      v-else
+      title="Başvuru bulunamadı."
+      :text="loadError || 'Aradığınız başvuru silinmiş olabilir veya bu kayda erişim yetkiniz bulunmuyor.'"
+    >
+      <button type="button" class="btn btn--primary" @click="router.push({ name: 'employer-applications' })">
+        Başvurulara dön
+      </button>
+    </EmptyState>
   </div>
 </template>
+
+<style scoped>
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.timeline__item {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 6px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.timeline__item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.timeline__date {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.timeline__role {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.timeline__org {
+  margin-top: 2px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.timeline__text {
+  margin: 6px 0 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.timeline__link {
+  flex-shrink: 0;
+  padding: 4px 6px;
+  line-height: 1;
+}
+
+@media (max-width: 600px) {
+  .timeline__item {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

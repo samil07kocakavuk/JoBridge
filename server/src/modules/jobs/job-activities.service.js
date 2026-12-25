@@ -2,16 +2,12 @@ import { pool } from '../../db.js';
 import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import { computeMatch } from '../matching/matching.service.js';
+import { toIso, toSqlDate } from '../../lib/formatters.js';
 import { skillKey } from '../../lib/skills.js';
 import * as jobsService from './jobs.service.js';
 
 function nowSql() {
-  return new Date().toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+  return toSqlDate(new Date());
 }
 
 export async function listActivities(userId) {

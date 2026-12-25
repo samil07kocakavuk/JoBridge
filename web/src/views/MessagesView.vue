@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -70,6 +71,8 @@ let copyTimer = null;
 let composeResizeObserver = null;
 let poll = null;
 let offRealtime = null;
+let threadRequestSeq = 0;
+let isUnmounted = false;
 
 function scrollThreadToBottom() {
   nextTick(() => {
@@ -429,27 +432,40 @@ async function loadConversations() {
 }
 
 async function loadThread() {
-  if (!selectedId.value || selectedId.value === '__draft__') {
+  const reqSeq = ++threadRequestSeq;
+  const targetId = selectedId.value;
+  if (!targetId || targetId === '__draft__') {
     messages.value = [];
+    threadLoading.value = false;
     threadAnimating.value = true;
     return;
   }
   threadAnimating.value = false;
   threadLoading.value = true;
   try {
-    messages.value = await listMessages(selectedId.value);
+    const threadMessages = await listMessages(targetId);
+    if (isUnmounted || reqSeq !== threadRequestSeq || selectedId.value !== targetId) return;
+    messages.value = threadMessages;
     scrollThreadToBottom();
-    await markConversationRead(selectedId.value);
-    const current = conversations.value.find((item) => item.id === selectedId.value);
+    await markConversationRead(targetId);
+    if (isUnmounted || reqSeq !== threadRequestSeq || selectedId.value !== targetId) return;
+    const current = conversations.value.find((item) => item.id === targetId);
     if (current) current.unread = 0;
   } catch (error) {
+    if (isUnmounted || reqSeq !== threadRequestSeq || selectedId.value !== targetId) return;
     ElMessage.error(error.message);
   } finally {
-    threadLoading.value = false;
-    await nextTick();
-    requestAnimationFrame(() => {
-      threadAnimating.value = true;
-    });
+    if (!isUnmounted && reqSeq === threadRequestSeq) {
+      threadLoading.value = false;
+      await nextTick();
+      if (!isUnmounted && reqSeq === threadRequestSeq) {
+        requestAnimationFrame(() => {
+          if (!isUnmounted && reqSeq === threadRequestSeq) {
+            threadAnimating.value = true;
+          }
+        });
+      }
+    }
   }
 }
 
@@ -756,8 +772,10 @@ onMounted(async () => {
   poll = window.setInterval(async () => {
     try {
       await loadConversations();
-      if (selectedId.value && selectedId.value !== '__draft__') {
-        const latest = await listMessages(selectedId.value);
+      const pollTargetId = selectedId.value;
+      if (pollTargetId && pollTargetId !== '__draft__') {
+        const latest = await listMessages(pollTargetId);
+        if (isUnmounted || pollTargetId !== selectedId.value) return;
         const known = new Set(messages.value.map((item) => item.id));
         const latestIds = new Set(latest.map((item) => item.id));
         const added = latest.filter((item) => !known.has(item.id));
@@ -770,10 +788,12 @@ onMounted(async () => {
           messages.value = latest;
           if (added.length || wasAtBottom) scrollThreadToBottom();
         }
-        const current = conversations.value.find((item) => item.id === selectedId.value);
+        const current = conversations.value.find((item) => item.id === pollTargetId);
         if (current?.unread) {
-          await markConversationRead(selectedId.value);
-          current.unread = 0;
+          await markConversationRead(pollTargetId);
+          if (!isUnmounted && pollTargetId === selectedId.value) {
+            current.unread = 0;
+          }
         }
       }
     } catch {
@@ -783,6 +803,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   window.removeEventListener('resize', syncComposerLayout);
   if (composeResizeObserver) composeResizeObserver.disconnect();
   if (poll) window.clearInterval(poll);
@@ -791,6 +812,8 @@ onBeforeUnmount(() => {
   if (offRealtime) offRealtime();
   bubbleEls.clear();
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -858,7 +881,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="!filteredConversations.length" class="messages-empty">
-          <p class="muted small">{{ conversations.length ? 'Sonuç bulunamadı.' : 'Hiç mesaj yok.' }}</p>
+          <p class="muted small">{{ conversations.length ? 'Sonuç bulunamadı.' : 'Henüz sohbet yok.' }}</p>
         </div>
 
         <div
@@ -981,10 +1004,10 @@ onBeforeUnmount(() => {
             :style="selected ? { paddingTop: `${headOverlayHeight + 16}px`, paddingBottom: `${composeOverlayHeight + 12}px` } : undefined"
           >
             <div v-if="threadLoading" class="messages-empty">
-              <p class="muted small">Yükleniyor…</p>
+              <p class="muted small">{{ t('ui.yukleniyor_1alj') }}</p>
             </div>
             <div v-else-if="!visibleMessages.length" class="messages-empty">
-              <p class="muted small">Hiç mesaj yok.</p>
+              <p class="muted small">{{ t('ui.hic_mesaj_yok_1niu') }}</p>
             </div>
 
             <TransitionGroup
@@ -1109,7 +1132,7 @@ onBeforeUnmount(() => {
                   class="composer-input"
                   :maxlength="MAX_MESSAGE_LENGTH"
                   :style="{ height: `${composerHeight}px`, overflowY: composerScrollable ? 'auto' : 'hidden' }"
-                  placeholder="Mesajını yaz…"
+                  :placeholder="t('ui.mesajini_yaz_ajzu')"
                   @keydown.enter.exact.prevent="send"
                 ></textarea>
               </div>
@@ -1142,7 +1165,15 @@ onBeforeUnmount(() => {
         </template>
 
         <div v-else class="messages-empty">
-          <p class="muted small">Hiç mesaj yok.</p>
+          <p class="muted small">
+            {{
+              conversations.length
+                ? 'Soldan bir sohbet seçin.'
+                : auth.isEmployer
+                  ? 'Adaylarla mesajlaşmak için yukarıdan aday arayın veya bir başvuru üzerinden mesaj başlatın.'
+                  : 'Bir ilana başvurduğunuzda işverenlerle buradan mesajlaşabilirsiniz.'
+            }}
+          </p>
         </div>
       </section>
     </div>
@@ -1194,7 +1225,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="candidateProfile.experiences?.length" class="stack-xs">
-          <span class="field__label">Deneyim</span>
+          <span class="field__label">{{ t('ui.deneyim_1h7a') }}</span>
           <div v-for="exp in candidateProfile.experiences" :key="exp.id" class="small">
             <strong>{{ exp.title }}</strong> · {{ exp.company }}
             <span v-if="exp.startMonth" class="muted"> ({{ exp.startMonth }} – {{ exp.isCurrent ? 'Devam' : exp.endMonth || '' }})</span>
@@ -1202,7 +1233,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="candidateProfile.educations?.length" class="stack-xs">
-          <span class="field__label">Eğitim</span>
+          <span class="field__label">{{ t('ui.egitim_113u') }}</span>
           <div v-for="edu in candidateProfile.educations" :key="edu.id" class="small">
             <strong>{{ edu.school }}</strong>
             <span v-if="edu.degree || edu.fieldOfStudy" class="muted"> · {{ [edu.degree, edu.fieldOfStudy].filter(Boolean).join(' · ') }}</span>
@@ -1212,7 +1243,7 @@ onBeforeUnmount(() => {
         <div v-if="candidateProfile.linkedinUrl || candidateProfile.githubUrl || candidateProfile.portfolioUrl" style="display: flex; gap: 12px; flex-wrap: wrap">
           <a v-if="candidateProfile.linkedinUrl" :href="candidateProfile.linkedinUrl" target="_blank" rel="noopener noreferrer" class="text-link small">LinkedIn</a>
           <a v-if="candidateProfile.githubUrl" :href="candidateProfile.githubUrl" target="_blank" rel="noopener noreferrer" class="text-link small">GitHub</a>
-          <a v-if="candidateProfile.portfolioUrl" :href="candidateProfile.portfolioUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Portfolyo</a>
+          <a v-if="candidateProfile.portfolioUrl" :href="candidateProfile.portfolioUrl" target="_blank" rel="noopener noreferrer" class="text-link small">{{ t('ui.portfolyo_1foz') }}</a>
         </div>
       </div>
     </el-dialog>
@@ -1357,5 +1388,25 @@ onBeforeUnmount(() => {
 
 .messages-empty p {
   margin: 0;
+}
+
+.message-cluster:focus-within .message-actions {
+  pointer-events: auto;
+}
+
+.message-cluster:focus-within .message-actions__tray {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@media (hover: none) {
+  .message-cluster .message-actions {
+    pointer-events: auto;
+  }
+
+  .message-cluster .message-actions__tray {
+    opacity: 0.85;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 </style>

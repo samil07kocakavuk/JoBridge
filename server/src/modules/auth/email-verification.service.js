@@ -3,9 +3,8 @@ import { AppError } from '../../lib/errors.js';
 import { sendVerificationCode } from '../../integrations/mail/mailer.js';
 import {
   issueOtpCode,
-  markOtpCodeUsed,
   toSqlDate,
-  verifyOtpCode
+  verifyAndConsumeOtpCode
 } from './email-code.service.js';
 
 const TABLE = 'email_verification_codes';
@@ -40,18 +39,18 @@ export async function issueVerificationCode(user) {
 }
 
 export async function verifyEmailCode(userId, code) {
-  const { now } = await verifyOtpCode({
+  await verifyAndConsumeOtpCode({
     table: TABLE,
     userId,
     code,
-    errorCodes: ERROR_CODES
+    errorCodes: ERROR_CODES,
+    onVerified: async (executor, now) => {
+      const nowSql = toSqlDate(now);
+      await executor.execute(
+        'UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?',
+        [nowSql, nowSql, userId]
+      );
+    }
   });
-
-  const nowSql = toSqlDate(now);
-  await pool.execute(
-    'UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?',
-    [nowSql, nowSql, userId]
-  );
-  await markOtpCodeUsed({ table: TABLE, userId, usedAt: now });
   return { verified: true };
 }

@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -11,7 +12,9 @@ import {
   updateApplicationStatus,
   updateInterviewJoinStatus
 } from '../api';
+import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import { useTimezone } from '../composables/useTimezone';
 import PageHeader from '../components/PageHeader.vue';
 import StatusPill from '../components/StatusPill.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
@@ -20,6 +23,8 @@ import SkillList from '../components/SkillList.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { formatDate, formatDateTime } = useDateFormat();
+const { timezone } = useTimezone();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const job = ref(null);
@@ -32,11 +37,50 @@ const connectingGoogle = ref(false);
 const scheduleTarget = ref(null);
 const scheduling = ref(false);
 
-function toLocalDateTimeInputValue(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
+const activeTimezone = computed(() => timezone.value || 'Europe/Istanbul');
+
+function getTimeZoneOffsetMinutesAt(utcMs, tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(new Date(utcMs));
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const tzAsUtc = Date.UTC(
+    Number(map.year),
+    Number(map.month) - 1,
+    Number(map.day),
+    Number(map.hour),
+    Number(map.minute),
+    Number(map.second)
+  );
+  return Math.round((tzAsUtc - utcMs) / 60000);
+}
+
+function toDateTimeInputInTimezone(date, tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(date);
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
+  } catch {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+      date.getHours()
+    )}:${pad(date.getMinutes())}`;
+  }
 }
 
 function defaultInterviewSlot() {
@@ -44,8 +88,8 @@ function defaultInterviewSlot() {
   start.setMinutes(0, 0, 0);
   const end = new Date(start.getTime() + 30 * 60 * 1000);
   return {
-    startLocal: toLocalDateTimeInputValue(start),
-    endLocal: toLocalDateTimeInputValue(end)
+    startLocal: toDateTimeInputInTimezone(start, activeTimezone.value),
+    endLocal: toDateTimeInputInTimezone(end, activeTimezone.value)
   };
 }
 
@@ -73,27 +117,26 @@ function displayName(applicant) {
   return name;
 }
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
-}
-
-function formatDateTime(value) {
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleString('tr-TR', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    });
-  } catch {
-    return value;
-  }
-}
-
-function toIstanbulIso(localValue) {
+function toIsoInTimezone(localValue, tz = activeTimezone.value) {
   if (!localValue) return '';
-  const withSeconds = localValue.length === 16 ? `${localValue}:00` : localValue;
-  return `${withSeconds}+03:00`;
+  const match = String(localValue).trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!match) return localValue;
+  const [, yyyy, mm, dd, hh, min, sec = '00'] = match;
+  const targetWall = Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(sec));
+  let offsetMin;
+  try {
+    offsetMin = getTimeZoneOffsetMinutesAt(targetWall, tz);
+    const utcMs = targetWall - offsetMin * 60000;
+    const refinedOffsetMin = getTimeZoneOffsetMinutesAt(utcMs, tz);
+    if (refinedOffsetMin !== offsetMin) offsetMin = refinedOffsetMin;
+  } catch {
+    const localDt = new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(sec));
+    offsetMin = -localDt.getTimezoneOffset();
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMin);
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}:${sec}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 async function load() {
@@ -198,10 +241,10 @@ async function openInterviewScheduler(applicant) {
     job.value?.title ?? ''
   } başvurusu için teknik ve tanışma mülakatı.`;
   interviewForm.startLocal = applicant.interview?.startAt
-    ? toLocalDateTimeInputValue(new Date(applicant.interview.startAt))
+    ? toDateTimeInputInTimezone(new Date(applicant.interview.startAt), activeTimezone.value)
     : slot.startLocal;
   interviewForm.endLocal = applicant.interview?.endAt
-    ? toLocalDateTimeInputValue(new Date(applicant.interview.endAt))
+    ? toDateTimeInputInTimezone(new Date(applicant.interview.endAt), activeTimezone.value)
     : slot.endLocal;
   interviewForm.extraAttendees = '';
 }
@@ -234,8 +277,8 @@ async function submitInterviewSchedule() {
     await scheduleApplicationInterview(scheduleTarget.value.id, {
       title: interviewForm.title,
       description: interviewForm.description,
-      startAt: toIstanbulIso(interviewForm.startLocal),
-      endAt: toIstanbulIso(interviewForm.endLocal),
+      startAt: toIsoInTimezone(interviewForm.startLocal),
+      endAt: toIsoInTimezone(interviewForm.endLocal),
       attendees: extra
     });
     ElMessage.success('Mülakat planlandı ve Google Meet linki oluşturuldu');
@@ -263,6 +306,8 @@ onMounted(async () => {
     router.replace({ path: route.path });
   }
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -304,7 +349,7 @@ onMounted(async () => {
             Google Meet mülakat planla · {{ displayName(scheduleTarget) }}
           </h2>
           <button type="button" class="btn btn--ghost btn--sm" @click="closeInterviewScheduler">
-            Kapat
+            {{ t('common.close') }}
           </button>
         </div>
 
@@ -361,11 +406,11 @@ onMounted(async () => {
 
             <div class="field-grid">
               <label class="field">
-                <span class="field__label">Başlangıç</span>
+                <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                 <input v-model="interviewForm.startLocal" type="datetime-local" class="input" required />
               </label>
               <label class="field">
-                <span class="field__label">Bitiş</span>
+                <span class="field__label">{{ t('ui.bitis_127x') }}</span>
                 <input v-model="interviewForm.endLocal" type="datetime-local" class="input" required />
               </label>
             </div>
@@ -399,7 +444,7 @@ onMounted(async () => {
       <template v-else>
         <div class="stats">
           <div class="stat">
-            <p class="stat__label">Aday</p>
+            <p class="stat__label">{{ t('role.candidate') }}</p>
             <p class="stat__value">{{ applicants.length }}</p>
             <p class="stat__note">Başvuru</p>
           </div>

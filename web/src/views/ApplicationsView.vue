@@ -4,13 +4,16 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { listApplications, withdrawApplication } from '../api';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import { useDateFormat } from '../composables/useDateFormat';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 
 const router = useRouter();
+const { formatDate, formatDateTime } = useDateFormat();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const loading = ref(true);
+const loadError = ref('');
 const applications = ref([]);
 
 const shortlistedCount = computed(
@@ -23,29 +26,14 @@ const rejectedCount = computed(
   () => applications.value.filter((item) => item.status === 'rejected').length
 );
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
-}
-
-function formatDateTime(value) {
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleString('tr-TR', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    });
-  } catch {
-    return value;
-  }
-}
-
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
     applications.value = await listApplications();
   } catch (error) {
-    ElMessage.error(error.message);
+    loadError.value = error?.message || 'Başvurular yüklenemedi.';
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
@@ -98,6 +86,14 @@ onMounted(load);
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
+
+    <EmptyState
+      v-else-if="loadError"
+      title="Başvurular yüklenemedi."
+      :text="loadError"
+    >
+      <button type="button" class="btn btn--primary" @click="load">Tekrar dene</button>
+    </EmptyState>
 
     <template v-else-if="!applications.length">
       <EmptyState
@@ -265,7 +261,7 @@ onMounted(load);
                 İlanı gör
               </button>
               <button
-                v-if="application.status !== 'withdrawn'"
+                v-if="application.status !== 'withdrawn' && application.status !== 'rejected'"
                 type="button"
                 class="btn btn--sm btn--danger"
                 @click="withdraw(application)"

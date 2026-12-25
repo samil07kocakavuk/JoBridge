@@ -1,50 +1,8 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../../db.js';
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 import { normalizeSkill } from '../../lib/skills.js';
-
-function parseJson(value, fallback) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return fallback;
-    }
-  }
-  return value;
-}
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function toSqlDate(value) {
-  if (!value) return null;
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
-
-let jobColumnsEnsured = false;
-
-async function ensureJobColumns() {
-  if (jobColumnsEnsured) return;
-  try {
-    const [cols] = await pool.execute(
-      `SELECT COLUMN_NAME
-       FROM INFORMATION_SCHEMA.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'job_postings'`
-    );
-    const existing = new Set(cols.map((c) => String(c.COLUMN_NAME ?? c.column_name ?? '').toLowerCase()));
-    if (!existing.has('workplace_address')) {
-      await pool.execute('ALTER TABLE job_postings ADD COLUMN workplace_address JSON NULL');
-    }
-  } catch {
-    // Allow isolated/mocked DB tests to continue cleanly.
-  } finally {
-    jobColumnsEnsured = true;
-  }
-}
 
 function rowToJob(row) {
   return {
@@ -63,6 +21,7 @@ function rowToJob(row) {
     snippet: row.snippet,
     salary: row.salary,
     employmentType: row.employment_type,
+    openings: Math.max(1, Number(row.openings ?? 1)),
     url: row.url,
     postedAt: toIso(row.posted_at),
     skills: parseJson(row.skills, []),
@@ -75,7 +34,7 @@ function rowToJob(row) {
 
 async function ensureCity(name) {
   const value = String(name ?? '').trim();
-  if (!value) return null;
+  if (!value || value.toLocaleLowerCase('tr-TR') === 'uzaktan') return null;
 
   await pool.execute('INSERT IGNORE INTO cities (name) VALUES (?)', [value]);
   const [rows] = await pool.execute('SELECT id FROM cities WHERE name = ? LIMIT 1', [value]);
@@ -91,7 +50,7 @@ async function ensureCompany(name, cityId) {
     `INSERT INTO companies (name, city_id, created_at, updated_at)
      VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
-       city_id = VALUES(city_id),
+       city_id = COALESCE(city_id, VALUES(city_id)),
        updated_at = VALUES(updated_at)`,
     [value, cityId, timestamp, timestamp]
   );
@@ -129,16 +88,15 @@ async function syncJobRequirements(jobId, skills) {
 }
 
 async function create(job) {
-  await ensureJobColumns();
   const cityId = await ensureCity(job.city);
-  const companyId = await ensureCompany(job.company, cityId);
+  const companyId = job.companyId ?? (await ensureCompany(job.company, cityId));
 
   await pool.execute(
     `INSERT INTO job_postings (
       id, source, external_id, employer_id, company_id, city_id, title, company, city,
-      workplace_address, description, snippet, salary, employment_type, url, posted_at,
+      workplace_address, description, snippet, salary, employment_type, openings, url, posted_at,
       skills, status, raw_payload, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       job.id,
       job.source,
@@ -154,6 +112,7 @@ async function create(job) {
       job.snippet ?? '',
       job.salary ?? '',
       job.employmentType ?? '',
+      Math.max(1, Number(job.openings ?? 1)),
       job.url ?? '',
       toSqlDate(job.postedAt),
       JSON.stringify(job.skills ?? []),
@@ -165,27 +124,25 @@ async function create(job) {
   );
 
   await syncJobRequirements(job.id, job.skills ?? []);
-  return job;
+  return { ...job, companyId };
 }
 
 const JOB_SELECT_SQL = `
   SELECT
     j.*,
     c.logo_path AS company_logo_path,
-    (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS applicant_count
+    (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id AND a.deleted_at IS NULL) AS applicant_count
   FROM job_postings j
   LEFT JOIN companies c ON c.id = j.company_id
 `;
 
 async function findById(id) {
-  await ensureJobColumns();
   const [rows] = await pool.execute(`${JOB_SELECT_SQL} WHERE j.id = ? LIMIT 1`, [id]);
   return rows[0] ? rowToJob(rows[0]) : null;
 }
 
 async function findByExternal(source, externalId) {
   if (!externalId) return null;
-  await ensureJobColumns();
 
   const [rows] = await pool.execute(
     `${JOB_SELECT_SQL} WHERE j.source = ? AND j.external_id = ? LIMIT 1`,
@@ -194,13 +151,16 @@ async function findByExternal(source, externalId) {
   return rows[0] ? rowToJob(rows[0]) : null;
 }
 
-async function list({ q, city, source, includeDemo = false } = {}) {
-  await ensureJobColumns();
+async function list({ q, city, source, includeDemo = false, includeClosed = false } = {}) {
   const where = ['j.is_demo = 0'];
   const values = [];
 
   if (includeDemo) {
     where.length = 0;
+  }
+
+  if (!includeClosed) {
+    where.push("j.status <> 'closed'");
   }
 
   if (source) {
@@ -243,6 +203,7 @@ async function update(id, patch) {
     snippet: 'snippet',
     salary: 'salary',
     employmentType: 'employment_type',
+    openings: 'openings',
     url: 'url',
     postedAt: 'posted_at',
     skills: 'skills',
@@ -272,7 +233,15 @@ async function update(id, patch) {
     values.push(cityId);
   }
 
-  if (Object.prototype.hasOwnProperty.call(patch, 'company')) {
+  const hasCompanyIdPatch =
+    Object.prototype.hasOwnProperty.call(patch, 'companyId') && patch.companyId != null;
+  if (hasCompanyIdPatch) {
+    sets.push('company_id = ?');
+    values.push(patch.companyId);
+  } else if (
+    Object.prototype.hasOwnProperty.call(patch, 'company') &&
+    (current.source !== 'internal' || !current.companyId)
+  ) {
     const cityId = await ensureCity(patch.city ?? current.city);
     const companyId = await ensureCompany(patch.company, cityId);
     sets.push('company_id = ?');

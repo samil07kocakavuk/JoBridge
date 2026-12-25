@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors.js';
+import { cleanUrl } from '../../lib/validators.js';
 import { config } from '../../config.js';
 import { extractCvTextFromBuffer } from './cv.parser.js';
 import { generateJson, isGeminiConfigured } from '../../integrations/gemini/client.js';
@@ -52,17 +53,6 @@ function cleanMonth(value) {
   const month = Number(match[2]);
   if (month < 1 || month > 12) return null;
   return `${match[1]}-${String(month).padStart(2, '0')}`;
-}
-
-function cleanUrl(value) {
-  const text = cleanString(value, 500);
-  if (!text) return null;
-  try {
-    const url = new URL(text);
-    return ['http:', 'https:'].includes(url.protocol) ? url.toString() : null;
-  } catch {
-    return null;
-  }
 }
 
 function cleanStringList(value, maxItems = 100, maxLength = 100) {
@@ -141,9 +131,9 @@ function normalizeResult(parsed) {
     ? {
         email: cleanString(parsed.contact.email, 255) ?? null,
         phone: cleanString(parsed.contact.phone, 50) ?? null,
-        linkedin: cleanString(parsed.contact.linkedin, 500) ?? null,
-        github: cleanString(parsed.contact.github, 500) ?? null,
-        website: cleanString(parsed.contact.website, 500) ?? null
+        linkedin: cleanUrl(parsed.contact.linkedin) ?? null,
+        github: cleanUrl(parsed.contact.github) ?? null,
+        website: cleanUrl(parsed.contact.website) ?? null
       }
     : { email: null, phone: null, linkedin: null, github: null, website: null };
 

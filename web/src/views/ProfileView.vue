@@ -6,9 +6,12 @@ const panel = ref(new URLSearchParams(location.search).get('panel') === 'academi
 const academic = computed(() => panel.value === 'academic');
 const academicView = ref(null);
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { formatAddressByCountry } from '../utils/addressFormat';
+import { createDefaultLocationSchema, formatAddressByCountry } from '../utils/addressFormat';
+import { useLocale } from '../composables/useLocale';
+import { useImageCrop } from '../composables/useImageCrop';
 import SlidingSelect from '../components/SlidingSelect.vue';
 import DriveLogo from '../components/DriveLogo.vue';
+import ImageCropperModal from '../components/ImageCropperModal.vue';
 
 const privacySelectOptions = [
   { label: 'Sadece ben', value: 'only_me' },
@@ -82,10 +85,7 @@ import {
   importProfileFromUploadedCvs,
   importProfilePhotoFromDrive,
   listCvs,
-  listLocationCities,
   listLocationCountries,
-  listLocationDistricts,
-  listLocationRegions,
   resetProfile,
   searchLocationCities,
   updateProfile,
@@ -101,10 +101,12 @@ import {
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import { useLocationCascade } from '../composables/useLocationCascade';
 import { DEGREE_OPTIONS, FIELD_OF_STUDY_OPTIONS, SCHOOL_OPTIONS } from '../data/education';
 
 const router = useRouter();
 const auth = useAuthStore();
+const { locale , t } = useLocale();
 const { formatDate } = useDateFormat();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const loading = ref(true);
@@ -113,22 +115,29 @@ const editingCard = ref('');
 const profile = ref(null);
 const cvs = ref([]);
 const researchProfile = ref(null);
-const photoInput = ref(null);
 const photoUploading = ref(false);
-const photoDragOver = ref(false);
+const avatarLoadError = ref(false);
 const driveBoxOpen = ref(false);
 const driveUrl = ref('');
 const driveImporting = ref(false);
+let focusTimer = null;
+const openedPdfTimers = new Map();
 
-const cropStageRef = ref(null);
-const cropImgRef = ref(null);
-const cropPreviewUrl = ref('');
-const cropLocalObjectUrl = ref('');
-const pendingOriginalFile = ref(null);
-const cropHasLocalChanges = ref(false);
-const cropBounds = reactive({ width: 0, height: 0 });
-const crop = reactive({ x: 24, y: 24, size: 160 });
-let cropDragState = null;
+const photoCrop = useImageCrop({
+  outputSize: 512,
+  outputMimeType: 'image/jpeg',
+  outputQuality: 0.92,
+  outputFilename: 'profile-avatar.jpg',
+  fileTooLargeMessage: 'Fotoğraf en fazla 3 MB olabilir',
+  onError: (msg) => ElMessage.error(msg)
+});
+
+watch(
+  () => profile.value?.photoUrl,
+  () => {
+    avatarLoadError.value = false;
+  }
+);
 
 const identityCardRef = ref(null);
 const addressCardRef = ref(null);
@@ -137,6 +146,10 @@ const summaryCardRef = ref(null);
 const experienceCardRef = ref(null);
 const educationCardRef = ref(null);
 const linksCardRef = ref(null);
+const skillsCardRef = ref(null);
+const projectsCardRef = ref(null);
+const certificatesCardRef = ref(null);
+const languagesCardRef = ref(null);
 const photoSectionRef = ref(null);
 
 const headlineInput = ref(null);
@@ -228,7 +241,7 @@ const form = reactive({
   }
 });
 
-const isEmailVerified = computed(() => auth.user?.emailVerified !== false);
+const isEmailVerified = computed(() => auth.user?.emailVerified === true);
 
 const hasAddressInfo = computed(() =>
   Boolean(
@@ -263,20 +276,28 @@ const displayFullName = computed(() => {
   return parts.length ? parts.join(' ') : profile.value?.name || '—';
 });
 
-const countryOptions = ref([]);
 const phoneCodes = ref([]);
-const regionOptions = ref([]);
-const cityOptions = ref([]);
-const districtOptions = ref([]);
-const locationSchema = ref({
-  hasRegion: true,
-  regionLabel: 'Bölge',
-  cityLabel: 'Şehir',
-  hasDistrict: false,
-  districtLabel: '',
-  postalLabel: 'Posta Kodu',
-  postalPlaceholder: 'Posta kodu',
-  addressFormat: 'default'
+const {
+  countryOptions,
+  regionOptions,
+  cityOptions,
+  districtOptions,
+  countrySelectOptions,
+  regionSelectOptions,
+  citySelectOptions,
+  districtSelectOptions,
+  locationSchema,
+  syncCascade: syncAddressOptions,
+  onCountryChange,
+  onRegionChange,
+  onCityChange,
+  onDistrictChange,
+  onRegionSearch,
+  onCitySearch,
+  onDistrictSearch
+} = useLocationCascade({
+  getLocation: () => form,
+  patchLocation: (fields) => Object.assign(form, fields)
 });
 
 const formattedViewAddress = computed(() =>
@@ -286,26 +307,48 @@ const formattedViewAddress = computed(() =>
 const formattedEditAddress = computed(() =>
   formatAddressByCountry(form, locationSchema.value.addressFormat)
 );
+const INTL_LOCALES = {
+  tr: 'tr-TR',
+  en: 'en-US',
+  zh: 'zh-CN',
+  hi: 'hi-IN',
+  es: 'es-ES',
+  fr: 'fr-FR'
+};
 
-const toSelectOptions = (list) => list.map((item) => ({ value: item, label: item }));
-const countrySelectOptions = computed(() => toSelectOptions(countryOptions.value));
-const regionSelectOptions = computed(() => toSelectOptions(regionOptions.value));
-const citySelectOptions = computed(() => toSelectOptions(cityOptions.value));
-const districtSelectOptions = computed(() => toSelectOptions(districtOptions.value));
-const monthOptions = [
-  { value: '01', label: 'Ocak' },
-  { value: '02', label: 'Şubat' },
-  { value: '03', label: 'Mart' },
-  { value: '04', label: 'Nisan' },
-  { value: '05', label: 'Mayıs' },
-  { value: '06', label: 'Haziran' },
-  { value: '07', label: 'Temmuz' },
-  { value: '08', label: 'Ağustos' },
-  { value: '09', label: 'Eylül' },
-  { value: '10', label: 'Ekim' },
-  { value: '11', label: 'Kasım' },
-  { value: '12', label: 'Aralık' }
+const TR_MONTH_LABELS = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık'
 ];
+
+const intlLocale = computed(() => INTL_LOCALES[locale.value] || 'tr-TR');
+
+const monthOptions = computed(() => {
+  if (locale.value === 'tr') {
+    return TR_MONTH_LABELS.map((label, idx) => ({
+      value: String(idx + 1).padStart(2, '0'),
+      label
+    }));
+  }
+  const formatter = new Intl.DateTimeFormat(intlLocale.value, { month: 'long', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, idx) => {
+    const raw = formatter.format(new Date(Date.UTC(2024, idx, 15)));
+    return {
+      value: String(idx + 1).padStart(2, '0'),
+      label: raw.charAt(0).toLocaleUpperCase(intlLocale.value) + raw.slice(1)
+    };
+  });
+});
 
 const currentYear = new Date().getFullYear();
 const birthYearOptions = Array.from({ length: 101 }, (_, i) => {
@@ -481,9 +524,10 @@ function parsePhoneValue(rawPhone) {
   if (!value) return { phoneCountry: 'TR', phone: '' };
   if (value.startsWith('+') && phoneCodes.value.length) {
     const sortedByDialLen = [...phoneCodes.value].sort((a, b) => b.dial.length - a.dial.length);
-    const match = sortedByDialLen.find(
-      (item) => value === item.dial || value.startsWith(`${item.dial} `) || value.startsWith(`${item.dial}-`)
-    );
+    const match =
+      sortedByDialLen.find(
+        (item) => value === item.dial || value.startsWith(`${item.dial} `) || value.startsWith(`${item.dial}-`)
+      ) || sortedByDialLen.find((item) => value.startsWith(item.dial));
     if (match) {
       return {
         phoneCountry: match.isoCode,
@@ -503,93 +547,6 @@ async function loadCountries() {
   } catch {
     countryOptions.value = [];
     phoneCodes.value = [];
-  }
-}
-
-async function syncAddressOptions({ country, region, city }) {
-  await loadCountries();
-  const regRes = country
-    ? await listLocationRegions(country).catch(() => ({ regions: [], schema: null }))
-    : { regions: [], schema: { hasRegion: true, regionLabel: 'Bölge', cityLabel: 'Şehir', hasDistrict: false, districtLabel: '' } };
-  if (regRes?.schema) {
-    locationSchema.value = regRes.schema;
-  }
-  regionOptions.value = regRes?.regions || [];
-
-  const canFetchCities = country && (!locationSchema.value.hasRegion || region);
-  const canFetchDistricts = country && locationSchema.value.hasDistrict && city;
-
-  const [cityRes, distRes] = await Promise.all([
-    canFetchCities
-      ? listLocationCities(country, region || '').catch(() => ({ cities: [] }))
-      : Promise.resolve({ cities: [] }),
-    canFetchDistricts
-      ? listLocationDistricts(country, city).catch(() => ({ districts: [] }))
-      : Promise.resolve({ districts: [] })
-  ]);
-  cityOptions.value = cityRes?.cities || [];
-  districtOptions.value = distRes?.districts || [];
-}
-
-async function onCountryChange(val) {
-  form.region = '';
-  form.city = '';
-  form.district = '';
-  form.postalCode = '';
-  regionOptions.value = [];
-  cityOptions.value = [];
-  districtOptions.value = [];
-  if (!val) {
-    locationSchema.value = {
-      hasRegion: true,
-      regionLabel: 'Bölge',
-      cityLabel: 'Şehir',
-      hasDistrict: false,
-      districtLabel: '',
-      postalLabel: 'Posta Kodu',
-      postalPlaceholder: 'Posta kodu',
-      addressFormat: 'default'
-    };
-    return;
-  }
-  try {
-    const res = await listLocationRegions(val);
-    regionOptions.value = res?.regions || [];
-    if (res?.schema) {
-      locationSchema.value = res.schema;
-    }
-    if (!locationSchema.value.hasRegion) {
-      const cityRes = await listLocationCities(val, '').catch(() => ({ cities: [] }));
-      cityOptions.value = cityRes?.cities || [];
-    }
-  } catch {
-    regionOptions.value = [];
-  }
-}
-
-async function onRegionChange(val) {
-  form.city = '';
-  form.district = '';
-  cityOptions.value = [];
-  districtOptions.value = [];
-  if (!val || !form.country) return;
-  try {
-    const res = await listLocationCities(form.country, val);
-    cityOptions.value = res?.cities || [];
-  } catch {
-    cityOptions.value = [];
-  }
-}
-
-async function onCityChange(val) {
-  form.district = '';
-  districtOptions.value = [];
-  if (!val || !form.country || !locationSchema.value.hasDistrict) return;
-  try {
-    const res = await listLocationDistricts(form.country, val);
-    districtOptions.value = res?.districts || [];
-  } catch {
-    districtOptions.value = [];
   }
 }
 
@@ -653,12 +610,15 @@ function fillForm(data) {
     address: data.privacy?.address || 'only_me',
     birthday: data.privacy?.birthday || 'only_me'
   };
-  if (data.country && editingCard.value !== 'address') {
-    listLocationRegions(data.country)
-      .then((res) => {
-        if (res?.schema) locationSchema.value = res.schema;
-      })
-      .catch(() => {});
+  if (editingCard.value !== 'address') {
+    if (data.country) {
+      syncAddressOptions({ country: data.country, region: data.region, city: data.city }).catch(() => {});
+    } else {
+      locationSchema.value = createDefaultLocationSchema();
+      regionOptions.value = [];
+      cityOptions.value = [];
+      districtOptions.value = [];
+    }
   }
 }
 
@@ -668,18 +628,7 @@ function formatBirthday(value) {
 }
 
 function resetPhotoEditorState() {
-  if (cropLocalObjectUrl.value) {
-    URL.revokeObjectURL(cropLocalObjectUrl.value);
-    cropLocalObjectUrl.value = '';
-  }
-  pendingOriginalFile.value = null;
-  cropPreviewUrl.value = profile.value?.photoOriginalUrl || profile.value?.photoUrl || '';
-  cropHasLocalChanges.value = false;
-  nextTick(() => {
-    if (cropImgRef.value?.complete && cropImgRef.value?.naturalWidth > 0) {
-      onCropImageLoad();
-    }
-  });
+  photoCrop.reset(profile.value?.photoOriginalUrl || profile.value?.photoUrl || '');
   driveBoxOpen.value = false;
   driveUrl.value = '';
 }
@@ -692,6 +641,10 @@ const cardRefMap = {
   summary: summaryCardRef,
   experience: experienceCardRef,
   education: educationCardRef,
+  skills: skillsCardRef,
+  projects: projectsCardRef,
+  certificates: certificatesCardRef,
+  languages: languagesCardRef,
   links: linksCardRef
 };
 
@@ -788,7 +741,7 @@ function startEditing(card) {
       if (profile.value?.phone) {
         const parsedPhone = parsePhoneValue(profile.value.phone);
         form.phoneCountry = parsedPhone.phoneCountry;
-        form.phone = parsedPhone.phone;
+        form.phone = formatNationalPhone(parsedPhone.phone, parsedPhone.phoneCountry);
       }
     });
   }
@@ -804,6 +757,7 @@ function cancelEditing() {
 }
 
 async function openCardAndFocus(card, cardRef, inputRef) {
+  if (profile.value) fillForm(profile.value);
   if (card === 'photo') resetPhotoEditorState();
   const prev = editingCard.value;
   await runCardFlip([prev, card], () => {
@@ -812,12 +766,23 @@ async function openCardAndFocus(card, cardRef, inputRef) {
   if (card === 'address') {
     syncAddressOptions({ country: form.country, region: form.region, city: form.city });
     autoResizeAddress();
+  } else if (card === 'contact') {
+    await loadCountries();
+    if (profile.value?.phone) {
+      const parsedPhone = parsePhoneValue(profile.value.phone);
+      form.phoneCountry = parsedPhone.phoneCountry;
+      form.phone = formatNationalPhone(parsedPhone.phone, parsedPhone.phoneCountry);
+    }
   }
   const target = inputRef?.value || cardRef?.value;
   if (!target) return;
   target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (inputRef?.value?.focus) {
-    window.setTimeout(() => inputRef.value.focus({ preventScroll: true }), 260);
+    if (focusTimer) window.clearTimeout(focusTimer);
+    focusTimer = window.setTimeout(() => {
+      focusTimer = null;
+      inputRef.value?.focus({ preventScroll: true });
+    }, 260);
   }
 }
 
@@ -825,9 +790,8 @@ const todoItems = computed(() => {
   if (academic.value) return academicView.value?.checklist ?? [];
   const hasEducation = Boolean(
     (profile.value?.educations?.length ?? 0) > 0 ||
-      researchProfile.value?.university ||
-      researchProfile.value?.degree ||
-      researchProfile.value?.fieldOfStudy ||
+      researchProfile.value?.field ||
+      researchProfile.value?.degreeLevel ||
       cvs.value.some((cv) => Array.isArray(cv.education) && cv.education.length > 0)
   );
   const hasLinks = Boolean(
@@ -862,7 +826,7 @@ const todoItems = computed(() => {
         {
           key: 'email-verify',
           label: 'E-posta adresini doğrula',
-          done: Boolean(auth.user?.emailVerified),
+          done: isEmailVerified.value,
           action: () => {
             contactCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             if (!isEmailVerified.value) openProfileEmailVerification();
@@ -898,8 +862,8 @@ const todoItems = computed(() => {
       key: 'skills',
       label: 'Yetkinlik ekle',
       done: (profile.value?.skills?.length ?? 0) > 0,
-      action: () => {
-        startEditingSkills();
+      action: async () => {
+        await startEditingSkills();
         skillsCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -907,8 +871,8 @@ const todoItems = computed(() => {
       key: 'projects',
       label: 'Proje ekle',
       done: (profile.value?.projects?.length ?? 0) > 0,
-      action: () => {
-        startAddProject();
+      action: async () => {
+        await startAddProject();
         projectsCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -916,8 +880,8 @@ const todoItems = computed(() => {
       key: 'certificates',
       label: 'Sertifika ekle',
       done: (profile.value?.certificates?.length ?? 0) > 0,
-      action: () => {
-        startAddCertificate();
+      action: async () => {
+        await startAddCertificate();
         certificatesCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -925,8 +889,8 @@ const todoItems = computed(() => {
       key: 'languages',
       label: 'Dil bilgisi ekle',
       done: (profile.value?.languages?.length ?? 0) > 0,
-      action: () => {
-        startAddLanguage();
+      action: async () => {
+        await startAddLanguage();
         languagesCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -973,9 +937,12 @@ async function load() {
     const [profileRes, cvsRes, researchRes] = await Promise.allSettled([
       getProfile(),
       listCvs(),
-      getResearchProfile()
+      getResearchProfile(),
+      loadCountries(),
+      auth.user?.emailVerified === undefined ? auth.refreshMe() : Promise.resolve()
     ]);
     if (profileRes.status !== 'fulfilled') throw profileRes.reason;
+    await loadCountries();
     profile.value = profileRes.value;
     fillForm(profile.value);
     cvs.value = cvsRes.status === 'fulfilled' ? cvsRes.value : [];
@@ -988,145 +955,6 @@ async function load() {
   }
 }
 
-function clampCrop(nextX, nextY, nextSize) {
-  const maxW = cropBounds.width || 280;
-  const maxH = cropBounds.height || 280;
-  const minSize = 64;
-  const maxSize = Math.max(minSize, Math.min(maxW, maxH));
-  const size = Math.min(Math.max(nextSize, minSize), maxSize);
-  const x = Math.min(Math.max(0, nextX), Math.max(0, maxW - size));
-  const y = Math.min(Math.max(0, nextY), Math.max(0, maxH - size));
-  crop.size = size;
-  crop.x = x;
-  crop.y = y;
-}
-
-function onCropImageLoad() {
-  const img = cropImgRef.value;
-  if (!img) return;
-  const width = img.offsetWidth || img.clientWidth;
-  const height = img.offsetHeight || img.clientHeight;
-  if (!width || !height) return;
-  cropBounds.width = width;
-  cropBounds.height = height;
-  const defaultSize = Math.max(64, Math.round(Math.min(width, height) * 0.72));
-  clampCrop(
-    Math.round((width - defaultSize) / 2),
-    Math.round((height - defaultSize) / 2),
-    defaultSize
-  );
-}
-
-function onCropPointerMove(event) {
-  if (!cropDragState) return;
-  const dx = event.clientX - cropDragState.startX;
-  const dy = event.clientY - cropDragState.startY;
-  if (cropDragState.mode === 'move') {
-    clampCrop(cropDragState.origX + dx, cropDragState.origY + dy, cropDragState.origSize);
-  } else if (cropDragState.mode === 'resize') {
-    const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-    clampCrop(cropDragState.origX, cropDragState.origY, cropDragState.origSize + delta);
-  }
-}
-
-function stopCropPointer() {
-  cropDragState = null;
-  window.removeEventListener('pointermove', onCropPointerMove);
-  window.removeEventListener('pointerup', stopCropPointer);
-}
-
-function startCropDrag(event) {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  cropDragState = {
-    mode: 'move',
-    startX: event.clientX,
-    startY: event.clientY,
-    origX: crop.x,
-    origY: crop.y,
-    origSize: crop.size
-  };
-  window.addEventListener('pointermove', onCropPointerMove);
-  window.addEventListener('pointerup', stopCropPointer);
-}
-
-function startCropResize(event) {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  cropDragState = {
-    mode: 'resize',
-    startX: event.clientX,
-    startY: event.clientY,
-    origX: crop.x,
-    origY: crop.y,
-    origSize: crop.size
-  };
-  window.addEventListener('pointermove', onCropPointerMove);
-  window.addEventListener('pointerup', stopCropPointer);
-}
-
-function onCropWheel(event) {
-  if (!cropPreviewUrl.value) return;
-  event.preventDefault();
-  const delta = event.deltaY < 0 ? 12 : -12;
-  const nextSize = crop.size + delta;
-  const diff = nextSize - crop.size;
-  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
-}
-
-function onCropSliderInput(event) {
-  const nextSize = Number(event.target.value);
-  const diff = nextSize - crop.size;
-  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
-}
-
-function loadSelectedFile(file) {
-  if (!file) return;
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    ElMessage.error('JPG, PNG veya WEBP yükle');
-    return;
-  }
-  if (file.size > 3 * 1024 * 1024) {
-    ElMessage.error('Fotoğraf en fazla 3 MB olabilir');
-    return;
-  }
-  if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
-  const objectUrl = URL.createObjectURL(file);
-  pendingOriginalFile.value = file;
-  cropLocalObjectUrl.value = objectUrl;
-  cropPreviewUrl.value = objectUrl;
-  cropHasLocalChanges.value = true;
-}
-
-function uploadPhoto(event) {
-  const file = event.target.files?.[0];
-  event.target.value = '';
-  if (!file) return;
-  if (editingCard.value === 'photo') {
-    loadSelectedFile(file);
-    return;
-  }
-  // Direct upload when triggered from Identity edit form
-  photoUploading.value = true;
-  uploadProfilePhoto(file)
-    .then((updated) => {
-      profile.value = updated;
-      window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
-      ElMessage.success('Profil fotoğrafı güncellendi');
-    })
-    .catch((error) => ElMessage.error(error.message))
-    .finally(() => {
-      photoUploading.value = false;
-    });
-}
-
-function onPhotoDrop(event) {
-  photoDragOver.value = false;
-  const file = event.dataTransfer?.files?.[0];
-  if (file) loadSelectedFile(file);
-}
-
 async function importFromDrive() {
   if (!driveUrl.value.trim()) {
     ElMessage.warning('Google Drive bağlantısı gir');
@@ -1136,7 +964,7 @@ async function importFromDrive() {
   try {
     profile.value = await importProfilePhotoFromDrive(driveUrl.value.trim());
     resetPhotoEditorState();
-    cropHasLocalChanges.value = true;
+    photoCrop.cropHasLocalChanges.value = true;
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
     ElMessage.success('Drive görseli yüklendi; daireyi konumlandırıp kaydedebilirsin');
   } catch (error) {
@@ -1161,35 +989,22 @@ async function removePhoto() {
 }
 
 async function saveCroppedPhoto() {
-  const img = cropImgRef.value;
-  if (!img || !cropPreviewUrl.value) {
+  if (!photoCrop.cropPreviewUrl.value) {
     cancelEditing();
     return;
   }
   photoUploading.value = true;
   try {
-    const scaleX = img.naturalWidth / (cropBounds.width || img.clientWidth || 1);
-    const scaleY = img.naturalHeight / (cropBounds.height || img.clientHeight || 1);
-    const sx = Math.max(0, Math.round(crop.x * scaleX));
-    const sy = Math.max(0, Math.round(crop.y * scaleY));
-    const sWidth = Math.max(1, Math.round(crop.size * scaleX));
-    const sHeight = Math.max(1, Math.round(crop.size * scaleY));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, 512, 512);
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-    if (!blob) throw new Error('Görsel kırpılamadı');
-    const croppedFile = new File([blob], 'profile-avatar.jpg', { type: 'image/jpeg' });
-    const originalToSend = pendingOriginalFile.value || (!profile.value?.photoOriginalUrl ? croppedFile : null);
+    const croppedFile = await photoCrop.exportCroppedFile();
+    const originalToSend =
+      photoCrop.pendingOriginalFile.value || (!profile.value?.photoOriginalUrl ? croppedFile : null);
 
     profile.value = await uploadProfilePhoto(croppedFile, originalToSend);
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
     resetPhotoEditorState();
-    editingCard.value = '';
+    await runCardFlip('photo', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Profil fotoğrafı kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -1229,7 +1044,7 @@ async function saveCard(card) {
         return;
       }
       const nextBirthday = hasAllBirth ? `${form.birthYear}-${form.birthMonth}-${form.birthDay}` : '';
-      const selectedDial = phoneCodes.value.find((p) => p.isoCode === form.phoneCountry)?.dial || '+90';
+      const selectedDial = dialForIso(form.phoneCountry);
       const localPhone = form.phone.trim();
       const fullPhone = localPhone ? (localPhone.startsWith('+') ? localPhone : `${selectedDial} ${localPhone}`) : '';
       payload = {
@@ -1363,9 +1178,17 @@ async function clearCard(card, label) {
       payload = { githubUrl: '', linkedinUrl: '', customLinks: [] };
     }
     profile.value = await updateProfile(payload);
-    fillForm(profile.value);
     if (editingCard.value === card) {
-      editingCard.value = '';
+      await runCardFlip(card, () => {
+        editingCard.value = '';
+      });
+    }
+    fillForm(profile.value);
+    if (card === 'address') {
+      locationSchema.value = createDefaultLocationSchema();
+      regionOptions.value = [];
+      cityOptions.value = [];
+      districtOptions.value = [];
     }
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: profile.value }));
     ElMessage.success(`${label} silindi`);
@@ -1427,7 +1250,9 @@ async function clearSkills() {
     profile.value = await updateProfileSkills([]);
     skillsDraft.value = [];
     if (editingCard.value === 'skills') {
-      editingCard.value = '';
+      await runCardFlip('skills', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Yetkinlikler silindi');
   } catch (error) {
@@ -1448,8 +1273,10 @@ async function removeExperience(expId) {
   try {
     profile.value = await deleteProfileExperience(expId);
     if (editingExperienceId.value === expId) {
-      editingCard.value = '';
       editingExperienceId.value = '';
+      await runCardFlip('experience', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Deneyim silindi');
   } catch (error) {
@@ -1524,7 +1351,7 @@ function formatMonthName(ym) {
   if (!ym) return '';
   const [y, m] = String(ym).split('-');
   if (!y || !m) return ym;
-  const monthLabel = monthOptions.find((opt) => opt.value === m)?.label;
+  const monthLabel = monthOptions.value.find((opt) => opt.value === m)?.label;
   return monthLabel ? `${monthLabel} ${y}` : `${m}.${y}`;
 }
 
@@ -1628,8 +1455,10 @@ async function saveEducation() {
     profile.value = editingEducationId.value
       ? await updateProfileEducation(editingEducationId.value, payload)
       : await createProfileEducation(payload);
-    editingCard.value = '';
     editingEducationId.value = '';
+    await runCardFlip('education', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Eğitim bilgisi kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -1649,8 +1478,10 @@ async function removeEducation(eduId) {
   try {
     profile.value = await deleteProfileEducation(eduId);
     if (editingEducationId.value === eduId) {
-      editingCard.value = '';
       editingEducationId.value = '';
+      await runCardFlip('education', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Eğitim bilgisi silindi');
   } catch (error) {
@@ -1663,6 +1494,7 @@ async function removeEducation(eduId) {
 const downloadingProfileCv = ref(false);
 const cvPreviewOpen = ref(false);
 const cvPreviewLoading = ref(false);
+const cvPreviewError = ref('');
 const cvPdfBlobUrl = ref('');
 const cvCustomName = ref('');
 const fillPanelOpen = ref(false);
@@ -1697,6 +1529,7 @@ function revokeCvPreviewUrl() {
 
 async function loadCvPreviewPdf() {
   cvPreviewLoading.value = true;
+  cvPreviewError.value = '';
   try {
     const active = panel.value;
     const blob = await currentPdf();
@@ -1704,7 +1537,9 @@ async function loadCvPreviewPdf() {
     revokeCvPreviewUrl();
     cvPdfBlobUrl.value = URL.createObjectURL(blob);
   } catch (error) {
-    ElMessage.error(error.message);
+    revokeCvPreviewUrl();
+    cvPreviewError.value = error?.message || 'CV önizlemesi yüklenemedi.';
+    ElMessage.error(cvPreviewError.value);
   } finally {
     cvPreviewLoading.value = false;
   }
@@ -1844,7 +1679,11 @@ async function openUploadedProfilePdf(cvId) {
     const blob = await getProfileCvFileBlob(cvId);
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const timerId = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      openedPdfTimers.delete(timerId);
+    }, 60_000);
+    openedPdfTimers.set(timerId, url);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -2049,15 +1888,17 @@ async function downloadProfileCv() {
 }
 
 // --- Yetkinlikler (Skills) ---
-const skillsCardRef = ref(null);
 const skillsDraft = ref([]);
 const skillInput = ref('');
 const savingSkills = ref(false);
 
-function startEditingSkills() {
+async function startEditingSkills() {
   skillsDraft.value = [...(profile.value?.skills ?? [])];
   skillInput.value = '';
-  editingCard.value = 'skills';
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'skills'], () => {
+    editingCard.value = 'skills';
+  });
 }
 
 function addSkillDraft() {
@@ -2079,7 +1920,9 @@ async function saveSkills() {
   savingSkills.value = true;
   try {
     profile.value = await updateProfileSkills(skillsDraft.value);
-    editingCard.value = '';
+    await runCardFlip('skills', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Yetkinlikler kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2103,7 +1946,6 @@ function buildYearMonth(year, monthNum) {
 }
 
 // --- Projeler (Projects) ---
-const projectsCardRef = ref(null);
 const editingProjectId = ref('');
 const savingProject = ref(false);
 const projectForm = reactive({
@@ -2120,7 +1962,7 @@ const projectForm = reactive({
   description: ''
 });
 
-function startAddProject() {
+async function startAddProject() {
   editingProjectId.value = '';
   projectForm.name = '';
   projectForm.url = '';
@@ -2133,7 +1975,10 @@ function startAddProject() {
   projectForm.endYear = '';
   projectForm.isCurrent = false;
   projectForm.description = '';
-  editingCard.value = 'projects';
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'projects'], () => {
+    editingCard.value = 'projects';
+  });
 }
 
 function startEditProject(proj) {
@@ -2151,7 +1996,10 @@ function startEditProject(proj) {
   projectForm.endMonthNum = end.monthNum;
   projectForm.isCurrent = Boolean(proj.isCurrent);
   projectForm.description = proj.description || '';
-  editingCard.value = 'projects';
+  const prev = editingCard.value;
+  runCardFlip([prev, 'projects'], () => {
+    editingCard.value = 'projects';
+  });
 }
 
 async function saveProject() {
@@ -2187,8 +2035,10 @@ async function saveProject() {
     profile.value = editingProjectId.value
       ? await updateProfileProject(editingProjectId.value, payload)
       : await createProfileProject(payload);
-    editingCard.value = '';
     editingProjectId.value = '';
+    await runCardFlip('projects', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Proje kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2208,8 +2058,10 @@ async function removeProject(projectId) {
   try {
     profile.value = await deleteProfileProject(projectId);
     if (editingProjectId.value === projectId) {
-      editingCard.value = '';
       editingProjectId.value = '';
+      await runCardFlip('projects', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Proje silindi');
   } catch (error) {
@@ -2220,7 +2072,6 @@ async function removeProject(projectId) {
 }
 
 // --- Sertifikalar (Certificates) ---
-const certificatesCardRef = ref(null);
 const editingCertificateId = ref('');
 const savingCertificate = ref(false);
 const certForm = reactive({
@@ -2233,7 +2084,7 @@ const certForm = reactive({
   credentialUrl: ''
 });
 
-function startAddCertificate() {
+async function startAddCertificate() {
   editingCertificateId.value = '';
   certForm.name = '';
   certForm.issuer = '';
@@ -2242,7 +2093,10 @@ function startAddCertificate() {
   certForm.issueYear = '';
   certForm.credentialId = '';
   certForm.credentialUrl = '';
-  editingCard.value = 'certificates';
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'certificates'], () => {
+    editingCard.value = 'certificates';
+  });
 }
 
 function startEditCertificate(cert) {
@@ -2255,7 +2109,10 @@ function startEditCertificate(cert) {
   certForm.issueMonthNum = issue.monthNum;
   certForm.credentialId = cert.credentialId || '';
   certForm.credentialUrl = cert.credentialUrl || '';
-  editingCard.value = 'certificates';
+  const prev = editingCard.value;
+  runCardFlip([prev, 'certificates'], () => {
+    editingCard.value = 'certificates';
+  });
 }
 
 async function saveCertificate() {
@@ -2281,8 +2138,10 @@ async function saveCertificate() {
     profile.value = editingCertificateId.value
       ? await updateProfileCertificate(editingCertificateId.value, payload)
       : await createProfileCertificate(payload);
-    editingCard.value = '';
     editingCertificateId.value = '';
+    await runCardFlip('certificates', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Sertifika kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2302,8 +2161,10 @@ async function removeCertificate(certId) {
   try {
     profile.value = await deleteProfileCertificate(certId);
     if (editingCertificateId.value === certId) {
-      editingCard.value = '';
       editingCertificateId.value = '';
+      await runCardFlip('certificates', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Sertifika silindi');
   } catch (error) {
@@ -2321,7 +2182,6 @@ const LANGUAGE_PROFICIENCY_LABELS = {
   intermediate: 'Orta',
   beginner: 'Başlangıç'
 };
-const languagesCardRef = ref(null);
 const editingLanguageId = ref('');
 const savingLanguage = ref(false);
 const langForm = reactive({
@@ -2329,18 +2189,24 @@ const langForm = reactive({
   proficiency: 'intermediate'
 });
 
-function startAddLanguage() {
+async function startAddLanguage() {
   editingLanguageId.value = '';
   langForm.language = '';
   langForm.proficiency = 'intermediate';
-  editingCard.value = 'languages';
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'languages'], () => {
+    editingCard.value = 'languages';
+  });
 }
 
 function startEditLanguage(lang) {
   editingLanguageId.value = lang.id;
   langForm.language = lang.language || '';
   langForm.proficiency = lang.proficiency || 'intermediate';
-  editingCard.value = 'languages';
+  const prev = editingCard.value;
+  runCardFlip([prev, 'languages'], () => {
+    editingCard.value = 'languages';
+  });
 }
 
 async function saveLanguage() {
@@ -2358,8 +2224,10 @@ async function saveLanguage() {
     profile.value = editingLanguageId.value
       ? await updateProfileLanguage(editingLanguageId.value, payload)
       : await createProfileLanguage(payload);
-    editingCard.value = '';
     editingLanguageId.value = '';
+    await runCardFlip('languages', () => {
+      editingCard.value = '';
+    });
     ElMessage.success('Dil bilgisi kaydedildi');
   } catch (error) {
     ElMessage.error(error.message);
@@ -2379,8 +2247,10 @@ async function removeLanguage(langId) {
   try {
     profile.value = await deleteProfileLanguage(langId);
     if (editingLanguageId.value === langId) {
-      editingCard.value = '';
       editingLanguageId.value = '';
+      await runCardFlip('languages', () => {
+        editingCard.value = '';
+      });
     }
     ElMessage.success('Dil bilgisi silindi');
   } catch (error) {
@@ -2393,9 +2263,16 @@ async function removeLanguage(langId) {
 onMounted(load);
 
 onBeforeUnmount(() => {
-  if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
+  if (focusTimer) {
+    window.clearTimeout(focusTimer);
+    focusTimer = null;
+  }
+  for (const [timerId, url] of openedPdfTimers.entries()) {
+    window.clearTimeout(timerId);
+    URL.revokeObjectURL(url);
+  }
+  openedPdfTimers.clear();
   revokeCvPreviewUrl();
-  stopCropPointer();
 });
 </script>
 
@@ -2422,8 +2299,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'identity' || editingCard === 'photo'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2433,8 +2310,6 @@ onBeforeUnmount(() => {
           </button>
 
           <div class="identity-hero__body">
-            <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto" />
-
             <Transition
               name="card-swap"
               mode="out-in"
@@ -2443,61 +2318,19 @@ onBeforeUnmount(() => {
               @after-enter="clearCardHostHeight"
               @enter-cancelled="clearCardHostHeight"
             >
-              <div v-if="editingCard === 'photo'" key="photo-edit" class="photo-editor">
-                <div
-                  ref="cropStageRef"
-                  class="photo-editor__stage"
-                  :class="{ 'is-drag-over': photoDragOver }"
-                  @dragover.prevent="photoDragOver = true"
-                  @dragleave.prevent="photoDragOver = false"
-                  @drop.prevent="onPhotoDrop"
-                >
-                  <div v-if="cropPreviewUrl" data-flip-id="id-avatar" class="photo-editor__canvas-wrap" @wheel="onCropWheel">
-                    <img
-                      ref="cropImgRef"
-                      :src="cropPreviewUrl"
-                      alt="Profil fotoğrafı kırpma alanı"
-                      class="photo-editor__img"
-                      draggable="false"
-                      @load="onCropImageLoad"
-                    />
-                    <div
-                      class="crop-circle"
-                      :style="{
-                        left: `${crop.x}px`,
-                        top: `${crop.y}px`,
-                        width: `${crop.size}px`,
-                        height: `${crop.size}px`
-                      }"
-                      @pointerdown="startCropDrag"
-                    >
-                      <span
-                        class="crop-circle__resize"
-                        title="Boyutu ayarla"
-                        @pointerdown="startCropResize"
-                      ></span>
-                    </div>
-                  </div>
-
-                  <button
-                    v-else
-                    type="button"
-                    class="photo-editor__empty"
-                    @click="photoInput?.click()"
-                  >
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                    <span>Fotoğrafı buraya sürükle veya seç</span>
-                    <small>JPG, PNG, WEBP · maks 3 MB</small>
-                  </button>
-                </div>
-
-                <div class="photo-editor__controls">
+              <ImageCropperModal
+                v-if="editingCard === 'photo'"
+                key="photo-edit"
+                :cropper="photoCrop"
+                alt="Profil fotoğrafı kırpma alanı"
+                empty-text="Fotoğrafı buraya sürükle veya seç"
+                empty-hint="JPG, PNG, WEBP · maks 3 MB"
+                flip-id="id-avatar"
+                :disabled="photoUploading"
+              >
+                <template #controls-top="{ openFilePicker }">
                   <div class="stack-sm">
-                    <button type="button" class="btn btn--sm" :disabled="photoUploading" @click="photoInput?.click()">
+                    <button type="button" class="btn btn--sm" :disabled="photoUploading" @click="openFilePicker">
                       Yeni resim yükle
                     </button>
 
@@ -2527,42 +2360,32 @@ onBeforeUnmount(() => {
                         {{ driveImporting ? 'Alınıyor…' : 'Getir' }}
                       </button>
                     </div>
-
-                    <label v-if="cropPreviewUrl" class="field" style="margin-top: 4px">
-                      <span class="field__label">Daire boyutu</span>
-                      <input
-                        type="range"
-                        class="crop-slider"
-                        :min="64"
-                        :max="Math.max(64, Math.floor(Math.min(cropBounds.width || 240, cropBounds.height || 240)))"
-                        :value="Math.round(crop.size)"
-                        @input="onCropSliderInput"
-                      />
-                    </label>
-
+                  </div>
+                </template>
+                <template #controls-bottom>
+                  <div class="stack-sm">
                     <button
-                      v-if="profile?.photoUrl || cropPreviewUrl"
+                      v-if="profile?.photoUrl || photoCrop.cropPreviewUrl.value"
                       type="button"
                       class="btn btn--sm btn--danger"
                       :disabled="photoUploading"
                       @click="removePhoto"
                     >
-                      Resmi kaldır
+                      {{ t('ui.resmi_kaldir_234q') }}
                     </button>
+                    <div v-if="photoCrop.cropPreviewUrl.value && !photoCrop.cropError.value" class="card-edit-actions">
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--accent"
+                        :disabled="photoUploading"
+                        @click="saveCroppedPhoto"
+                      >
+                        {{ photoUploading ? 'Kaydediliyor…' : 'Kaydet' }}
+                      </button>
+                    </div>
                   </div>
-
-                  <div v-if="cropPreviewUrl" class="card-edit-actions">
-                    <button
-                      type="button"
-                      class="btn btn--sm btn--accent"
-                      :disabled="photoUploading"
-                      @click="saveCroppedPhoto"
-                    >
-                      {{ photoUploading ? 'Kaydediliyor…' : 'Kaydet' }}
-                    </button>
-                  </div>
-                </div>
-              </div>
+                </template>
+              </ImageCropperModal>
 
               <component
                 :is="editingCard === 'identity' ? 'form' : 'div'"
@@ -2578,12 +2401,18 @@ onBeforeUnmount(() => {
                       type="button"
                       data-flip-id="id-avatar"
                       class="profile-avatar-btn"
-                      title="Profil fotoğrafını düzenle"
-                      aria-label="Profil fotoğrafını düzenle"
+                      :title="t('ui.profil_fotografini_duzenle_q8mo')"
+                      :aria-label="t('ui.profil_fotografini_duzenle_q8mo')"
                       @click="startEditing('photo')"
                     >
-                      <img v-if="profile?.photoUrl" :src="profile.photoUrl" alt="Profil fotoğrafı" class="profile-avatar profile-avatar--hero" />
-                      <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">{{ (profile?.name || 'A').slice(0, 1) }}</div>
+                      <img
+                        v-if="profile?.photoUrl && !avatarLoadError"
+                        :src="profile.photoUrl"
+                        alt="Profil fotoğrafı"
+                        class="profile-avatar profile-avatar--hero"
+                        @error="avatarLoadError = true"
+                      />
+                      <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">{{ (profile?.name || displayFullName || 'A').slice(0, 1) }}</div>
                       <span class="profile-avatar-btn__overlay" aria-hidden="true">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M12 20h9" />
@@ -2598,8 +2427,8 @@ onBeforeUnmount(() => {
                             :value="form.firstName"
                             class="identity-inline-input identity-inline-input--name"
                             maxlength="80"
-                            placeholder="İsim"
-                            aria-label="İsim"
+                            :placeholder="t('ui.isim_5gjv')"
+                            :aria-label="t('ui.isim_5gjv')"
                             required
                             @input="onPersonNameInput('firstName', $event)"
                           />
@@ -2607,8 +2436,8 @@ onBeforeUnmount(() => {
                             :value="form.lastName"
                             class="identity-inline-input identity-inline-input--name"
                             maxlength="80"
-                            placeholder="Soyisim"
-                            aria-label="Soyisim"
+                            :placeholder="t('ui.soyisim_1t6h')"
+                            :aria-label="t('ui.soyisim_1t6h')"
                             @input="onPersonNameInput('lastName', $event)"
                           />
                         </div>
@@ -2617,8 +2446,8 @@ onBeforeUnmount(() => {
                           v-model="form.headline"
                           class="identity-inline-input identity-inline-input--headline"
                           maxlength="200"
-                          placeholder="Başlık"
-                          aria-label="Başlık"
+                          :placeholder="t('ui.baslik_wwln')"
+                          :aria-label="t('ui.baslik_wwln')"
                         />
                       </template>
                       <template v-else>
@@ -2649,8 +2478,8 @@ onBeforeUnmount(() => {
                     v-if="editingCard !== 'identity'"
                     type="button"
                     class="panel__edit-btn identity-hero__edit"
-                    aria-label="Kimlik bilgilerini düzenle"
-                    title="Kimlik bilgilerini düzenle"
+                    :aria-label="t('ui.kimlik_bilgilerini_duzenle_1iql')"
+                    :title="t('ui.kimlik_bilgilerini_duzenle_1iql')"
                     @click="startEditing('identity')"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2663,22 +2492,22 @@ onBeforeUnmount(() => {
                 <template v-if="editingCard === 'identity'">
                   <div class="field-grid">
                     <label data-flip-id="id-add" class="field">
-                      <span class="field__label">Ek Ad</span>
+                      <span class="field__label">{{ t('ui.ek_ad_13ut') }}</span>
                       <input
                         :value="form.additionalName"
                         class="input"
                         maxlength="120"
-                        placeholder="İkinci ad / takma ad"
+                        :placeholder="t('ui.ikinci_ad_takma_ad_1ory')"
                         @input="onPersonNameInput('additionalName', $event)"
                       />
                     </label>
                     <label data-flip-id="id-ind" class="field">
-                      <span class="field__label">Sektör</span>
+                      <span class="field__label">{{ t('ui.sektor_14w8') }}</span>
                       <input v-model="form.industry" class="input" maxlength="120" placeholder="Yazılım Geliştirme" />
                     </label>
                   </div>
                   <div class="card-edit-actions">
-                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                     <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'identity'">
                       {{ savingCard === 'identity' ? 'Kaydediliyor…' : 'Kaydet' }}
                     </button>
@@ -2697,8 +2526,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'summary'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2710,8 +2539,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="panel__edit-btn"
-              aria-label="Özeti düzenle"
-              title="Özeti düzenle"
+              :aria-label="t('ui.ozeti_duzenle_1a9s')"
+              :title="t('ui.ozeti_duzenle_1a9s')"
               @click="startEditing('summary')"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2740,8 +2569,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Özet ekle"
-            title="Özet ekle"
+            :aria-label="t('ui.ozet_ekle_7056')"
+            :title="t('ui.ozet_ekle_7056')"
             @click="startEditing('summary')"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2760,7 +2589,7 @@ onBeforeUnmount(() => {
               @enter-cancelled="clearCardHostHeight"
             >
               <div v-if="editingCard !== 'summary'" key="summary-view" class="summary-hero__view">
-                <span class="field__label">Özet</span>
+                <span class="field__label">{{ t('ui.ozet_3v85') }}</span>
                 <div
                   class="summary-hero__box"
                   :class="{ 'section-box--clickable': !profile?.summary }"
@@ -2780,18 +2609,18 @@ onBeforeUnmount(() => {
               </div>
               <form v-else key="summary-edit" class="stack editing-form" @submit.prevent="saveCard('summary')">
                 <label class="field">
-                  <span class="field__label">Özet</span>
+                  <span class="field__label">{{ t('ui.ozet_3v85') }}</span>
                   <textarea
                     ref="summaryInput"
                     v-model="form.summary"
                     class="textarea"
                     rows="5"
                     maxlength="4000"
-                    placeholder="Ne yapıyorsun, hangi teknolojilerde güçlüsün, ne arıyorsun?"
+                    :placeholder="t('ui.ne_yapiyorsun_hangi_teknolojilerde_g_p1mv')"
                   ></textarea>
                 </label>
                 <div class="card-edit-actions">
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                   <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'summary'">
                     {{ savingCard === 'summary' ? 'Kaydediliyor…' : 'Kaydet' }}
                   </button>
@@ -2807,8 +2636,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'address'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2820,8 +2649,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="panel__edit-btn"
-              aria-label="Adres bilgilerini düzenle"
-              title="Adres bilgilerini düzenle"
+              :aria-label="t('ui.adres_bilgilerini_duzenle_1gyh')"
+              :title="t('ui.adres_bilgilerini_duzenle_1gyh')"
               @click="startEditing('address')"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2850,8 +2679,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Adres ekle"
-            title="Adres ekle"
+            :aria-label="t('ui.adres_ekle_1o4a')"
+            :title="t('ui.adres_ekle_1o4a')"
             @click="startEditing('address')"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2870,7 +2699,7 @@ onBeforeUnmount(() => {
               @enter-cancelled="clearCardHostHeight"
             >
               <div v-if="editingCard !== 'address'" key="address-view" class="address-hero__view">
-                <span class="field__label">Adres</span>
+                <span class="field__label">{{ t('privacyModal.field.address') }}</span>
                 <div
                   class="section-box"
                   :class="{ 'section-box--clickable': !formattedViewAddress }"
@@ -2888,61 +2717,62 @@ onBeforeUnmount(() => {
               </div>
 
               <form v-else key="address-edit" class="stack editing-form address-hero__form" @submit.prevent="saveCard('address')">
-              <span class="field__label">Adres</span>
+              <span class="field__label">{{ t('privacyModal.field.address') }}</span>
               <div class="field-grid">
                 <div data-flip-id="addr-country" class="field">
-                  <span class="field__label">Ülke</span>
-                  <el-select-v2
-                    v-model="form.country"
+                  <span class="field__label">{{ t('ui.ulke_3yru') }}</span>
+                  <SlidingSelect
+                    :model-value="form.country"
                     :options="countrySelectOptions"
-                    filterable
+                    searchable
                     clearable
-                    placeholder="Ülke seçin"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
+                    search-placeholder="Ülke ara…"
+                    :aria-label="t('ui.ulke_3yru')"
+                    :placeholder="t('ui.ulke_secin_ulhf')"
                     @change="onCountryChange"
                   />
                 </div>
                 <div v-if="!form.country || locationSchema.hasRegion" data-flip-id="addr-region" class="field">
                   <span class="field__label">{{ locationSchema.regionLabel || 'Bölge' }}</span>
-                  <el-select-v2
-                    v-model="form.region"
+                  <SlidingSelect
+                    :model-value="form.region"
                     :options="regionSelectOptions"
-                    filterable
+                    searchable
                     clearable
-                    :disabled="!form.country"
-                    :placeholder="form.country ? `${locationSchema.regionLabel || 'Bölge'} seçin` : 'Önce ülke seçin'"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
+                    :search-placeholder="`${locationSchema.regionLabel || 'Bölge'} ara…`"
+                    :aria-label="locationSchema.regionLabel || 'Bölge'"
+                    :placeholder="`${locationSchema.regionLabel || 'Bölge'} seçin`"
+                    @search="onRegionSearch"
                     @change="onRegionChange"
                   />
                 </div>
                 <div data-flip-id="addr-city" class="field">
                   <span class="field__label">{{ locationSchema.cityLabel || 'Şehir' }}</span>
-                  <el-select-v2
+                  <SlidingSelect
                     ref="cityInput"
-                    v-model="form.city"
+                    :model-value="form.city"
                     :options="citySelectOptions"
-                    filterable
+                    searchable
                     clearable
-                    :disabled="!form.country || (locationSchema.hasRegion && !form.region)"
-                    :placeholder="!form.country ? 'Önce ülke seçin' : locationSchema.hasRegion && !form.region ? `Önce ${(locationSchema.regionLabel || 'bölge').toLowerCase()} seçin` : `${locationSchema.cityLabel || 'Şehir'} seçin`"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
+                    :search-placeholder="`${locationSchema.cityLabel || 'Şehir'} ara…`"
+                    :aria-label="locationSchema.cityLabel || 'Şehir'"
+                    :placeholder="`${locationSchema.cityLabel || 'Şehir'} seçin`"
+                    @search="onCitySearch"
                     @change="onCityChange"
                   />
                 </div>
-                <div v-if="locationSchema.hasDistrict" data-flip-id="addr-district" class="field">
+                <div v-if="!form.country || locationSchema.hasDistrict" data-flip-id="addr-district" class="field">
                   <span class="field__label">{{ locationSchema.districtLabel || 'İlçe' }}</span>
-                  <el-select-v2
-                    v-model="form.district"
+                  <SlidingSelect
+                    :model-value="form.district"
                     :options="districtSelectOptions"
-                    filterable
+                    searchable
                     clearable
-                    :disabled="!form.city"
-                    :placeholder="form.city ? `${locationSchema.districtLabel || 'İlçe'} seçin` : `Önce ${(locationSchema.cityLabel || 'il').toLowerCase()} seçin`"
-                    no-match-text="Sonuç bulunamadı"
-                    style="width: 100%"
+                    :search-placeholder="`${locationSchema.districtLabel || 'İlçe'} ara…`"
+                    :aria-label="locationSchema.districtLabel || 'İlçe'"
+                    :placeholder="`${locationSchema.districtLabel || 'İlçe'} seçin`"
+                    @search="onDistrictSearch"
+                    @change="onDistrictChange"
                   />
                 </div>
                 <label v-if="form.country" data-flip-id="addr-postal" class="field">
@@ -2960,7 +2790,7 @@ onBeforeUnmount(() => {
 
               <div data-flip-id="addr-street" class="sensitive-field">
                 <div class="sensitive-field__head">
-                  <span class="field__label">Açık Adres</span>
+                  <span class="field__label">{{ t('ui.acik_adres_1t02') }}</span>
                   <div class="privacy-select-wrap">
                     <SlidingSelect v-model="form.privacy.address" compact :options="privacySelectOptions" aria-label="Adres görünürlüğü" />
                   </div>
@@ -2972,7 +2802,7 @@ onBeforeUnmount(() => {
                     class="textarea textarea--autogrow"
                     rows="2"
                     maxlength="220"
-                    placeholder="Açık adres"
+                    :placeholder="t('ui.acik_adres_1thn')"
                     @input="autoResizeAddress"
                   ></textarea>
                   <span class="textarea-counter" aria-hidden="true">{{ form.address.length }}/220</span>
@@ -2982,7 +2812,7 @@ onBeforeUnmount(() => {
               <p v-if="formattedEditAddress" class="address-hero__preview">{{ formattedEditAddress }}</p>
 
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'address'">
                   {{ savingCard === 'address' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -2998,8 +2828,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'contact'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3011,8 +2841,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="panel__edit-btn"
-              aria-label="İletişim bilgilerini düzenle"
-              title="İletişim bilgilerini düzenle"
+              :aria-label="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
+              :title="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
               @click="startEditing('contact')"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3041,8 +2871,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="İletişim bilgilerini düzenle"
-            title="İletişim bilgilerini düzenle"
+            :aria-label="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
+            :title="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
             @click="startEditing('contact')"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3061,17 +2891,17 @@ onBeforeUnmount(() => {
               @enter-cancelled="clearCardHostHeight"
             >
               <div v-if="editingCard !== 'contact'" key="contact-view" class="contact-hero__view">
-              <span class="field__label">İletişim Bilgileri</span>
+              <span class="field__label">{{ t('ui.iletisim_bilgileri_1j5h') }}</span>
               <div class="section-box">
                 <div class="contact-list">
               <div data-flip-id="ct-email" class="contact-list__row">
                 <div class="contact-row__info">
                   <div class="contact-row__label-wrap">
-                    <span class="field__label">E-posta</span>
+                    <span class="field__label">{{ t('account.email') }}</span>
                   </div>
                   <div class="contact-row__value-wrap">
                     <span class="contact-row__value">{{ profile?.email || auth.user?.email }}</span>
-                    <span v-if="isEmailVerified" class="pill pill--success pill--icon" title="Doğrulandı" aria-label="Doğrulandı">
+                    <span v-if="isEmailVerified" class="pill pill--success pill--icon" :title="t('verify.verifiedBadge')" :aria-label="t('verify.verifiedBadge')">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M20 6 9 17l-5-5" transform="translate(0 -0.44)" />
                       </svg>
@@ -3082,7 +2912,7 @@ onBeforeUnmount(() => {
                       class="btn btn--sm btn--verify-warn"
                       @click="openProfileEmailVerification"
                     >
-                      Doğrula
+                      {{ t('verify.verifyBtn') }}
                     </button>
                   </div>
                 </div>
@@ -3091,7 +2921,7 @@ onBeforeUnmount(() => {
               <div v-if="profile?.phone" data-flip-id="ct-phone" class="contact-list__row">
                 <div class="contact-row__info">
                   <div class="contact-row__label-wrap">
-                    <span class="field__label">Telefon</span>
+                    <span class="field__label">{{ t('ui.telefon_3w35') }}</span>
                     <span class="type-chip">{{ phoneTypeLabels[profile?.phoneType || 'mobile'] }}</span>
                   </div>
                   <span class="contact-row__value">{{ profile.phone }}</span>
@@ -3101,7 +2931,7 @@ onBeforeUnmount(() => {
               <div v-if="profile?.birthday" data-flip-id="ct-bday" class="contact-list__row">
                 <div class="contact-row__info">
                   <div class="contact-row__label-wrap">
-                    <span class="field__label">Doğum Tarihi</span>
+                    <span class="field__label">{{ t('ui.dogum_tarihi_1ar4') }}</span>
                   </div>
                   <span class="contact-row__value">{{ formatBirthday(profile.birthday) }}</span>
                 </div>
@@ -3110,7 +2940,7 @@ onBeforeUnmount(() => {
               <div v-if="profile?.portfolioUrl" data-flip-id="ct-web" class="contact-list__row">
                 <div class="contact-row__info">
                   <div class="contact-row__label-wrap">
-                    <span class="field__label">Kişisel Web Sitesi</span>
+                    <span class="field__label">{{ t('ui.kisisel_web_sitesi_1dm7') }}</span>
                     <span class="type-chip">{{ websiteTypeLabels[profile?.websiteType || 'portfolio'] }}</span>
                   </div>
                   <a
@@ -3128,30 +2958,30 @@ onBeforeUnmount(() => {
             </div>
 
             <form v-else key="contact-edit" class="stack editing-form" @submit.prevent="saveCard('contact')">
-              <span class="field__label">İletişim Bilgileri</span>
+              <span class="field__label">{{ t('ui.iletisim_bilgileri_1j5h') }}</span>
               <div data-flip-id="ct-email" class="sensitive-field">
                 <div class="sensitive-field__head">
-                  <span class="field__label">E-posta</span>
+                  <span class="field__label">{{ t('account.email') }}</span>
                   <div class="privacy-select-wrap">
                     <SlidingSelect v-model="form.privacy.email" compact :options="privacySelectOptions" aria-label="E-posta görünürlüğü" />
                   </div>
                 </div>
                 <div class="contact-row__value-wrap">
                   <span class="contact-row__value">{{ profile?.email || auth.user?.email || '—' }}</span>
-                  <span v-if="isEmailVerified" class="pill pill--success pill--icon" title="Doğrulandı" aria-label="Doğrulandı">
+                  <span v-if="isEmailVerified" class="pill pill--success pill--icon" :title="t('verify.verifiedBadge')" :aria-label="t('verify.verifiedBadge')">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M20 6 9 17l-5-5" transform="translate(0 -0.44)" />
                     </svg>
                   </span>
                   <button v-else type="button" class="btn btn--sm btn--verify-warn" @click="openProfileEmailVerification">
-                    Doğrula
+                    {{ t('verify.verifyBtn') }}
                   </button>
                 </div>
               </div>
 
               <div data-flip-id="ct-phone" class="sensitive-field">
                 <div class="sensitive-field__head">
-                  <span class="field__label">Telefon</span>
+                  <span class="field__label">{{ t('ui.telefon_3w35') }}</span>
                   <div class="privacy-select-wrap">
                     <SlidingSelect v-model="form.privacy.phone" compact :options="privacySelectOptions" aria-label="Telefon görünürlüğü" />
                   </div>
@@ -3192,13 +3022,13 @@ onBeforeUnmount(() => {
                       @input="onPhoneInput"
                     />
                   </div>
-                  <SlidingSelect v-model="form.phoneType" :options="phoneTypeSelectOptions" aria-label="Telefon türü" />
+                  <SlidingSelect v-model="form.phoneType" :options="phoneTypeSelectOptions" :aria-label="t('ui.telefon_turu_1r6s')" />
                 </div>
               </div>
 
               <div data-flip-id="ct-bday" class="sensitive-field">
                 <div class="sensitive-field__head">
-                  <span class="field__label">Doğum Tarihi</span>
+                  <span class="field__label">{{ t('ui.dogum_tarihi_1ar4') }}</span>
                   <div class="privacy-select-wrap">
                     <SlidingSelect v-model="form.privacy.birthday" compact :options="privacySelectOptions" aria-label="Doğum tarihi görünürlüğü" />
                   </div>
@@ -3209,7 +3039,7 @@ onBeforeUnmount(() => {
                     :options="birthDayOptions"
                     filterable
                     clearable
-                    placeholder="Gün"
+                    :placeholder="t('ui.gun_1mrd')"
                     no-match-text="Bulunamadı"
                     style="width: 100%"
                   />
@@ -3218,7 +3048,7 @@ onBeforeUnmount(() => {
                     :options="monthOptions"
                     filterable
                     clearable
-                    placeholder="Ay"
+                    :placeholder="t('ui.ay_1nc')"
                     no-match-text="Bulunamadı"
                     style="width: 100%"
                     @change="syncBirthdayDayLimit"
@@ -3228,7 +3058,7 @@ onBeforeUnmount(() => {
                     :options="birthYearOptions"
                     filterable
                     clearable
-                    placeholder="Yıl"
+                    :placeholder="t('ui.yil_21dg')"
                     no-match-text="Bulunamadı"
                     style="width: 100%"
                     @change="syncBirthdayDayLimit"
@@ -3238,17 +3068,17 @@ onBeforeUnmount(() => {
 
               <div data-flip-id="ct-web" class="field-grid">
                 <label class="field">
-                  <span class="field__label">Kişisel Web Sitesi</span>
+                  <span class="field__label">{{ t('ui.kisisel_web_sitesi_1dm7') }}</span>
                   <input v-model="form.portfolioUrl" class="input" type="url" maxlength="500" placeholder="https://..." />
                 </label>
                 <div class="field">
-                  <span class="field__label">Web Sitesi Türü</span>
-                  <SlidingSelect v-model="form.websiteType" :options="websiteTypeSelectOptions" aria-label="Web Sitesi Türü" />
+                  <span class="field__label">{{ t('ui.web_sitesi_turu_1ooz') }}</span>
+                  <SlidingSelect v-model="form.websiteType" :options="websiteTypeSelectOptions" :aria-label="t('ui.web_sitesi_turu_1ooz')" />
                 </div>
               </div>
 
               <label data-flip-id="ct-slug" class="field">
-                <span class="field__label">Profil URL</span>
+                <span class="field__label">{{ t('ui.profil_url_ep59') }}</span>
                 <div class="slug-input-wrap">
                   <span class="slug-input-prefix">jobridge.com/</span>
                   <input
@@ -3264,7 +3094,7 @@ onBeforeUnmount(() => {
               </label>
 
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'contact'">
                   {{ savingCard === 'contact' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -3280,8 +3110,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'experience'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3293,8 +3123,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Deneyim ekle"
-            title="Deneyim ekle"
+            :aria-label="t('ui.deneyim_ekle_1jfk')"
+            :title="t('ui.deneyim_ekle_1jfk')"
             @click="startAddExperience"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3305,7 +3135,7 @@ onBeforeUnmount(() => {
 
           <div class="identity-hero__body">
             <div class="experience-hero__wrap">
-              <span class="field__label">Deneyim</span>
+              <span class="field__label">{{ t('ui.deneyim_1h7a') }}</span>
               <Transition
                 name="card-swap"
                 mode="out-in"
@@ -3317,23 +3147,23 @@ onBeforeUnmount(() => {
                 <form v-if="editingCard === 'experience'" key="exp-edit" class="stack editing-form" @submit.prevent="saveExperience(false)">
               <div class="field-grid">
                 <label class="field">
-                  <span class="field__label">Pozisyon / Unvan</span>
+                  <span class="field__label">{{ t('ui.pozisyon_unvan_lz64') }}</span>
                   <input v-model="expForm.title" class="input" maxlength="120" placeholder="Örn. Backend Developer" required />
                 </label>
                 <div class="field">
-                  <span class="field__label">Çalışma Şekli</span>
-                  <SlidingSelect v-model="expForm.employmentType" :options="employmentTypeSelectOptions" aria-label="Çalışma Şekli" />
+                  <span class="field__label">{{ t('ui.calisma_sekli_29bv') }}</span>
+                  <SlidingSelect v-model="expForm.employmentType" :options="employmentTypeSelectOptions" :aria-label="t('ui.calisma_sekli_29bv')" />
                 </div>
                 <label class="field">
-                  <span class="field__label">Şirket</span>
+                  <span class="field__label">{{ t('ui.sirket_pbd2') }}</span>
                   <input v-model="expForm.company" class="input" maxlength="120" placeholder="Örn. JoBridge" required />
                 </label>
                 <div class="field">
-                  <span class="field__label">Çalışma Modeli</span>
-                  <SlidingSelect v-model="expForm.locationType" :options="locationTypeSelectOptions" aria-label="Çalışma Modeli" />
+                  <span class="field__label">{{ t('ui.calisma_modeli_byew') }}</span>
+                  <SlidingSelect v-model="expForm.locationType" :options="locationTypeSelectOptions" :aria-label="t('ui.calisma_modeli_byew')" />
                 </div>
                 <div v-if="expForm.locationType !== 'remote'" class="field">
-                  <span class="field__label">Konum</span>
+                  <span class="field__label">{{ t('ui.konum_179s') }}</span>
                   <el-select-v2
                     v-model="expForm.location"
                     :options="expCityOptions"
@@ -3348,14 +3178,14 @@ onBeforeUnmount(() => {
                   />
                 </div>
                 <div class="field">
-                  <span class="field__label">Başlangıç</span>
+                  <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                   <div class="month-year-grid">
                     <el-select-v2
                       v-model="expForm.startMonthNum"
                       :options="monthOptions"
                       filterable
                       clearable
-                      placeholder="Ay"
+                      :placeholder="t('ui.ay_1nc')"
                       no-match-text="Bulunamadı"
                       style="width: 100%"
                     />
@@ -3364,7 +3194,7 @@ onBeforeUnmount(() => {
                       :options="experienceYearOptions"
                       filterable
                       clearable
-                      placeholder="Yıl"
+                      :placeholder="t('ui.yil_21dg')"
                       no-match-text="Bulunamadı"
                       style="width: 100%"
                     />
@@ -3374,14 +3204,14 @@ onBeforeUnmount(() => {
                   <div class="end-date-collapse" :class="{ 'is-collapsed': expForm.isCurrent }">
                     <div class="end-date-collapse__inner">
                       <div class="field">
-                        <span class="field__label">Bitiş</span>
+                        <span class="field__label">{{ t('ui.bitis_127x') }}</span>
                         <div class="month-year-grid">
                           <el-select-v2
                             v-model="expForm.endMonthNum"
                             :options="monthOptions"
                             filterable
                             clearable
-                            placeholder="Ay"
+                            :placeholder="t('ui.ay_1nc')"
                             no-match-text="Bulunamadı"
                             style="width: 100%"
                           />
@@ -3390,7 +3220,7 @@ onBeforeUnmount(() => {
                             :options="experienceYearOptions"
                             filterable
                             clearable
-                            placeholder="Yıl"
+                            :placeholder="t('ui.yil_21dg')"
                             no-match-text="Bulunamadı"
                             style="width: 100%"
                           />
@@ -3400,13 +3230,13 @@ onBeforeUnmount(() => {
                   </div>
                   <label class="exp-current-check">
                     <input v-model="expForm.isCurrent" type="checkbox" />
-                    <span>Halen bu pozisyonda çalışıyorum</span>
+                    <span>{{ t('ui.halen_bu_pozisyonda_calisiyorum_1isj') }}</span>
                   </label>
                 </div>
               </div>
 
               <label class="field">
-                <span class="field__label">Açıklama</span>
+                <span class="field__label">{{ t('ui.aciklama_bs7z') }}</span>
                 <textarea
                   v-model="expForm.description"
                   class="textarea"
@@ -3424,9 +3254,9 @@ onBeforeUnmount(() => {
                   :disabled="savingExperience"
                   @click="removeExperience(editingExperienceId)"
                 >
-                  Sil
+                  {{ t('ui.sil_1s52') }}
                 </button>
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button
                   type="button"
                   class="btn btn--sm btn--ghost"
@@ -3463,8 +3293,8 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="panel__edit-btn"
-                      title="Deneyimi düzenle"
-                      aria-label="Deneyimi düzenle"
+                      :title="t('ui.deneyimi_duzenle_syyn')"
+                      :aria-label="t('ui.deneyimi_duzenle_syyn')"
                       @click="startEditExperience(exp)"
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3512,8 +3342,8 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     class="panel__edit-btn"
-                    title="Deneyimi düzenle"
-                    aria-label="Deneyimi düzenle"
+                    :title="t('ui.deneyimi_duzenle_syyn')"
+                    :aria-label="t('ui.deneyimi_duzenle_syyn')"
                     @click="startEditExperience(exp)"
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3566,8 +3396,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'education'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3579,8 +3409,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Eğitim ekle"
-            title="Eğitim ekle"
+            :aria-label="t('ui.egitim_ekle_mbno')"
+            :title="t('ui.egitim_ekle_mbno')"
             @click="startAddEducation"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3591,7 +3421,7 @@ onBeforeUnmount(() => {
 
           <div class="identity-hero__body">
             <div class="education-hero__wrap">
-              <span class="field__label">Eğitim</span>
+              <span class="field__label">{{ t('ui.egitim_113u') }}</span>
               <Transition
                 name="card-swap"
                 mode="out-in"
@@ -3603,45 +3433,45 @@ onBeforeUnmount(() => {
                 <form v-if="editingCard === 'education'" key="edu-edit" class="stack editing-form" @submit.prevent="saveEducation">
                 <div class="field-grid">
                   <div class="field">
-                    <span class="field__label">Okul / Üniversite</span>
+                    <span class="field__label">{{ t('ui.okul_universite_1dkg') }}</span>
                     <el-select-v2
                       v-model="eduForm.school"
                       :options="SCHOOL_OPTIONS"
                       filterable
                       allow-create
                       clearable
-                      placeholder="Okul veya üniversite seçin"
+                      :placeholder="t('ui.okul_veya_universite_secin_r91n')"
                       no-match-text="Sonuç bulunamadı"
                       style="width: 100%"
                     />
                   </div>
                   <div class="field">
-                    <span class="field__label">Derece</span>
+                    <span class="field__label">{{ t('ui.derece_xsog') }}</span>
                     <el-select-v2
                       v-model="eduForm.degree"
                       :options="DEGREE_OPTIONS"
                       filterable
                       clearable
-                      placeholder="Derece seçin"
+                      :placeholder="t('ui.derece_secin_oqlx')"
                       no-match-text="Sonuç bulunamadı"
                       style="width: 100%"
                     />
                   </div>
                   <div class="field">
-                    <span class="field__label">Bölüm / Alan</span>
+                    <span class="field__label">{{ t('ui.bolum_alan_gjuc') }}</span>
                     <el-select-v2
                       v-model="eduForm.fieldOfStudy"
                       :options="FIELD_OF_STUDY_OPTIONS"
                       filterable
                       allow-create
                       clearable
-                      placeholder="Bölüm veya alan seçin"
+                      :placeholder="t('ui.bolum_veya_alan_secin_1pqu')"
                       no-match-text="Sonuç bulunamadı"
                       style="width: 100%"
                     />
                   </div>
                   <label class="field">
-                    <span class="field__label">Not Ortalaması</span>
+                    <span class="field__label">{{ t('ui.not_ortalamasi_16nd') }}</span>
                     <input
                       :value="eduForm.grade"
                       class="input"
@@ -3652,14 +3482,14 @@ onBeforeUnmount(() => {
                     />
                   </label>
                   <div class="field">
-                    <span class="field__label">Başlangıç</span>
+                    <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                     <div class="month-year-grid">
                       <el-select-v2
                         v-model="eduForm.startMonthNum"
                         :options="monthOptions"
                         filterable
                         clearable
-                        placeholder="Ay"
+                        :placeholder="t('ui.ay_1nc')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -3668,7 +3498,7 @@ onBeforeUnmount(() => {
                         :options="educationYearOptions"
                         filterable
                         clearable
-                        placeholder="Yıl"
+                        :placeholder="t('ui.yil_21dg')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -3678,14 +3508,14 @@ onBeforeUnmount(() => {
                     <div class="end-date-collapse" :class="{ 'is-collapsed': eduForm.isCurrent }">
                       <div class="end-date-collapse__inner">
                         <div class="field">
-                          <span class="field__label">Bitiş</span>
+                          <span class="field__label">{{ t('ui.bitis_127x') }}</span>
                           <div class="month-year-grid">
                             <el-select-v2
                               v-model="eduForm.endMonthNum"
                               :options="monthOptions"
                               filterable
                               clearable
-                              placeholder="Ay"
+                              :placeholder="t('ui.ay_1nc')"
                               no-match-text="Bulunamadı"
                               style="width: 100%"
                             />
@@ -3694,7 +3524,7 @@ onBeforeUnmount(() => {
                               :options="educationYearOptions"
                               filterable
                               clearable
-                              placeholder="Yıl"
+                              :placeholder="t('ui.yil_21dg')"
                               no-match-text="Bulunamadı"
                               style="width: 100%"
                             />
@@ -3704,13 +3534,13 @@ onBeforeUnmount(() => {
                     </div>
                     <label class="exp-current-check">
                       <input v-model="eduForm.isCurrent" type="checkbox" />
-                      <span>Halen devam ediyorum</span>
+                      <span>{{ t('ui.halen_devam_ediyorum_dxwj') }}</span>
                     </label>
                   </div>
                 </div>
 
                 <label class="field">
-                  <span class="field__label">Açıklama</span>
+                  <span class="field__label">{{ t('ui.aciklama_bs7z') }}</span>
                   <textarea
                     v-model="eduForm.description"
                     class="textarea"
@@ -3728,9 +3558,9 @@ onBeforeUnmount(() => {
                     :disabled="savingEducation"
                     @click="removeEducation(editingEducationId)"
                   >
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                   <button type="submit" class="btn btn--sm btn--accent" :disabled="savingEducation">
                     {{ savingEducation ? 'Kaydediliyor…' : 'Kaydet' }}
                   </button>
@@ -3754,8 +3584,8 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="panel__edit-btn"
-                      title="Eğitimi düzenle"
-                      aria-label="Eğitimi düzenle"
+                      :title="t('ui.egitimi_duzenle_1n2q')"
+                      :aria-label="t('ui.egitimi_duzenle_1n2q')"
                       @click="startEditEducation(edu)"
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3803,13 +3633,13 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Yetkinlikler -->
-        <section ref="skillsCardRef" class="identity-hero experience-hero">
+        <section ref="skillsCardRef" class="identity-hero experience-hero" :class="{ 'identity-hero--editing': editingCard === 'skills' }">
           <button
             v-if="editingCard === 'skills'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3872,7 +3702,7 @@ onBeforeUnmount(() => {
                 @after-enter="clearCardHostHeight"
                 @enter-cancelled="clearCardHostHeight"
               >
-                <form v-if="editingCard === 'skills'" key="skills-edit" class="section-box stack editing-form" @submit.prevent="saveSkills">
+                <form v-if="editingCard === 'skills'" key="skills-edit" class="stack editing-form" @submit.prevent="saveSkills">
                   <div style="display: flex; gap: 8px">
                     <input
                       v-model="skillInput"
@@ -3890,7 +3720,7 @@ onBeforeUnmount(() => {
                     </span>
                   </div>
                   <div class="card-edit-actions">
-                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                     <button type="submit" class="btn btn--sm btn--accent" :disabled="savingSkills">
                       {{ savingSkills ? 'Kaydediliyor…' : 'Kaydet' }}
                     </button>
@@ -3920,13 +3750,13 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Projeler -->
-        <section ref="projectsCardRef" class="identity-hero experience-hero">
+        <section ref="projectsCardRef" class="identity-hero experience-hero" :class="{ 'identity-hero--editing': editingCard === 'projects' }">
           <button
             v-if="editingCard === 'projects'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3959,7 +3789,7 @@ onBeforeUnmount(() => {
                 @after-enter="clearCardHostHeight"
                 @enter-cancelled="clearCardHostHeight"
               >
-              <form v-if="editingCard === 'projects'" key="projects-edit" class="section-box stack editing-form" @submit.prevent="saveProject">
+              <form v-if="editingCard === 'projects'" key="projects-edit" class="stack editing-form" @submit.prevent="saveProject">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Proje adı</span>
@@ -3970,14 +3800,14 @@ onBeforeUnmount(() => {
                     <input v-model="projectForm.url" class="input" type="url" maxlength="500" placeholder="https://github.com/..." />
                   </label>
                   <div class="field">
-                    <span class="field__label">Başlangıç</span>
+                    <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                     <div class="month-year-grid">
                       <el-select-v2
                         v-model="projectForm.startMonthNum"
                         :options="monthOptions"
                         filterable
                         clearable
-                        placeholder="Ay"
+                        :placeholder="t('ui.ay_1nc')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -3986,7 +3816,7 @@ onBeforeUnmount(() => {
                         :options="experienceYearOptions"
                         filterable
                         clearable
-                        placeholder="Yıl"
+                        :placeholder="t('ui.yil_21dg')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -3996,14 +3826,14 @@ onBeforeUnmount(() => {
                     <div class="end-date-collapse" :class="{ 'is-collapsed': projectForm.isCurrent }">
                       <div class="end-date-collapse__inner">
                         <div class="field">
-                          <span class="field__label">Bitiş</span>
+                          <span class="field__label">{{ t('ui.bitis_127x') }}</span>
                           <div class="month-year-grid">
                             <el-select-v2
                               v-model="projectForm.endMonthNum"
                               :options="monthOptions"
                               filterable
                               clearable
-                              placeholder="Ay"
+                              :placeholder="t('ui.ay_1nc')"
                               no-match-text="Bulunamadı"
                               style="width: 100%"
                             />
@@ -4012,7 +3842,7 @@ onBeforeUnmount(() => {
                               :options="experienceYearOptions"
                               filterable
                               clearable
-                              placeholder="Yıl"
+                              :placeholder="t('ui.yil_21dg')"
                               no-match-text="Bulunamadı"
                               style="width: 100%"
                             />
@@ -4022,7 +3852,7 @@ onBeforeUnmount(() => {
                     </div>
                     <label class="exp-current-check">
                       <input v-model="projectForm.isCurrent" type="checkbox" />
-                      <span>Halen devam ediyorum</span>
+                      <span>{{ t('ui.halen_devam_ediyorum_dxwj') }}</span>
                     </label>
                   </div>
                 </div>
@@ -4031,7 +3861,7 @@ onBeforeUnmount(() => {
                   <input v-model="projectForm.technologiesText" class="input" placeholder="Vue.js, Node.js, MySQL" />
                 </label>
                 <label class="field">
-                  <span class="field__label">Açıklama</span>
+                  <span class="field__label">{{ t('ui.aciklama_bs7z') }}</span>
                   <textarea v-model="projectForm.description" class="textarea" rows="3" maxlength="2000" placeholder="Projenin amacı ve katkınız…" />
                 </label>
                 <div class="card-edit-actions">
@@ -4043,9 +3873,9 @@ onBeforeUnmount(() => {
                     :disabled="savingProject"
                     @click="removeProject(editingProjectId)"
                   >
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                   <button type="submit" class="btn btn--sm btn--accent" :disabled="savingProject">
                     {{ savingProject ? 'Kaydediliyor…' : 'Kaydet' }}
                   </button>
@@ -4118,13 +3948,13 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Sertifikalar -->
-        <section ref="certificatesCardRef" class="identity-hero experience-hero">
+        <section ref="certificatesCardRef" class="identity-hero experience-hero" :class="{ 'identity-hero--editing': editingCard === 'certificates' }">
           <button
             v-if="editingCard === 'certificates'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4157,7 +3987,7 @@ onBeforeUnmount(() => {
                 @after-enter="clearCardHostHeight"
                 @enter-cancelled="clearCardHostHeight"
               >
-              <form v-if="editingCard === 'certificates'" key="certs-edit" class="section-box stack editing-form" @submit.prevent="saveCertificate">
+              <form v-if="editingCard === 'certificates'" key="certs-edit" class="stack editing-form" @submit.prevent="saveCertificate">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Sertifika adı</span>
@@ -4175,7 +4005,7 @@ onBeforeUnmount(() => {
                         :options="monthOptions"
                         filterable
                         clearable
-                        placeholder="Ay"
+                        :placeholder="t('ui.ay_1nc')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -4184,7 +4014,7 @@ onBeforeUnmount(() => {
                         :options="experienceYearOptions"
                         filterable
                         clearable
-                        placeholder="Yıl"
+                        :placeholder="t('ui.yil_21dg')"
                         no-match-text="Bulunamadı"
                         style="width: 100%"
                       />
@@ -4208,9 +4038,9 @@ onBeforeUnmount(() => {
                     :disabled="savingCertificate"
                     @click="removeCertificate(editingCertificateId)"
                   >
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                   <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCertificate">
                     {{ savingCertificate ? 'Kaydediliyor…' : 'Kaydet' }}
                   </button>
@@ -4236,7 +4066,7 @@ onBeforeUnmount(() => {
                       </span>
                     </div>
                     <p class="exp-item__meta">{{ cert.issuer }}<template v-if="cert.credentialId"> · ID: {{ cert.credentialId }}</template></p>
-                    <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">Doğrula</a>
+                    <a v-if="cert.credentialUrl" :href="cert.credentialUrl" target="_blank" rel="noopener noreferrer" class="text-link small">{{ t('verify.verifyBtn') }}</a>
                   </div>
                   <div class="exp-item__actions">
                     <button
@@ -4290,13 +4120,13 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Diller -->
-        <section ref="languagesCardRef" class="identity-hero experience-hero">
+        <section ref="languagesCardRef" class="identity-hero experience-hero" :class="{ 'identity-hero--editing': editingCard === 'languages' }">
           <button
             v-if="editingCard === 'languages'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4329,7 +4159,7 @@ onBeforeUnmount(() => {
                 @after-enter="clearCardHostHeight"
                 @enter-cancelled="clearCardHostHeight"
               >
-              <form v-if="editingCard === 'languages'" key="langs-edit" class="section-box stack editing-form" @submit.prevent="saveLanguage">
+              <form v-if="editingCard === 'languages'" key="langs-edit" class="stack editing-form" @submit.prevent="saveLanguage">
                 <div class="field-grid">
                   <label class="field">
                     <span class="field__label">Dil</span>
@@ -4349,9 +4179,9 @@ onBeforeUnmount(() => {
                     :disabled="savingLanguage"
                     @click="removeLanguage(editingLanguageId)"
                   >
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
-                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                  <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                   <button type="submit" class="btn btn--sm btn--accent" :disabled="savingLanguage">
                     {{ savingLanguage ? 'Kaydediliyor…' : 'Kaydet' }}
                   </button>
@@ -4422,8 +4252,8 @@ onBeforeUnmount(() => {
             v-if="editingCard === 'links'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4435,8 +4265,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="panel__edit-btn"
-              aria-label="Bağlantıları düzenle"
-              title="Bağlantıları düzenle"
+              :aria-label="t('ui.baglantilari_duzenle_68li')"
+              :title="t('ui.baglantilari_duzenle_68li')"
               @click="startEditing('links')"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4465,8 +4295,8 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Bağlantı ekle"
-            title="Bağlantı ekle"
+            :aria-label="t('ui.baglanti_ekle_f87t')"
+            :title="t('ui.baglanti_ekle_f87t')"
             @click="startEditing('links')"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4485,7 +4315,7 @@ onBeforeUnmount(() => {
               @enter-cancelled="clearCardHostHeight"
             >
             <div v-if="editingCard !== 'links'" key="links-view" class="links-hero__view">
-              <span class="field__label">Bağlantılar</span>
+              <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <div
                 class="section-box"
                 :class="{ 'section-box--clickable': !hasLinksInfo }"
@@ -4527,7 +4357,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <form v-else key="links-edit" class="stack editing-form" @submit.prevent="saveCard('links')">
-              <span class="field__label">Bağlantılar</span>
+              <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <label data-flip-id="lnk-gh" class="field">
                 <span class="field__label">GitHub</span>
                 <input v-model="form.githubUrl" class="input" type="url" maxlength="500" placeholder="https://github.com/..." />
@@ -4565,7 +4395,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'links'">
                   {{ savingCard === 'links' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -4674,7 +4504,7 @@ onBeforeUnmount(() => {
         <div class="rail-card stack">
           <div class="profile-todo-head">
             <p class="rail-card__label">CV Önizleme</p>
-            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" title="Kapat" @click="closeCvPreview">
+            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" :title="t('common.close')" @click="closeCvPreview">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 6 6 18" />
                 <path d="m6 6 12 12" />
@@ -4720,6 +4550,12 @@ onBeforeUnmount(() => {
 
           <Transition name="cv-preview-swap" mode="out-in">
             <div v-if="cvPreviewLoading" key="cv-skeleton" class="skeleton" style="height: 460px; border-radius: var(--radius-control)"></div>
+            <div v-else-if="cvPreviewError" key="cv-error" class="cv-preview-error">
+              <p class="small muted" style="margin: 0">{{ cvPreviewError }}</p>
+              <button type="button" class="btn btn--sm btn--primary" @click="loadCvPreviewPdf">
+                Tekrar dene
+              </button>
+            </div>
             <iframe v-else-if="cvPdfBlobUrl" key="cv-frame" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
           </Transition>
         </div>
@@ -4729,7 +4565,7 @@ onBeforeUnmount(() => {
         <div class="rail-card stack">
           <div class="profile-todo-head">
             <p class="rail-card__label">Profilimi Doldur</p>
-            <button type="button" class="panel__edit-btn" aria-label="Profil doldurma panelini kapat" title="Kapat" @click="closeFillPanel">
+            <button type="button" class="panel__edit-btn" aria-label="Profil doldurma panelini kapat" :title="t('common.close')" @click="closeFillPanel">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 6 6 18" />
                 <path d="m6 6 12 12" />
@@ -4738,10 +4574,22 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="mode" role="tablist" aria-label="Profil doldurma yöntemi">
-            <button type="button" :class="{ 'is-active': fillMode === 'file' }" @click="fillMode = 'file'">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="fillMode === 'file'"
+              :class="{ 'is-active': fillMode === 'file' }"
+              @click="fillMode = 'file'"
+            >
               Döküman / PDF
             </button>
-            <button type="button" :class="{ 'is-active': fillMode === 'text' }" @click="fillMode = 'text'">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="fillMode === 'text'"
+              :class="{ 'is-active': fillMode === 'text' }"
+              @click="fillMode = 'text'"
+            >
               Metin Yapıştır
             </button>
           </div>
@@ -4763,17 +4611,15 @@ onBeforeUnmount(() => {
 
           <Transition name="cv-preview-swap" mode="out-in">
             <div v-if="fillMode === 'file'" key="fill-file" class="stack-sm">
-              <div
+              <button
+                type="button"
                 class="doc-dropzone"
                 :class="{ 'is-dragover': fillDragOver }"
-                role="button"
-                tabindex="0"
+                :disabled="aiImporting"
                 @dragover.prevent="fillDragOver = true"
                 @dragleave="fillDragOver = false"
                 @drop.prevent="onFillDocDrop"
                 @click="aiImportInputRef?.click()"
-                @keydown.enter.prevent="aiImportInputRef?.click()"
-                @keydown.space.prevent="aiImportInputRef?.click()"
               >
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -4783,15 +4629,10 @@ onBeforeUnmount(() => {
                 <strong v-if="aiImporting">Döküman analiz ediliyor…</strong>
                 <strong v-else>Özgeçmiş dosyanı sürükle veya seç</strong>
                 <span class="small muted">{{ academic ? 'PDF, DOCX, TXT veya MD · en fazla 8 MB. Önerileri kontrol edip kaydet.' : 'PDF, DOCX, TXT veya MD · deneyim, eğitim ve yetkinlikler otomatik doldurulur' }}</span>
-                <button
-                  type="button"
-                  class="btn btn--sm btn--primary"
-                  :disabled="aiImporting"
-                  @click.stop="aiImportInputRef?.click()"
-                >
+                <span class="btn btn--sm btn--primary" aria-hidden="true">
                   {{ aiImporting ? 'Analiz ediliyor…' : 'Dosya seç' }}
-                </button>
-              </div>
+                </span>
+              </button>
 
               <div class="profile-fill-multi stack-sm">
                 <div class="profile-fill-multi__head">
@@ -4895,7 +4736,7 @@ onBeforeUnmount(() => {
       <aside v-else key="profile-todo-rail" class="rail profile-todo-rail" :class="{ 'is-complete': isProfileComplete }" :aria-hidden="isProfileComplete">
         <div class="rail-card">
           <div class="profile-todo-head">
-            <p class="rail-card__label">Profil tamamlama</p>
+            <p class="rail-card__label">{{ t('ui.profil_tamamlama_1eul') }}</p>
             <span class="mono small">{{ completedCount }}/{{ totalTodoCount }}</span>
           </div>
 
@@ -4959,10 +4800,13 @@ onBeforeUnmount(() => {
 .profile-switch label:has(:checked) { font-weight: 650; border-bottom: 2px solid currentColor; }
 .profile-cards-stack {
   gap: 6px;
+  min-width: 0;
 }
 
 .identity-hero {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-surface);
@@ -4986,6 +4830,12 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
+.experience-hero__view .editing-form,
+.experience-hero__wrap .editing-form,
+.education-hero__wrap .editing-form {
+  padding-right: 0;
+}
+
 .editing-form :deep(.field-grid > *),
 .editing-form .field-grid > *,
 .editing-form .field {
@@ -5001,6 +4851,7 @@ onBeforeUnmount(() => {
 
 .identity-hero__body {
   padding: 0;
+  min-width: 0;
 }
 
 .identity-hero__row {
@@ -5544,9 +5395,23 @@ onBeforeUnmount(() => {
 }
 
 .profile-cv-preview-rail .rail-card {
-  max-height: calc(100vh - var(--topbar-h) - 56px);
+  max-height: calc(100dvh - var(--topbar-h) - 56px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.cv-preview-error {
+  min-height: 220px;
+  padding: 24px 18px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
 }
 
 .cv-name-refresh-row {
@@ -5650,8 +5515,19 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+@media (max-width: 1080px) {
+  .split--profile.has-cv-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-cv-preview-rail .rail-card {
+    max-height: none;
+  }
+}
+
 @media (max-width: 960px) {
-  .split--profile.is-complete {
+  .split--profile.is-complete,
+  .split--profile.has-cv-preview {
     grid-template-columns: 1fr;
   }
 
@@ -5855,114 +5731,6 @@ onBeforeUnmount(() => {
   }
 }
 
-.photo-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 18px;
-  align-items: stretch;
-  padding-right: 40px;
-  min-width: 0;
-}
-
-@media (max-width: 680px) {
-  .photo-editor {
-    grid-template-columns: 1fr;
-    padding-right: 0;
-  }
-}
-
-.photo-editor__stage {
-  position: relative;
-  min-width: 0;
-  min-height: 240px;
-  border-radius: var(--radius-sm);
-  border: 1.5px dashed var(--line-strong);
-  background: var(--surface-2);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.photo-editor__stage.is-drag-over {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.photo-editor__canvas-wrap {
-  position: relative;
-  display: inline-block;
-  max-width: 100%;
-  max-height: 300px;
-  overflow: hidden;
-  user-select: none;
-  touch-action: none;
-}
-
-.photo-editor__img {
-  display: block;
-  max-width: 100%;
-  max-height: 300px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-}
-
-.crop-circle {
-  position: absolute;
-  border-radius: 50%;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 9999px rgba(9, 13, 22, 0.64);
-  cursor: grab;
-  touch-action: none;
-}
-
-.crop-circle:active {
-  cursor: grabbing;
-}
-
-.crop-circle__resize {
-  position: absolute;
-  right: 8%;
-  bottom: 8%;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
-  cursor: nwse-resize;
-}
-
-.photo-editor__empty {
-  width: 100%;
-  height: 100%;
-  min-height: 240px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-2);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 20px;
-  cursor: pointer;
-  text-align: center;
-}
-
-.photo-editor__empty small {
-  color: var(--muted);
-}
-
-.photo-editor__controls {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 12px;
-  min-width: 0;
-}
-
 .photo-editor__drive-btn {
   display: inline-flex;
   align-items: center;
@@ -5981,11 +5749,6 @@ onBeforeUnmount(() => {
 .drive-import-box .input {
   flex: 1;
   min-width: 0;
-}
-
-.crop-slider {
-  width: 100%;
-  accent-color: var(--accent);
 }
 
 .end-date-slot {
@@ -6222,10 +5985,13 @@ onBeforeUnmount(() => {
 }
 
 .profile-fill-rail .doc-dropzone {
+  width: 100%;
   padding: 20px 16px;
   border-radius: 10px;
   border: 1.5px dashed var(--line-strong);
   background: var(--surface-2);
+  color: inherit;
+  font: inherit;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6235,8 +6001,13 @@ onBeforeUnmount(() => {
   transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
 }
 
+.profile-fill-rail .doc-dropzone:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 @media (hover: hover) {
-  .profile-fill-rail .doc-dropzone:hover {
+  .profile-fill-rail .doc-dropzone:hover:not(:disabled) {
     border-color: var(--accent);
     background: var(--accent-soft);
   }
@@ -6365,6 +6136,10 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface-2);
+}
+
+.profile-fill-rail .profile-cv-list__row {
+  border-radius: 6px;
 }
 
 .profile-cv-list__row-actions {

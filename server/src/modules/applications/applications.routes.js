@@ -36,6 +36,7 @@ router.get(
 router.post(
   '/:id/trash',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const application = await applicationsService.moveApplicationToTrash(req.user.sub, req.params.id);
     res.json({ data: application });
@@ -45,6 +46,7 @@ router.post(
 router.post(
   '/:id/restore',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const application = await applicationsService.restoreApplicationFromTrash(req.user.sub, req.params.id);
     res.json({ data: application });
@@ -54,6 +56,7 @@ router.post(
 router.delete(
   '/:id/permanent',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const result = await applicationsService.permanentlyDeleteApplication(req.user.sub, req.params.id);
     res.json({ data: result });

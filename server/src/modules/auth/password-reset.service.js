@@ -4,10 +4,9 @@ import { AppError } from '../../lib/errors.js';
 import { sendPasswordResetCode } from '../../integrations/mail/mailer.js';
 import {
   issueOtpCode,
-  markOtpCodeUsed,
   normalizeSixDigitCode,
   toSqlDate,
-  verifyOtpCode
+  verifyAndConsumeOtpCode
 } from './email-code.service.js';
 
 const TABLE = 'password_reset_codes';
@@ -81,22 +80,21 @@ export async function resetPasswordWithCode({ email: rawEmail, code, newPassword
     throw new AppError(ERROR_CODES.notFound, 'Doğrulama kodu bulunamadı; yeni kod isteyin', 404);
   }
 
-  const { now } = await verifyOtpCode({
+  await verifyAndConsumeOtpCode({
     table: TABLE,
     userId: user.id,
     code,
     hashPrefix: HASH_PREFIX,
-    errorCodes: ERROR_CODES
+    errorCodes: ERROR_CODES,
+    onVerified: async (executor, now) => {
+      const passwordHash = await bcrypt.hash(String(newPassword), 10);
+      const nowSql = toSqlDate(now);
+      await executor.execute(
+        'UPDATE users SET password_hash = ?, auth_provider = COALESCE(auth_provider, ?), updated_at = ? WHERE id = ?',
+        [passwordHash, 'password', nowSql, user.id]
+      );
+    }
   });
-
-  const passwordHash = await bcrypt.hash(String(newPassword), 10);
-  const nowSql = toSqlDate(now);
-
-  await pool.execute(
-    'UPDATE users SET password_hash = ?, auth_provider = COALESCE(auth_provider, ?), updated_at = ? WHERE id = ?',
-    [passwordHash, 'password', nowSql, user.id]
-  );
-  await markOtpCodeUsed({ table: TABLE, userId: user.id, usedAt: now });
 
   return { reset: true };
 }
