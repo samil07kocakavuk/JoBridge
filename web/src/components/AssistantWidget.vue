@@ -1,8 +1,9 @@
 <script setup>
+import AcademicSnapshot from './AcademicSnapshot.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob } from '../api';
+import { aiAssistant, aiCancelPlan, aiExecutePlan, aiUpdatePlan, createJob, getProfile, updateProfile, updateProfileSkills } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 
@@ -18,6 +19,7 @@ const input = ref('');
 const sending = ref(false);
 const confirming = ref('');
 const publishing = ref(false);
+const applyingProfile = ref(false);
 const scrollBox = ref(null);
 const panelRef = ref(null);
 const contentRef = ref(null);
@@ -36,7 +38,7 @@ const messages = ref([{ role: 'assistant', text: greeting() }]);
 const context = computed(() => {
   const jobId =
     route.name === 'jobs' && typeof route.query.job === 'string' ? route.query.job :
-    ['job-detail', 'job-applicants', 'job-gap', 'job-edit'].includes(route.name) ? route.params.id :
+    ['job-detail', 'employer-job-detail', 'job-applicants', 'job-gap', 'job-edit'].includes(route.name) ? route.params.id :
     route.name === 'applicant-detail' ? route.params.jobId :
     null;
   return {
@@ -63,11 +65,11 @@ watch(
 const initialPrompts = computed(() => {
   if (auth.isEmployer) {
     return [
-      context.value.jobId ? 'Bu ilandaki en uygun 5 adayı göster' : 'İstanbul’da Node.js backend ilanı aç',
-      context.value.jobId ? 'Yarın 14:00 için Meet mülakatı planla' : 'Yeni bir ilan aç',
+      context.value.jobId ? 'Bu ilandaki en uygun 5 adayı göster' : 'İlanlarımı göster',
+      context.value.jobId ? 'Yarın 14:00 için Meet mülakatı planla' : 'İstanbul’da Node.js backend ilanı aç',
       'Bana ilan metni yaz',
       'Mesajlarımı göster'
-    ];
+    ].map((label) => ({ label, text: label, tone: 'neutral' }));
   }
   return [
     'Profilimi göster',
@@ -75,74 +77,292 @@ const initialPrompts = computed(() => {
     'Başvurularımı özetle',
     'Mülakatlarımı göster',
     'Araştırma fırsatlarını göster'
-  ];
+  ].map((label) => ({ label, text: label, tone: 'neutral' }));
 });
+
+function normalizeClientText(value) {
+  return String(value ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ı/g, 'i')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function inferClientTone(label) {
+  const text = normalizeClientText(label);
+  if (/^(hayir|vazgec|iptal|istemiyorum|gerek yok|simdilik|simdi degil|kalsin|silme|yapma|reddet)/.test(text)) {
+    return 'negative';
+  }
+  if (/^(evet|olur|tamam|onayla|devam|uygula|gonder|yayinla|basvur|planla|ekle|kaydet|goster|tekrar dene)/.test(text)) {
+    return 'positive';
+  }
+  return 'neutral';
+}
+
+function normalizeChip(item) {
+  if (!item) return null;
+  if (typeof item === 'string') {
+    const label = item.trim();
+    if (!label) return null;
+    return { label, text: label, tone: inferClientTone(label) };
+  }
+  const label = String(item.label ?? item.text ?? '').trim();
+  if (!label) return null;
+  const text = String(item.text ?? label).trim() || label;
+  const tone = ['positive', 'negative', 'neutral'].includes(item.tone) ? item.tone : inferClientTone(label);
+  return { label, text, tone, action: typeof item.action === 'function' ? item.action : null };
+}
+
+function isYesNoPrompt(reply) {
+  const text = normalizeClientText(reply);
+  if (!text) return false;
+  if (/\b(hangisi|hangi |kac |ne zaman|saat kacta|tarih ve saat|hangi ilan|hangi aday)\b/.test(text)) {
+    return false;
+  }
+  return (
+    /\b(mi|mu)\s*\?/.test(text) ||
+    /\b(eyim|ayim|elim|alim)\s+mi\b/.test(text) ||
+    /\b(ister misin|ister misiniz|olur mu|uygun mu|onayliyor musun|onayliyor musunuz|devam edeyim|devam edelim|emin misin|kabul ediyor musun|olsun mu)\b/.test(text)
+  );
+}
+
+function yesNoChipsForPrompt(reply) {
+  const text = normalizeClientText(reply);
+  if (/iptal/.test(text)) return [{ label: 'Evet, iptal et', tone: 'positive' }, { label: 'Hayır, kalsın', tone: 'negative' }];
+  if (/\bsil/.test(text)) return [{ label: 'Evet, sil', tone: 'positive' }, { label: 'Hayır, vazgeç', tone: 'negative' }];
+  if (/geri cek/.test(text)) return [{ label: 'Evet, geri çek', tone: 'positive' }, { label: 'Hayır, kalsın', tone: 'negative' }];
+  if (/basvur/.test(text)) return [{ label: 'Evet, başvur', tone: 'positive' }, { label: 'Hayır, şimdilik değil', tone: 'negative' }];
+  if (/yayinla|ilan ac/.test(text)) return [{ label: 'Evet, yayınla', tone: 'positive' }, { label: 'Hayır, düzenle', tone: 'negative' }];
+  if (/gonder/.test(text)) return [{ label: 'Evet, gönder', tone: 'positive' }, { label: 'Hayır, değiştir', tone: 'negative' }];
+  if (/mulakat|planla/.test(text)) return [{ label: 'Evet, planla', tone: 'positive' }, { label: 'Hayır, farklı tarih', tone: 'negative' }];
+  if (/uygula|guncelle|kaydet|ekle|aktar/.test(text)) return [{ label: 'Evet, uygula', tone: 'positive' }, { label: 'Hayır, kalsın', tone: 'negative' }];
+  if (/goster|listele|bul|ara|oner|ozetle|getir|sirala/.test(text)) return [{ label: 'Evet, göster', tone: 'positive' }, { label: 'Hayır, gerek yok', tone: 'negative' }];
+  return [{ label: 'Evet, devam et', tone: 'positive' }, { label: 'Hayır, vazgeç', tone: 'negative' }];
+}
 
 function suggestionsForMessage(message) {
   if (!message || message === messages.value[0]) return initialPrompts.value;
-  if (message.plan) return [];
+
+  if (message.plan?.steps?.length) {
+    return [
+      { label: 'Evet, onayla ve uygula', tone: 'positive', action: () => executePlan(message) },
+      { label: 'Hayır, vazgeç', tone: 'negative', action: () => cancelPlan(message) }
+    ];
+  }
+
+  if (message.retryPrompt) {
+    return [
+      { label: 'Tekrar dene', tone: 'positive', action: () => send(message.retryPrompt) },
+      { label: 'Vazgeç', text: 'Şimdilik vazgeç', tone: 'negative' }
+    ];
+  }
 
   const data = message.data;
   const type = data?.type;
 
+  if (type === 'job_draft') {
+    return [
+      { label: 'Evet, ilanı yayınla', tone: 'positive', action: () => publishDraft(message) },
+      { label: 'Hayır, vazgeç', tone: 'negative', action: () => dismissDraft(message) },
+      { label: 'İlan metnini yeniden yaz', tone: 'neutral' }
+    ];
+  }
+
+  if (type === 'cv' && !data.applied) {
+    return [
+      { label: 'Evet, profilime uygula', tone: 'positive', action: () => applyProfileSuggestions(message) },
+      { label: 'Şimdilik kalsın', text: 'Şimdilik kalsın, teşekkürler', tone: 'negative' },
+      { label: 'Özetimi daha teknik yap', tone: 'neutral' }
+    ];
+  }
+
+  if (Array.isArray(message.suggestions) && message.suggestions.length) {
+    const normalized = message.suggestions.map(normalizeChip).filter(Boolean).slice(0, 4);
+    if (normalized.length) return normalized;
+  }
+
+  if (isYesNoPrompt(message.text)) {
+    return yesNoChipsForPrompt(message.text).map(normalizeChip);
+  }
+
   if (type === 'jobs') {
     const count = data.jobs?.length ?? 0;
-    if (count <= 1) return ['Bana birkaç ilan daha öner', 'CV’lerimi göster'];
-    return ['Daha fazla ilan öner', 'CV’lerimi göster', 'Başvurularımı özetle'];
+    return (count <= 1
+      ? ['Bana birkaç ilan daha öner', 'Profilimi göster']
+      : ['Daha fazla ilan öner', 'Profilimi göster', 'Başvurularımı özetle']).map(normalizeChip);
+  }
+  if (type === 'jobs_search') {
+    return (auth.isEmployer
+      ? ['İlanlarımı göster', 'Yeni ilan taslağı hazırla']
+      : ['Profilime uygun ilanları bul', 'Başvurularımı özetle']).map(normalizeChip);
+  }
+  if (type === 'employer_jobs') {
+    return (data.jobs?.length
+      ? ['Yeni ilan taslağı hazırla', 'Mülakatlarımı göster', 'Mesajlarımı göster']
+      : ['İstanbul’da Node.js backend ilanı aç', 'Bana ilan metni yaz']).map(normalizeChip);
   }
   if (type === 'applicants') {
     const count = data.candidates?.length ?? 0;
-    if (!count) return ['Başka bir ilan seç', 'Aday havuzunu yeniden sırala'];
-    return ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaylara mesaj metni yaz'];
+    return (!count
+      ? ['İlanlarımı göster', 'Aday havuzunu yeniden sırala']
+      : ['En yüksek 3 adayı göster', 'Mülakat planlamak istiyorum', 'Adaya mesaj metni yaz']).map(normalizeChip);
   }
   if (type === 'applications') {
-    return ['Mülakatı olan başvurularımı göster', 'Başvuru durumlarımı özetle'];
+    return ['Mülakatı olan başvurularımı göster', 'Bana uygun ilanları bul'].map(normalizeChip);
+  }
+  if (type === 'profile') {
+    return ['Profilimi güçlendir', 'Profilime uygun ilanları bul'].map(normalizeChip);
   }
   if (type === 'cv') {
-    return ['Özetimi daha teknik yap', 'Yetkinliklerimi geliştir', 'Bu CV ile uygun ilanları bul'];
+    return ['Özetimi daha teknik yap', 'Yetkinliklerimi geliştir', 'Bana uygun ilanları bul'].map(normalizeChip);
   }
   if (type === 'message') {
-    return ['Daha resmi bir tonla yaz', 'Daha kısa hale getir', 'Daha samimi yaz'];
-  }
-  if (type === 'job_draft') {
-    return ['İlan metnini yeniden yaz', 'Yetkinlikleri netleştir'];
+    return ['Daha resmi bir tonla yaz', 'Daha kısa hale getir', 'Daha samimi yaz'].map(normalizeChip);
   }
   if (type === 'created_job') {
-    return ['Bu ilana uygun adayları listele', 'Bir mülakat planla'];
+    return ['Bu ilana uygun adayları listele', 'İlanlarımı göster'].map(normalizeChip);
   }
   if (type === 'interview') {
-    return context.value.applicationId
+    return (context.value.applicationId
       ? ['Mülakatı yeniden planla', 'Mülakatı iptal et', 'Mesajlarımı göster']
-      : ['Mesajlarımı göster', 'Mülakatı olan başvuruları göster'];
+      : ['Mesajlarımı göster', 'Mülakatı olan başvuruları göster']).map(normalizeChip);
   }
   if (type === 'plan_result') {
     const failed = (data.results ?? []).some((item) => !item.ok);
-    return failed
-      ? ['Kalan adımı tekrar dene', 'Planı yeniden oluştur', 'Adaya bilgi mesajı yaz']
-      : ['Sonucu özetle', 'Yeni bir plan hazırla'];
+    return (failed
+      ? [{ label: 'Kalan adımı tekrar dene', tone: 'positive' }, { label: 'Vazgeç', tone: 'negative' }, { label: 'Planı yeniden oluştur', tone: 'neutral' }]
+      : ['Sonucu özetle', auth.isEmployer ? 'İlanlarımı göster' : 'Başvurularımı özetle']).map(normalizeChip);
   }
 
-  const text = String(message.text ?? '').toLocaleLowerCase('tr-TR');
+  const text = normalizeClientText(message.text);
   if (text.includes('tarih') || text.includes('saat') || text.includes('zaman')) {
-    return ['Yarın 14:00', 'Cuma günü 10:00'];
+    return [{ label: 'Yarın 14:00', tone: 'neutral' }, { label: 'Cuma 10:00', tone: 'neutral' }, { label: 'Vazgeç', tone: 'negative' }].map(normalizeChip);
   }
   if (text.includes('ilan')) {
-    return auth.isEmployer
-      ? ['İlan metnini yaz', 'Yeni ilan aç']
-      : ['Bana uygun ilanları göster', 'Bu ilan için CV’mi uyarla'];
+    return (auth.isEmployer
+      ? ['İlanlarımı göster', 'İlan metni taslağı yaz']
+      : ['Bana uygun ilanları göster', 'Bu ilana göre profilimi uyarla']).map(normalizeChip);
   }
-  if (text.includes('cv')) return ['CV’lerimi göster', 'CV’imi daha güçlü yap'];
-  if (text.includes('mesaj')) return ['Mesajı daha resmi yap', 'Mesajı daha kısa yap'];
-  if (text.includes('başvuru')) return ['Başvurularımı özetle', 'Mülakatlarımı göster'];
-  if (auth.isEmployer) return ['Bu konuda bana seçenek sun', 'Örnek bir ilan taslağı hazırla'];
-  return ['Bana uygun ilanları göster', 'CV’imi daha güçlü yap'];
+  if (text.includes('profil') || text.includes('cv')) return ['Profilimi göster', 'Profilimi güçlendir'].map(normalizeChip);
+  if (text.includes('mesaj')) return ['Mesajı daha resmi yap', 'Mesajı daha kısa yap'].map(normalizeChip);
+  if (text.includes('basvuru')) return ['Başvurularımı özetle', 'Mülakatlarımı göster'].map(normalizeChip);
+  if (auth.isEmployer) return ['İlanlarımı göster', 'Örnek bir ilan taslağı hazırla'].map(normalizeChip);
+  return ['Bana uygun ilanları göster', 'Profilimi güçlendir'].map(normalizeChip);
 }
 
 const suggestedPrompts = computed(() => {
-  if (sending.value) return [];
+  if (sending.value || confirming.value || publishing.value || applyingProfile.value) return [];
   const lastAssistant = [...messages.value].reverse().find((message) => message.role === 'assistant');
-  return suggestionsForMessage(lastAssistant);
+  return suggestionsForMessage(lastAssistant).filter(Boolean);
 });
+
+const pairedQuickReplies = computed(() => {
+  const list = suggestedPrompts.value;
+  const pos = list.find((item) => item.tone === 'positive');
+  const neg = list.find((item) => item.tone === 'negative');
+  if (pos && neg) {
+    return {
+      pair: [pos, neg],
+      rest: list.filter((item) => item !== pos && item !== neg)
+    };
+  }
+  return { pair: [], rest: list };
+});
+
+function handleQuickReply(chip) {
+  if (!chip) return;
+  if (chip.action) {
+    chip.action();
+    return;
+  }
+  send(chip.text || chip.label);
+}
+
+function selectAcademicAuthor(author) {
+  if (!author?.id || sending.value) return;
+  send(`Bu benim profilim: ${author.name} (${author.id})`);
+}
+
+function setPlanInstitution(step, institution) {
+  if (!step?.args) return;
+  step.args.institution = institution;
+}
+
+function cleanAcademicArgs(args = {}) {
+  const cleaned = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (value == null) continue;
+    const str = String(value).trim();
+    if (str) cleaned[key] = str;
+  }
+  return cleaned;
+}
+
+function shortOrcid(value) {
+  return String(value ?? '').replace(/^https?:\/\/orcid\.org\//i, '').trim();
+}
+
+const ACADEMIC_FIELD_LABELS = {
+  institution: 'Kurum / Üniversite',
+  department: 'Bölüm',
+  academicTitle: 'Akademik Unvan',
+  degreeLevel: 'Derece',
+  field: 'Araştırma Alanı',
+  researchInterests: 'Araştırma İlgileri',
+  orcid: 'ORCID',
+  biography: 'Akademik Özet',
+  scholarUrl: 'Google Scholar',
+  methods: 'Yöntemler',
+  languages: 'Diller'
+};
+
+function academicFieldLabel(key) {
+  return ACADEMIC_FIELD_LABELS[key] || key;
+}
+
+function formatWorkMeta(work) {
+  return [
+    work?.year || null,
+    work?.venue || null,
+    Number(work?.citations) > 0 ? `${work.citations} atıf` : null
+  ].filter(Boolean).join(' · ');
+}
+
+function buildHistoryRefs(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (Array.isArray(data.jobs) && data.jobs.length) {
+    return data.jobs.slice(0, 10).map(({ id, title, company, city }) => ({ id, title, company, city }));
+  }
+  if (Array.isArray(data.candidates) && data.candidates.length) {
+    return data.candidates.slice(0, 10).map(({ applicationId, candidateName, status, matchScore }) => ({ applicationId, candidateName, status, matchScore }));
+  }
+  if (Array.isArray(data.applications) && data.applications.length) {
+    return data.applications.slice(0, 10).map(({ applicationId, jobId, jobTitle, status }) => ({ applicationId, jobId, jobTitle, status }));
+  }
+  if (Array.isArray(data.interviews) && data.interviews.length) {
+    return data.interviews.slice(0, 10).map(({ id, applicationId, jobId, jobTitle, startAt }) => ({ id, applicationId, jobId, jobTitle, startAt }));
+  }
+  if (Array.isArray(data.conversations) && data.conversations.length) {
+    return data.conversations.slice(0, 10).map(({ id, applicationId, jobTitle, person }) => ({ id, applicationId, jobTitle, person }));
+  }
+  if (data.job?.id) {
+    return [{ id: data.job.id, title: data.job.title, company: data.job.company }];
+  }
+  if (Array.isArray(data.authors) && data.authors.length) {
+    return data.authors.slice(0, 10).map(({ id, name, orcid, worksCount, institutions }) => ({
+      id, name, orcid, worksCount, institutions: (institutions ?? []).slice(0, 2)
+    }));
+  }
+  if (Array.isArray(data.opportunities) && data.opportunities.length) {
+    return data.opportunities.slice(0, 10).map(({ id, title, country, type }) => ({ id, title, country, type }));
+  }
+  if (Array.isArray(data.items) && data.items.length) {
+    return data.items.slice(0, 10).map(({ id, title, name, orcid, topics }) => ({ id, title, name, orcid, topics }));
+  }
+  return null;
+}
 
 function toLocalDateTime(value) {
   if (!value) return '';
@@ -163,8 +383,8 @@ async function send(text = input.value) {
   const history = messages.value
     .slice(-10)
     .map((item) => {
-      const refs = item.data?.items?.map(({ id, title, name }) => ({ id, title, name }));
-      return { role: item.role, text: `${item.text}${refs ? JSON.stringify(refs) : ''}`.slice(0, 3000) };
+      const refs = buildHistoryRefs(item.data);
+      return { role: item.role, text: `${item.text}${refs ? ` ${JSON.stringify(refs)}` : ''}`.slice(0, 3000) };
     });
   input.value = '';
   messages.value.push({ role: 'user', text: message });
@@ -187,10 +407,15 @@ async function send(text = input.value) {
       role: 'assistant',
       text: result.reply,
       data: result.data,
+      suggestions: Array.isArray(result.suggestions) ? result.suggestions : [],
       plan
     });
   } catch (error) {
-    messages.value.push({ role: 'assistant', text: error.message });
+    messages.value.push({
+      role: 'assistant',
+      text: error?.message || 'Şu an yanıt veremedim. Tekrar denememi ister misin?',
+      retryPrompt: message
+    });
   } finally {
     sending.value = false;
     await scrollToEnd();
@@ -241,10 +466,13 @@ async function executePlan(message) {
   confirming.value = 'plan';
   try {
     const steps = message.plan.steps.map((step) => {
-      const args = { ...step.args };
-      if (step.tool === 'schedule_interview') {
+      let args = { ...step.args };
+      if (['schedule_interview', 'reschedule_interview'].includes(step.tool)) {
         if (step.startLocal) args.startAt = new Date(step.startLocal).toISOString();
         if (step.endLocal) args.endAt = new Date(step.endLocal).toISOString();
+      }
+      if (step.tool === 'update_academic_profile') {
+        args = cleanAcademicArgs(args);
       }
       return { tool: step.tool, args, label: step.label };
     });
@@ -254,9 +482,13 @@ async function executePlan(message) {
     messages.value.push({
       role: 'assistant',
       text: result.reply,
-      data: result.data
+      data: result.data,
+      suggestions: Array.isArray(result.suggestions) ? result.suggestions : []
     });
     const results = result.data?.results ?? [];
+    if (results.some(item => item.ok && ['update_academic_profile', 'import_works', 'remove_work'].includes(item.step.tool))) {
+      window.dispatchEvent(new Event('academic-profile-updated'));
+    }
     const failed = results.some((item) => !item.ok);
     const warned = results.some((item) => item.ok && item.result?.warning);
     ElMessage[failed || warned ? 'warning' : 'success'](
@@ -278,13 +510,34 @@ async function cancelPlan(message) {
   try {
     await aiCancelPlan(message.plan.id);
     message.plan = null;
+    messages.value.push({
+      role: 'assistant',
+      text: 'İşlem iptal edildi. Başka nasıl yardımcı olabilirim?',
+      suggestions: auth.isEmployer
+        ? [{ label: 'İlanlarımı göster', tone: 'neutral' }, { label: 'Mesajlarımı göster', tone: 'neutral' }]
+        : [{ label: 'Profilimi göster', tone: 'neutral' }, { label: 'Bana uygun ilanları bul', tone: 'neutral' }]
+    });
     ElMessage.info('Plan iptal edildi');
   } catch (error) {
-    messages.value.push({ role: 'assistant', text: error.message });
+    messages.value.push({ role: 'assistant', text: error?.message || 'Plan iptal edilemedi' });
   } finally {
     confirming.value = '';
     await scrollToEnd();
   }
+}
+
+function dismissDraft(message) {
+  if (!message?.data || message.data.type !== 'job_draft') return;
+  message.data = null;
+  messages.value.push({
+    role: 'assistant',
+    text: 'İlan taslağını kapattım. Yeni bir taslak hazırlamamı ister misin?',
+    suggestions: [
+      { label: 'Evet, yeni taslak yaz', text: 'Yeni bir ilan taslağı hazırla', tone: 'positive' },
+      { label: 'Hayır, şimdilik değil', text: 'Şimdilik gerek yok', tone: 'negative' }
+    ]
+  });
+  scrollToEnd();
 }
 
 async function copyText(text) {
@@ -296,10 +549,49 @@ async function copyText(text) {
   }
 }
 
-function applyCv(data) {
-  window.dispatchEvent(new CustomEvent('assistant:apply-cv', { detail: data.suggestions }));
-  if (route.name !== 'cv-edit') {
-    ElMessage.info('CV düzenleme ekranında uygulanabilir');
+async function applyProfileSuggestions(message) {
+  const suggestions = message?.data?.suggestions;
+  if (!suggestions || applyingProfile.value) return;
+  applyingProfile.value = true;
+  try {
+    const patch = {};
+    if (suggestions.headline) patch.headline = suggestions.headline;
+    if (suggestions.summary) patch.summary = suggestions.summary;
+    if (Object.keys(patch).length) {
+      await updateProfile(patch);
+    }
+    if (Array.isArray(suggestions.skills) && suggestions.skills.length) {
+      const current = await getProfile().catch(() => null);
+      const existing = Array.isArray(current?.skills)
+        ? current.skills.map((item) => (typeof item === 'string' ? item : item?.name)).filter(Boolean)
+        : [];
+      const seen = new Set();
+      const merged = [];
+      for (const skill of [...suggestions.skills, ...existing]) {
+        const clean = String(skill ?? '').trim();
+        const key = clean.toLocaleLowerCase('tr-TR');
+        if (!clean || seen.has(key)) continue;
+        seen.add(key);
+        merged.push(clean);
+      }
+      await updateProfileSkills(merged.slice(0, 100));
+    }
+    message.data = { ...message.data, applied: true };
+    messages.value.push({
+      role: 'assistant',
+      text: 'Öneriler profiline uygulandı. Profilini açıp kontrol etmek ister misin?',
+      data: { type: 'navigation', path: '/profile' },
+      suggestions: [
+        { label: 'Bana uygun ilanları bul', tone: 'positive' },
+        { label: 'Başka değişiklik yap', text: 'Profilimi tekrar iyileştir', tone: 'neutral' }
+      ]
+    });
+    ElMessage.success('Profil güncellendi');
+  } catch (error) {
+    messages.value.push({ role: 'assistant', text: error?.message || 'Profil güncellenemedi' });
+  } finally {
+    applyingProfile.value = false;
+    await scrollToEnd();
   }
 }
 
@@ -638,6 +930,140 @@ onBeforeUnmount(() => {
             </router-link>
           </div>
 
+          <div v-if="message.data?.type === 'jobs_search'" class="assistant__list">
+            <p v-if="!message.data.jobs?.length" class="small muted">Eşleşen ilan bulunamadı.</p>
+            <router-link
+              v-for="job in message.data.jobs"
+              :key="job.id"
+              :to="auth.isEmployer ? { name: 'employer-job-detail', params: { id: job.id } } : { name: 'job-detail', params: { id: job.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ job.title }}</span>
+              <span class="mono small">{{ job.city || 'Uzaktan' }}</span>
+              <small>{{ job.company }}<template v-if="job.salary"> · {{ job.salary }}</template></small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'employer_jobs'" class="assistant__list">
+            <p v-if="!message.data.jobs?.length" class="small muted">Henüz yayınladığın bir ilan yok.</p>
+            <router-link
+              v-for="job in message.data.jobs"
+              :key="job.id"
+              :to="{ name: 'employer-job-detail', params: { id: job.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ job.title }}</span>
+              <span class="mono small">{{ job.status === 'closed' ? 'KAPALI' : 'AÇIK' }}</span>
+              <small>{{ job.city || 'Uzaktan' }}<template v-if="job.skills?.length"> · {{ job.skills.slice(0, 4).join(' · ') }}</template></small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'profile'" class="assistant__list">
+            <router-link :to="{ name: 'profile' }" class="assistant__row" @click="open = false">
+              <span>{{ message.data.profile?.headline || 'Profil özeti' }}</span>
+              <span class="mono small">{{ message.data.profile?.skills?.length ?? 0 }} yetkinlik</span>
+              <small>{{ message.data.profile?.experienceCount ?? 0 }} deneyim · {{ message.data.profile?.educationCount ?? 0 }} eğitim · {{ message.data.profile?.projectCount ?? 0 }} proje</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'academic_authors'" class="assistant__list">
+            <p v-if="!message.data.authors?.length" class="small muted">Eşleşen yazar bulunamadı.</p>
+            <div
+              v-for="author in message.data.authors"
+              :key="author.id"
+              class="assistant__author-card"
+            >
+              <div class="assistant__author-head">
+                <strong>{{ author.name }}</strong>
+                <span class="mono small assistant__author-stats">{{ author.worksCount }} yayın · {{ author.citedByCount }} atıf</span>
+              </div>
+              <small v-if="author.institutions?.length" class="assistant__author-meta">
+                {{ author.institutions.join(' · ') }}
+              </small>
+              <small v-else class="assistant__author-meta muted">Kurum bilgisi belirtilmemiş</small>
+              <small v-if="author.orcid" class="assistant__author-orcid">
+                ORCID:
+                <a :href="author.orcid" target="_blank" rel="noreferrer" class="text-link">{{ shortOrcid(author.orcid) }}</a>
+              </small>
+              <div v-if="author.topics?.length" class="assistant__topic-list">
+                <span v-for="topic in author.topics.slice(0, 4)" :key="topic" class="assistant__topic-chip">
+                  {{ topic }}
+                </span>
+              </div>
+              <div class="assistant__author-actions">
+                <button
+                  type="button"
+                  class="btn btn--sm btn--accent"
+                  :disabled="sending"
+                  @click="selectAcademicAuthor(author)"
+                >
+                  Bu benim profilim
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="message.data?.type === 'academic_works'" class="assistant__list">
+            <details v-if="message.data.works?.length" class="assistant__accordion">
+              <summary class="assistant__accordion-head">
+                <span>Yayınlar ({{ message.data.works.length }})</span>
+                <svg class="assistant__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div class="assistant__works-list">
+                <div v-for="(work, workIndex) in message.data.works" :key="work.id || workIndex" class="assistant__work-row">
+                  <a v-if="work.url" :href="work.url" target="_blank" rel="noreferrer" class="assistant__work-title">
+                    {{ work.title }}
+                  </a>
+                  <strong v-else class="assistant__work-title">{{ work.title }}</strong>
+                  <small v-if="formatWorkMeta(work)" class="muted">{{ formatWorkMeta(work) }}</small>
+                </div>
+              </div>
+            </details>
+            <p v-else class="small muted">Yayın bulunamadı.</p>
+          </div>
+
+          <div v-if="message.data?.type === 'academic_profile'" class="assistant__list">
+            <div class="assistant__author-card">
+              <div class="assistant__author-head">
+                <strong>{{ message.data.profile?.academicTitle || message.data.profile?.institution || 'Akademik Profil' }}</strong>
+                <span v-if="message.data.profile?.degreeLevel" class="mono small assistant__author-stats">{{ message.data.profile.degreeLevel }}</span>
+              </div>
+              <small v-if="message.data.profile?.institution" class="assistant__author-meta">
+                {{ message.data.profile.institution }}<template v-if="message.data.profile?.department"> · {{ message.data.profile.department }}</template>
+              </small>
+              <small v-if="message.data.profile?.field" class="assistant__author-meta">
+                Alan: {{ message.data.profile.field }}
+              </small>
+              <small v-if="message.data.profile?.orcid" class="assistant__author-orcid">
+                ORCID: {{ shortOrcid(message.data.profile.orcid) }}
+              </small>
+              <router-link :to="{ name: 'profile', query: { panel: 'academic' } }" class="text-link small" @click="open = false">
+                Akademik profili aç →
+              </router-link>
+            </div>
+            <details v-if="message.data.profile?.works?.length" class="assistant__accordion">
+              <summary class="assistant__accordion-head">
+                <span>Yayınlarım ({{ message.data.profile.works.length }})</span>
+                <svg class="assistant__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div class="assistant__works-list">
+                <div v-for="(work, workIndex) in message.data.profile.works" :key="work.id || workIndex" class="assistant__work-row">
+                  <a v-if="work.url" :href="work.url" target="_blank" rel="noreferrer" class="assistant__work-title">
+                    {{ work.title }}
+                  </a>
+                  <strong v-else class="assistant__work-title">{{ work.title }}</strong>
+                  <small v-if="formatWorkMeta(work)" class="muted">{{ formatWorkMeta(work) }}</small>
+                </div>
+              </div>
+            </details>
+          </div>
+
           <div v-if="message.data?.type === 'research'" class="assistant__list">
             <router-link
               v-for="item in message.data.opportunities"
@@ -670,7 +1096,7 @@ onBeforeUnmount(() => {
             <router-link
               v-for="cv in message.data.cvs"
               :key="cv.id"
-              :to="{ name: 'cv-detail', params: { id: cv.id } }"
+              :to="{ name: 'profile' }"
               class="assistant__row"
               @click="open = false"
             >
@@ -681,7 +1107,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="message.data?.type === 'cv_detail'" class="assistant__list">
-            <router-link :to="{ name: 'cv-detail', params: { id: message.data.cv.id } }" class="assistant__row" @click="open = false">
+            <router-link :to="{ name: 'profile' }" class="assistant__row" @click="open = false">
               <span>{{ message.data.cv.title }}</span>
               <span class="mono small">{{ message.data.cv.isActive ? 'AKTİF' : 'PASİF' }}</span>
               <small>{{ message.data.cv.headline || 'Başlık yok' }} · {{ message.data.cv.experienceCount }} deneyim · {{ message.data.cv.skills?.length ?? 0 }} yetkinlik</small>
@@ -692,13 +1118,13 @@ onBeforeUnmount(() => {
             <router-link
               v-for="interview in message.data.interviews"
               :key="interview.id"
-              :to="interview.jobId ? { name: 'job-detail', params: { id: interview.jobId } } : { name: 'messages' }"
+              :to="interview.jobId ? { name: auth.isEmployer ? 'employer-job-detail' : 'job-detail', params: { id: interview.jobId } } : (auth.isEmployer ? { name: 'meet' } : { name: 'messages' })"
               class="assistant__row"
               @click="open = false"
             >
               <span>{{ interview.jobTitle || interview.title || 'Mülakat' }}</span>
               <span class="mono small">{{ interview.startAt ? interview.startAt.slice(0, 10) : '—' }}</span>
-              <small>{{ interview.company || '—' }} · {{ interview.joinStatus === 'approved' ? 'Katılım onaylı' : interview.joinStatus === 'rejected' ? 'Katılım reddedildi' : 'Katılım onayı bekliyor' }}</small>
+              <small>{{ interview.candidateName || interview.company || '—' }} · {{ interview.status === 'cancelled' ? 'İptal edildi' : interview.joinStatus === 'approved' ? 'Katılım onaylı' : interview.joinStatus === 'rejected' ? 'Katılım reddedildi' : 'Katılım onayı bekliyor' }}</small>
             </router-link>
           </div>
 
@@ -730,8 +1156,16 @@ onBeforeUnmount(() => {
             <p v-if="message.data.suggestions?.skills?.length">
               <strong>Yetkinlikler:</strong> {{ message.data.suggestions.skills.join(', ') }}
             </p>
-            <button type="button" class="btn btn--sm btn--accent" @click="applyCv(message.data)">
-              CV formuna uygula
+            <p v-if="message.data.missingSkills?.length" class="small muted">
+              <strong>İlanda olup profilde olmayan:</strong> {{ message.data.missingSkills.join(', ') }}
+            </p>
+            <button
+              type="button"
+              class="btn btn--sm btn--accent"
+              :disabled="applyingProfile || message.data.applied"
+              @click="applyProfileSuggestions(message)"
+            >
+              {{ message.data.applied ? 'Profiline uygulandı' : applyingProfile ? 'Uygulanıyor…' : 'Profilime uygula' }}
             </button>
           </div>
 
@@ -826,11 +1260,11 @@ onBeforeUnmount(() => {
                 </router-link>
                 <router-link
                   v-if="item.result?.cv?.id"
-                  :to="{ name: 'cv-detail', params: { id: item.result.cv.id } }"
+                  :to="{ name: 'profile' }"
                   class="text-link"
                   @click="open = false"
                 >
-                  CV’yi aç →
+                  Profili aç →
                 </router-link>
                 <router-link
                   v-if="item.result?.application?.jobId"
@@ -857,10 +1291,41 @@ onBeforeUnmount(() => {
                   <input v-model="step.selected" type="checkbox" />
                   <span>{{ step.label }}</span>
                 </label>
-                <small v-if="step.tool === 'apply_research'">Akademik profilin ve kayıtlı tüm yayınların ilan sahibiyle paylaşılacak.</small>
-                <div v-for="(value, key) in step.args" :key="key" style="overflow-wrap:anywhere">
-                  <small>{{ key }}: {{ value }}</small>
+                <details v-if="step.tool === 'apply_research' && message.plan.previews?.[step.args.revision]">
+                  <summary>Paylaşılacak birleşik CV ve uygunluk skoru</summary>
+                  <AcademicSnapshot :profile="message.plan.previews[step.args.revision]" />
+                </details>
+                <div v-if="step.tool === 'update_academic_profile'" class="assistant__academic-summary">
+                  <div v-if="message.plan.institutionOptions?.length > 1" class="assistant__inst-picks">
+                    <span class="small muted">Kurum seç:</span>
+                    <button
+                      v-for="inst in message.plan.institutionOptions"
+                      :key="inst"
+                      type="button"
+                      class="assistant__topic-chip is-clickable"
+                      :class="{ 'is-active': step.args.institution === inst }"
+                      @click="setPlanInstitution(step, inst)"
+                    >
+                      {{ inst }}
+                    </button>
+                  </div>
+                  <dl class="assistant__academic-kv">
+                    <template v-for="(value, key) in step.args" :key="key">
+                      <div v-if="value && key !== 'revision'">
+                        <dt>{{ academicFieldLabel(key) }}</dt>
+                        <dd>{{ value }}</dd>
+                      </div>
+                    </template>
+                  </dl>
                 </div>
+                <div v-else-if="step.tool === 'import_works'" class="small muted">
+                  {{ step.args.workIds?.length ?? 0 }} yayın akademik profiline aktarılacak.
+                </div>
+                <template v-else>
+                  <div v-for="(value, key) in step.args" :key="key" style="overflow-wrap:anywhere">
+                    <small v-if="key !== 'revision'">{{ academicFieldLabel(key) }}: {{ value }}</small>
+                  </div>
+                </template>
                 <textarea
                   v-if="step.tool === 'send_application_message'"
                   v-model="step.args.body"
@@ -868,7 +1333,7 @@ onBeforeUnmount(() => {
                   rows="2"
                   aria-label="Mesaj metni"
                 ></textarea>
-                <div v-if="step.tool === 'schedule_interview'" class="assistant__plan-times">
+                <div v-if="['schedule_interview', 'reschedule_interview'].includes(step.tool)" class="assistant__plan-times">
                   <label>
                     <span>Başlangıç</span>
                     <input v-model="step.startLocal" type="datetime-local" class="input" />
@@ -906,9 +1371,26 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="suggestedPrompts.length" class="assistant__quick">
-        <button v-for="(prompt, index) in suggestedPrompts" :key="`${index}-${prompt}`" type="button" @click="send(prompt)">
-          {{ prompt }}
+      <div v-if="suggestedPrompts.length" class="assistant__quick" aria-label="Hazır cevaplar">
+        <div v-if="pairedQuickReplies.pair.length" class="assistant__quick-row">
+          <button
+            v-for="(chip, index) in pairedQuickReplies.pair"
+            :key="`pair-${index}-${chip.label}`"
+            type="button"
+            :class="`is-${chip.tone}`"
+            @click="handleQuickReply(chip)"
+          >
+            {{ chip.label }}
+          </button>
+        </div>
+        <button
+          v-for="(chip, index) in pairedQuickReplies.rest"
+          :key="`rest-${index}-${chip.label}`"
+          type="button"
+          :class="`is-${chip.tone}`"
+          @click="handleQuickReply(chip)"
+        >
+          {{ chip.label }}
         </button>
       </div>
 
