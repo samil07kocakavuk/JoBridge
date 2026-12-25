@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import AcademicSnapshot from '../components/AcademicSnapshot.vue';
 import { apiFetch } from '../api/client';
 import { downloadAcademicCv } from '../api/academic';
@@ -12,6 +13,7 @@ import {
   unsaveResearchOpportunity
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -19,6 +21,7 @@ import EmptyState from '../components/EmptyState.vue';
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const { formatDate: formatPrefDate } = useDateFormat();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const item = ref(null);
 const loading = ref(true);
@@ -31,7 +34,7 @@ const canApply = computed(() => isCandidate.value && item.value?.status === 'ope
 
 function formatDate(value) {
   if (!value) return 'Belirtilmedi';
-  return new Date(value).toLocaleDateString('tr-TR');
+  return formatPrefDate(value);
 }
 
 async function load() {
@@ -97,6 +100,8 @@ async function refreshPreview() {
 }
 onMounted(refreshPreview);
 onMounted(load);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -118,7 +123,7 @@ onMounted(load);
           </div>
         </template>
         <template #actions>
-          <button type="button" class="btn btn--ghost" @click="router.back()">Geri</button>
+          <button type="button" class="btn btn--ghost" @click="router.back()">{{ t('ui.geri_1bhr') }}</button>
           <button
             v-if="isCandidate"
             type="button"
@@ -137,8 +142,8 @@ onMounted(load);
             <div class="panel__head">
               <h2 class="panel__title">Fırsat detayı</h2>
               <div class="cluster">
-                <span v-if="item.verified" class="pill pill--success">Doğrulanmış</span>
-                <span v-else class="pill pill--warning">Doğrulama bekliyor</span>
+                <span v-if="item.verified" class="pill pill--success">{{ t('ui.dogrulanmis_1prx') }}</span>
+                <span v-else class="pill pill--warning">{{ t('ui.dogrulama_bekliyor_1f31') }}</span>
               </div>
             </div>
             <div class="panel__body stack">
@@ -209,7 +214,7 @@ onMounted(load);
             </a>
           </div>
           <div v-if="item.lab" class="rail-card">
-            <p class="rail-card__label">Laboratuvar</p>
+            <p class="rail-card__label">{{ t('ui.laboratuvar_1kdq') }}</p>
             <h3>{{ item.lab.name }}</h3>
             <p class="muted small" style="margin-top: 6px">{{ item.lab.field || 'Alan belirtilmedi' }}<template v-if="item.lab.piName"> · {{ item.lab.piName }}</template></p>
             <p class="muted small">{{ item.lab.about || 'Laboratuvar açıklaması yok.' }}</p>

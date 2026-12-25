@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -46,6 +47,8 @@ async function load() {
 }
 
 onMounted(load);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -122,7 +125,7 @@ onMounted(load);
 
         <aside class="rail">
           <div class="rail-card rail-card--dark">
-            <p class="rail-card__label">Özet</p>
+            <p class="rail-card__label">{{ t('ui.ozet_3v85') }}</p>
             <div class="cluster">
               <StatusPill :status="job.status" />
             </div>

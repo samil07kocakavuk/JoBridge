@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useLocale } from '../composables/useLocale';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
@@ -51,6 +52,7 @@ const docDragOver = ref(false);
 const docInputRef = ref(null);
 const importedMeta = ref(null);
 const importDrawerOpen = ref(false);
+const importDrawerRef = ref(null);
 const importMode = ref('file');
 const importRawText = ref('');
 const skillDraft = ref('');
@@ -59,6 +61,15 @@ const selectedCompanyAddressId = ref('primary');
 const lastAnalyzeSummary = ref('');
 
 let analyzeBadgeTimer = null;
+const pendingSkillEntries = [];
+
+function clearPendingSkillTimers({ flush = false } = {}) {
+  while (pendingSkillEntries.length) {
+    const entry = pendingSkillEntries.shift();
+    window.clearTimeout(entry.timerId);
+    if (flush) addSkillValue(entry.skill);
+  }
+}
 
 const workType = ref('Tam zamanlı');
 const workModel = ref('Hibrit');
@@ -68,6 +79,7 @@ const form = reactive({
   title: '',
   company: '',
   salary: '',
+  openings: 1,
   description: '',
   skills: [],
   status: 'open',
@@ -180,7 +192,17 @@ function applyParsedJobFields(parsed, { overwriteDescription = false } = {}) {
     if (String(parsed.city).toLocaleLowerCase('tr-TR') === 'uzaktan') {
       workModel.value = 'Uzaktan';
     } else if (!isRemoteModel.value) {
-      form.workplace.city = parsed.city;
+      if (form.workplace.city !== parsed.city) {
+        Object.assign(form.workplace, {
+          id: '',
+          label: '',
+          region: '',
+          city: parsed.city,
+          district: '',
+          postalCode: '',
+          address: ''
+        });
+      }
       selectedCompanyAddressId.value = 'custom';
     }
   }
@@ -188,17 +210,25 @@ function applyParsedJobFields(parsed, { overwriteDescription = false } = {}) {
     form.description = parsed.description;
   }
 
+  clearPendingSkillTimers({ flush: true });
   let addedSkills = 0;
   if (Array.isArray(parsed.skills)) {
+    const seen = new Set(form.skills.map((existing) => existing.toLocaleLowerCase('tr-TR')));
     parsed.skills.forEach((skill, idx) => {
-      window.setTimeout(() => {
-        addSkillValue(skill);
-      }, Math.min(idx * 45, 360));
-      if (
-        !form.skills.some((existing) => existing.toLocaleLowerCase('tr-TR') === String(skill).trim().toLocaleLowerCase('tr-TR'))
-      ) {
+      const normalized = String(skill ?? '').trim().replace(/,$/, '').trim();
+      if (!normalized || normalized.length > 100) return;
+      const lower = normalized.toLocaleLowerCase('tr-TR');
+      if (!seen.has(lower)) {
+        seen.add(lower);
         addedSkills += 1;
       }
+      const entry = { skill: normalized, timerId: 0 };
+      entry.timerId = window.setTimeout(() => {
+        const entryIdx = pendingSkillEntries.indexOf(entry);
+        if (entryIdx >= 0) pendingSkillEntries.splice(entryIdx, 1);
+        addSkillValue(entry.skill);
+      }, Math.min(idx * 45, 360));
+      pendingSkillEntries.push(entry);
     });
   }
   return { addedSkills };
@@ -238,7 +268,7 @@ async function analyzeDescription() {
 }
 
 function onDescriptionKeydown(event) {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     analyzeDescription();
   }
@@ -328,6 +358,12 @@ watch(
   { deep: true }
 );
 
+watch(importDrawerOpen, async (open) => {
+  if (!open || typeof window === 'undefined' || window.innerWidth > 960) return;
+  await nextTick();
+  importDrawerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
 async function load() {
   try {
     companyInfo.value = await getMyCompany();
@@ -369,6 +405,7 @@ async function load() {
     form.title = job.title ?? '';
     form.company = companyInfo.value?.name || job.company || '';
     form.salary = job.salary ?? '';
+    form.openings = Math.max(1, Number(job.openings ?? 1));
     form.description = job.description ?? '';
     form.skills = job.skills ?? [];
     form.status = job.status ?? 'open';
@@ -385,7 +422,15 @@ async function load() {
         selectedCompanyAddressId.value = 'custom';
       }
     } else if (job.city) {
-      form.workplace.city = job.city;
+      Object.assign(form.workplace, {
+        id: '',
+        label: '',
+        region: '',
+        city: job.city,
+        district: '',
+        postalCode: '',
+        address: ''
+      });
       selectedCompanyAddressId.value = 'custom';
     }
   } catch (error) {
@@ -408,6 +453,7 @@ async function submit() {
   saving.value = true;
   try {
     if (skillDraft.value.trim()) addSkill();
+    clearPendingSkillTimers({ flush: true });
 
     const workplaceAddress = isRemoteModel.value
       ? { isRemote: true, city: 'Uzaktan' }
@@ -430,6 +476,7 @@ async function submit() {
       workplaceAddress,
       salary: form.salary === '' ? undefined : String(form.salary),
       employmentType: combinedEmploymentType.value || undefined,
+      openings: Math.max(1, Math.min(999, Number(form.openings) || 1)),
       description: form.description || undefined,
       skills: [...new Set(form.skills.map((skill) => skill.trim()).filter(Boolean))],
       ...(isEdit.value ? { status: form.status } : {})
@@ -451,6 +498,16 @@ async function submit() {
 }
 
 onMounted(load);
+
+onBeforeUnmount(() => {
+  clearPendingSkillTimers({ flush: false });
+  if (analyzeBadgeTimer) {
+    window.clearTimeout(analyzeBadgeTimer);
+    analyzeBadgeTimer = null;
+  }
+});
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -459,8 +516,8 @@ onMounted(load);
       <button
         type="button"
         class="btn--icon-plain job-form-back"
-        aria-label="Geri dön"
-        title="Geri dön"
+        :aria-label="t('ui.geri_don_wx9k')"
+        :title="t('ui.geri_don_wx9k')"
         @click="goBack"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -505,7 +562,7 @@ onMounted(load);
               </label>
 
               <div class="field">
-                <span class="field__label">Şirket</span>
+                <span class="field__label">{{ t('ui.sirket_pbd2') }}</span>
                 <div class="locked-company-field" title="İlanlar yalnızca kayıtlı şirketiniz adına yayınlanabilir">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -530,7 +587,7 @@ onMounted(load);
 
             <div class="field-grid">
               <label class="field">
-                <span class="field__label">Aylık maaş <span class="muted small">(opsiyonel)</span></span>
+                <span class="field__label">Aylık maaş <span class="muted small">{{ t('ui.opsiyonel_hg79') }}</span></span>
                 <input
                   v-model="form.salary"
                   class="input"
@@ -540,13 +597,26 @@ onMounted(load);
                 />
               </label>
 
+              <label class="field">
+                <span class="field__label">Alınacak kişi sayısı</span>
+                <input
+                  v-model.number="form.openings"
+                  class="input"
+                  type="number"
+                  min="1"
+                  max="999"
+                  step="1"
+                  placeholder="1"
+                />
+              </label>
+
               <div v-if="isEdit" class="field">
                 <span class="field__label">Durum</span>
                 <SlidingSelect v-model="form.status" :options="statusSelectOptions" aria-label="Durum" />
               </div>
             </div>
 
-            <div class="workplace-collapse" :class="{ 'is-collapsed': isRemoteModel }">
+            <div v-if="!isRemoteModel" class="workplace-collapse">
               <div class="workplace-collapse__inner">
                 <div class="workplace-card">
                   <div class="workplace-card__head">
@@ -596,13 +666,13 @@ onMounted(load);
           </div>
           <div class="panel__body stack">
             <div class="field">
-              <span class="field__label">Açıklama</span>
+              <span class="field__label">{{ t('ui.aciklama_bs7z') }}</span>
               <div class="desc-composer" :class="{ 'is-analyzing': analyzingDescription }">
                 <textarea
                   v-model="form.description"
                   class="desc-composer__input"
                   rows="5"
-                  placeholder="Rol, sorumluluklar ve aranan yetkinlikleri yazın… Enter'a basarak alanları ve yetkinlikleri otomatik analiz edebilirsiniz."
+                  placeholder="Rol, sorumluluklar ve aranan yetkinlikleri yazın… Ctrl+Enter (veya sağ alttaki buton) ile alanları ve yetkinlikleri otomatik analiz edebilirsiniz."
                   @keydown="onDescriptionKeydown"
                 ></textarea>
                 <div class="desc-composer__foot">
@@ -720,7 +790,7 @@ onMounted(load);
       </form>
 
       <Transition name="drawer-slide">
-        <aside v-if="!isEdit && importDrawerOpen" class="job-import-drawer" aria-label="Döküman veya metinden ilan doldur">
+        <aside v-if="!isEdit && importDrawerOpen" ref="importDrawerRef" class="job-import-drawer" aria-label="Döküman veya metinden ilan doldur">
           <div class="panel">
             <div class="panel__head">
               <h3 class="panel__title">Otomatik İlan Doldur</h3>
@@ -739,10 +809,22 @@ onMounted(load);
 
             <div class="panel__body stack">
               <div class="mode" role="tablist" aria-label="İçe aktarma yöntemi">
-                <button type="button" :class="{ 'is-active': importMode === 'file' }" @click="importMode = 'file'">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="importMode === 'file'"
+                  :class="{ 'is-active': importMode === 'file' }"
+                  @click="importMode = 'file'"
+                >
                   Döküman Yükle
                 </button>
-                <button type="button" :class="{ 'is-active': importMode === 'text' }" @click="importMode = 'text'">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="importMode === 'text'"
+                  :class="{ 'is-active': importMode === 'text' }"
+                  @click="importMode = 'text'"
+                >
                   Metin Yapıştır
                 </button>
               </div>
@@ -755,17 +837,15 @@ onMounted(load);
                   hidden
                   @change="onDocFileChange"
                 />
-                <div
+                <button
+                  type="button"
                   class="doc-dropzone"
                   :class="{ 'is-dragover': docDragOver }"
-                  role="button"
-                  tabindex="0"
+                  :disabled="importingDoc"
                   @dragover.prevent="docDragOver = true"
                   @dragleave="docDragOver = false"
                   @drop.prevent="onDocDrop"
                   @click="docInputRef?.click()"
-                  @keydown.enter.prevent="docInputRef?.click()"
-                  @keydown.space.prevent="docInputRef?.click()"
                 >
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -776,15 +856,10 @@ onMounted(load);
                   <strong v-else-if="importedMeta">{{ importedMeta.filename }} yüklendi</strong>
                   <strong v-else>Dosyayı sürükle veya seç</strong>
                   <span class="small muted">PDF, MD, TXT veya DOCX · başlık, konum, maaş ve yetkinlikler otomatik aktarılır</span>
-                  <button
-                    type="button"
-                    class="btn btn--sm btn--primary"
-                    :disabled="importingDoc"
-                    @click.stop="docInputRef?.click()"
-                  >
+                  <span class="btn btn--sm btn--primary" aria-hidden="true">
                     {{ importingDoc ? 'Analiz ediliyor…' : 'Dosya seç' }}
-                  </button>
-                </div>
+                  </span>
+                </button>
               </div>
 
               <div v-else class="stack-sm">
@@ -1152,10 +1227,13 @@ onMounted(load);
 }
 
 .doc-dropzone {
+  width: 100%;
   padding: 20px 16px;
   border-radius: var(--radius-control);
   border: 1.5px dashed var(--line-strong);
   background: var(--surface-2);
+  color: inherit;
+  font: inherit;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1163,6 +1241,11 @@ onMounted(load);
   gap: 8px;
   cursor: pointer;
   transition: border-color 150ms ease, background 150ms ease;
+}
+
+.doc-dropzone:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 .doc-dropzone:hover,

@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from '../stores/auth';
 import { useLocale } from '../composables/useLocale';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
+import { confirmApplyPrivacyDisclosure } from '../composables/useApplyPrivacyPrompt';
 import { useUnitSystem } from '../composables/useUnitSystem';
 import { useViewedJobs } from '../composables/useViewedJobs';
 import { useJobSearchHistory } from '../composables/useJobSearchHistory';
@@ -49,6 +50,8 @@ const researchItems = ref([]);
 const researchMeta = ref({ fields: [], countries: [], types: [] });
 const researchLoading = ref(false);
 const researchLoaded = ref(false);
+const hasLoadedJobsOnce = ref(false);
+const hasLoadedAcademyOnce = ref(false);
 const selectedResearchId = ref(typeof route.query.research === 'string' ? route.query.research : '');
 const savingResearchId = ref('');
 const applyingResearchId = ref('');
@@ -277,13 +280,19 @@ function jobDistance(job) {
   return distanceKm(userLocation.value, coordsForCity(job.city));
 }
 
+const VIRTUAL_CITY_LABELS = new Set(['evden çalışmak', 'uzaktan', 'remote', 'hibrit', 'hybrid']);
+
+function isVirtualCityLabel(value) {
+  return VIRTUAL_CITY_LABELS.has(String(value ?? '').trim().toLocaleLowerCase('tr'));
+}
+
 const cityOptions = computed(() => {
   const set = new Set();
   for (const job of jobs.value) {
     const c = String(job.city ?? '').trim();
-    if (c) set.add(c);
+    if (c && !isVirtualCityLabel(c)) set.add(c);
   }
-  return [...set].sort((a, b) => a.localeCompare(b, 'tr'));
+  return [...set].sort((a, b) => a.localeCompare(b, locale.value || 'tr'));
 });
 
 const companyOptions = computed(() => {
@@ -294,7 +303,7 @@ const companyOptions = computed(() => {
     counts.set(c, (counts.get(c) || 0) + 1);
   }
   return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr'))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], locale.value || 'tr'))
     .slice(0, 8)
     .map(([name]) => name);
 });
@@ -515,8 +524,8 @@ const sortedAcademyItems = computed(() => {
     });
   } else if (researchSortKey.value === 'institution') {
     list.sort((a, b) =>
-      String(a.institution?.name ?? '').localeCompare(String(b.institution?.name ?? ''), 'tr') ||
-      String(a.title ?? '').localeCompare(String(b.title ?? ''), 'tr')
+      String(a.institution?.name ?? '').localeCompare(String(b.institution?.name ?? ''), locale.value || 'tr') ||
+      String(a.title ?? '').localeCompare(String(b.title ?? ''), locale.value || 'tr')
     );
   } else if (researchSortKey.value === 'newest') {
     list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
@@ -603,15 +612,30 @@ const FILTER_OPEN_WIDTHS = {
   researchWorkplace: 162
 };
 
-function measureFilterButtonWidths() {
+let filterMeasureTimer = null;
+
+function measureFilterButtonWidths(forceReset = false) {
+  if (forceReset) {
+    for (const key of Object.keys(filterButtonWidths)) {
+      delete filterButtonWidths[key];
+    }
+  }
   const buttons = filterBarRef.value?.querySelectorAll('[data-measure-key]') ?? [];
   for (const btn of buttons) {
     const key = btn.getAttribute('data-measure-key');
-    if (key && !filterButtonWidths[key]) {
+    if (key && (forceReset || !filterButtonWidths[key])) {
       filterButtonWidths[key] = Math.ceil(btn.getBoundingClientRect().width) + 2;
     }
   }
 }
+
+watch(locale, () => {
+  if (filterMeasureTimer) window.clearTimeout(filterMeasureTimer);
+  filterMeasureTimer = window.setTimeout(() => {
+    filterMeasureTimer = null;
+    nextTick(() => measureFilterButtonWidths(true));
+  }, 60);
+});
 
 function toggleFilterCategory(key, event) {
   if (key === 'city' || key === 'company') {
@@ -816,8 +840,9 @@ watch(
 watch(
   sortedAcademyItems,
   (list) => {
+    if (!hasLoadedAcademyOnce.value || researchLoading.value) return;
     if (!list.length) {
-      if (!researchLoading.value && !researchItems.value.length) {
+      if (!researchItems.value.length) {
         selectedResearchId.value = '';
       }
       return;
@@ -825,15 +850,15 @@ watch(
     if (!list.some((item) => item.id === selectedResearchId.value)) {
       selectedResearchId.value = list[0].id;
     }
-  },
-  { immediate: true }
+  }
 );
 
 watch(
   sortedJobs,
   (list) => {
+    if (!hasLoadedJobsOnce.value || loading.value) return;
     if (!list.length) {
-      if (!loading.value && !jobs.value.length) {
+      if (!jobs.value.length) {
         selectedJobId.value = '';
       }
       return;
@@ -841,8 +866,7 @@ watch(
     if (!list.some((item) => item.id === selectedJobId.value)) {
       selectedJobId.value = list[0].id;
     }
-  },
-  { immediate: true }
+  }
 );
 
 function syncUrlQuery() {
@@ -1019,33 +1043,55 @@ function applicantCountText(job, matchObj) {
   return count === 0 ? 'Henüz başvuru yok' : `${count} başvuru`;
 }
 
+async function copyTextWithFallback(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback.
+    }
+  }
+  const input = document.createElement('input');
+  input.value = text;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } finally {
+    input.remove();
+  }
+  return ok;
+}
+
 async function copyJobLink(job) {
   if (!job?.id) return;
   const resolved = router.resolve({ name: 'jobs', query: { job: job.id } });
   const url = `${window.location.origin}${resolved.href}`;
-  try {
-    await navigator.clipboard.writeText(url);
+  if (await copyTextWithFallback(url)) {
     ElMessage.success('İlan bağlantısı kopyalandı');
-  } catch {
-    const input = document.createElement('input');
-    input.value = url;
-    document.body.appendChild(input);
-    input.select();
-    document.execCommand('copy');
-    input.remove();
-    ElMessage.success('İlan bağlantısı kopyalandı');
+  } else {
+    ElMessage.error('Bağlantı kopyalanamadı');
   }
 }
 
 async function messageEmployer(job) {
   if (!job?.id) return;
+  if (job.source !== 'internal') {
+    ElMessage.info('Harici kaynaklı ilanlarda platform içi mesajlaşma kullanılamaz.');
+    return;
+  }
+  const existing = applicationFor(job.id);
   if (!auth.isAuthenticated) {
     router.push({ name: 'login', query: { redirect: route.fullPath } });
     return;
   }
   if (verifyPromptOpen.value) return;
   if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
-  const existing = applicationFor(job.id);
   router.push({
     name: 'messages',
     query: existing ? { applicationId: existing.id } : { jobId: job.id }
@@ -1078,6 +1124,7 @@ function distanceLabel(job) {
 async function ensureResearchLoaded(force = false) {
   if (researchLoaded.value && !force) return;
   researchLoading.value = true;
+  let loaded = false;
   try {
     const [items, metaData] = await Promise.all([
       listResearchOpportunities({ limit: 100 }),
@@ -1086,19 +1133,29 @@ async function ensureResearchLoaded(force = false) {
     researchItems.value = Array.isArray(items) ? items : [];
     researchMeta.value = metaData || { fields: [], countries: [], types: [] };
     researchLoaded.value = true;
+    hasLoadedAcademyOnce.value = true;
+    loaded = true;
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     researchLoading.value = false;
   }
+  if (loaded) {
+    await nextTick();
+    if (isAcademyScope.value) syncUrlQuery();
+  }
 }
 
-function selectAcademyCard(item) {
+async function selectAcademyCard(item) {
   if (!item?.id) return;
   selectedResearchId.value = item.id;
   researchNoteOpen.value = false;
   researchNote.value = '';
   syncUrlQuery();
+  if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+    await nextTick();
+    detailPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 async function toggleSaveAcademyItem(item) {
@@ -1123,10 +1180,9 @@ async function copyAcademyLink(item) {
   if (!item?.id) return;
   const resolved = router.resolve({ name: 'jobs', query: { scope: 'academy', research: item.id } });
   const url = `${window.location.origin}${resolved.href}`;
-  try {
-    await navigator.clipboard.writeText(url);
+  if (await copyTextWithFallback(url)) {
     ElMessage.success('Fırsat bağlantısı kopyalandı');
-  } catch {
+  } else {
     ElMessage.error('Bağlantı kopyalanamadı');
   }
 }
@@ -1172,28 +1228,36 @@ async function syncSearchJobs() {
 }
 
 async function loadJobs() {
-  syncUrlQuery();
   loading.value = true;
   visibleCount.value = 15;
+  let loaded = false;
   try {
     await syncSearchJobs();
     jobs.value = await listJobs({});
+    hasLoadedJobsOnce.value = true;
+    loaded = true;
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
     loading.value = false;
   }
+  if (loaded) {
+    await nextTick();
+    if (!isAcademyScope.value) syncUrlQuery();
+  }
 }
 
 async function loadRecommended({ silent = false } = {}) {
   if (!auth.isCandidate) return false;
-  syncUrlQuery();
   loading.value = true;
   visibleCount.value = 15;
+  let loaded = false;
   try {
     await syncSearchJobs();
     const result = await getRecommendedJobs({});
     jobs.value = result.jobs;
+    hasLoadedJobsOnce.value = true;
+    loaded = true;
     return true;
   } catch (error) {
     if (!silent) {
@@ -1206,6 +1270,10 @@ async function loadRecommended({ silent = false } = {}) {
     return false;
   } finally {
     loading.value = false;
+    if (loaded) {
+      await nextTick();
+      if (!isAcademyScope.value) syncUrlQuery();
+    }
   }
 }
 
@@ -1328,6 +1396,7 @@ function handleSortKeydown(event) {
 async function apply(job) {
   if (!job?.id || applyingId.value || applicationFor(job.id) || verifyPromptOpen.value) return;
   if (!(await ensureVerifiedEmail('İlana başvurmak'))) return;
+  if (!(await confirmApplyPrivacyDisclosure(job))) return;
   applyingId.value = job.id;
   try {
     const application = await applyToJob(job.id);
@@ -1421,6 +1490,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousedown', handleSortOutside);
   window.removeEventListener('keydown', handleSortKeydown);
   window.removeEventListener('resize', scheduleDetailCardHeight);
+  if (filterMeasureTimer) window.clearTimeout(filterMeasureTimer);
   if (detailResizeObserver) detailResizeObserver.disconnect();
   if (detailHeightRaf) cancelAnimationFrame(detailHeightRaf);
 });
@@ -1447,7 +1517,7 @@ onBeforeUnmount(() => {
       />
 
     <div class="jobs-toolbar">
-      <div ref="filterBarRef" class="jobs-chips" role="tablist" aria-label="Filtre başlıkları">
+      <div ref="filterBarRef" class="jobs-chips" role="toolbar" aria-label="Filtre başlıkları">
         <div
           v-for="cat in filterCategoryHeadings"
           :key="cat.key"
@@ -1458,18 +1528,16 @@ onBeforeUnmount(() => {
               (cat.key === 'city' && citySearchOpen) ||
               (cat.key === 'company' && companySearchOpen)
           }"
-          :style="
-            filterButtonWidths[cat.measureKey || cat.key]
-              ? {
-                  width:
-                    activeFilterCategory === cat.key ||
-                    (cat.key === 'city' && citySearchOpen) ||
-                    (cat.key === 'company' && companySearchOpen)
-                      ? `${FILTER_OPEN_WIDTHS[cat.key] ?? 180}px`
-                      : `${filterButtonWidths[cat.measureKey || cat.key]}px`
-                }
-              : undefined
-          "
+          :style="{
+            minWidth:
+              activeFilterCategory === cat.key ||
+              (cat.key === 'city' && citySearchOpen) ||
+              (cat.key === 'company' && companySearchOpen)
+                ? `${Math.max(FILTER_OPEN_WIDTHS[cat.key] ?? 180, filterButtonWidths[cat.measureKey || cat.key] ?? 0)}px`
+                : filterButtonWidths[cat.measureKey || cat.key]
+                  ? `${filterButtonWidths[cat.measureKey || cat.key]}px`
+                  : undefined
+          }"
         >
           <div
             v-if="cat.key === 'city' && citySearchOpen"
@@ -1493,8 +1561,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="jf-city-inline__clear"
-              aria-label="Kapat"
-              title="Kapat"
+              :aria-label="t('common.close')"
+              :title="t('common.close')"
               @click="closeInlineSearch('city')"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1525,8 +1593,8 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="jf-city-inline__clear"
-              aria-label="Kapat"
-              title="Kapat"
+              :aria-label="t('common.close')"
+              :title="t('common.close')"
               @click="closeInlineSearch('company')"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1571,15 +1639,15 @@ onBeforeUnmount(() => {
             <div v-if="activeFilterCategory === cat.key" class="jf-popover jf-popover--morph" @mousedown.stop @click.stop @mouseleave="resetMenuPill">
               <div class="jf-popover__divider"></div>
 
-              <div v-if="cat.key === 'scope'" class="jf-popover__list sliding-menu">
+              <div v-if="cat.key === 'scope'" class="jf-popover__list sliding-menu" role="radiogroup" :aria-label="t('ui.ilan_turu_1c1c')">
                 <div v-if="menuPill.visible" class="sliding-menu__pill" :style="{ transform: `translateY(${menuPill.top}px)`, height: `${menuPill.height}px` }"></div>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input type="radio" :checked="!isAcademyScope" @change="selectListingScope('jobs')" />
-                  <span>İş İlanları</span>
+                  <input type="radio" name="jobs-scope-popover" :checked="!isAcademyScope" @change="selectListingScope('jobs')" />
+                  <span>{{ t('ui.is_ilanlari_18ph') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input type="radio" :checked="isAcademyScope" @change="selectListingScope('academy')" />
-                  <span>Akademi</span>
+                  <input type="radio" name="jobs-scope-popover" :checked="isAcademyScope" @change="selectListingScope('academy')" />
+                  <span>{{ t('ui.akademi_bt7a') }}</span>
                 </label>
               </div>
 
@@ -1630,7 +1698,7 @@ onBeforeUnmount(() => {
                     :checked="researchFilters.workplaceTypes.includes('on_site')"
                     @change="toggleArrayFilter(researchFilters.workplaceTypes, 'on_site')"
                   />
-                  <span>İş yerinde</span>
+                  <span>{{ t('ui.is_yerinde_4o2j') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1638,26 +1706,26 @@ onBeforeUnmount(() => {
                     :checked="researchFilters.workplaceTypes.includes('remote')"
                     @change="toggleArrayFilter(researchFilters.workplaceTypes, 'remote')"
                   />
-                  <span>Uzaktan</span>
+                  <span>{{ t('ui.uzaktan_schv') }}</span>
                 </label>
               </div>
 
-              <div v-else-if="cat.key === 'date'" class="jf-popover__list sliding-menu">
+              <div v-else-if="cat.key === 'date'" class="jf-popover__list sliding-menu" role="radiogroup" aria-label="Yayın Tarihi">
                 <div v-if="menuPill.visible" class="sliding-menu__pill" :style="{ transform: `translateY(${menuPill.top}px)`, height: `${menuPill.height}px` }"></div>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input v-model="filters.dateRange" type="radio" value="all" />
+                  <input v-model="filters.dateRange" type="radio" name="jobs-date-popover" value="all" />
                   <span>Tüm tarihler</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input v-model="filters.dateRange" type="radio" value="24h" />
+                  <input v-model="filters.dateRange" type="radio" name="jobs-date-popover" value="24h" />
                   <span>Son 24 saat</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input v-model="filters.dateRange" type="radio" value="7d" />
+                  <input v-model="filters.dateRange" type="radio" name="jobs-date-popover" value="7d" />
                   <span>Son 7 gün</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
-                  <input v-model="filters.dateRange" type="radio" value="30d" />
+                  <input v-model="filters.dateRange" type="radio" name="jobs-date-popover" value="30d" />
                   <span>Son 30 gün</span>
                 </label>
               </div>
@@ -1670,7 +1738,7 @@ onBeforeUnmount(() => {
                     :checked="filters.workplaceTypes.includes('on_site')"
                     @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
                   />
-                  <span>İş yerinde</span>
+                  <span>{{ t('ui.is_yerinde_4o2j') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1678,7 +1746,7 @@ onBeforeUnmount(() => {
                     :checked="filters.workplaceTypes.includes('hybrid')"
                     @change="toggleArrayFilter(filters.workplaceTypes, 'hybrid')"
                   />
-                  <span>Hibrit</span>
+                  <span>{{ t('ui.hibrit_zqs6') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1686,7 +1754,7 @@ onBeforeUnmount(() => {
                     :checked="filters.workplaceTypes.includes('remote')"
                     @change="toggleArrayFilter(filters.workplaceTypes, 'remote')"
                   />
-                  <span>Uzaktan</span>
+                  <span>{{ t('ui.uzaktan_schv') }}</span>
                 </label>
               </div>
 
@@ -1734,7 +1802,7 @@ onBeforeUnmount(() => {
                     :checked="filters.employmentTypes.includes('full_time')"
                     @change="toggleArrayFilter(filters.employmentTypes, 'full_time')"
                   />
-                  <span>Tam zamanlı</span>
+                  <span>{{ t('ui.tam_zamanli_taki') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1742,7 +1810,7 @@ onBeforeUnmount(() => {
                     :checked="filters.employmentTypes.includes('part_time')"
                     @change="toggleArrayFilter(filters.employmentTypes, 'part_time')"
                   />
-                  <span>Yarı zamanlı</span>
+                  <span>{{ t('ui.yari_zamanli_rj38') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1750,7 +1818,7 @@ onBeforeUnmount(() => {
                     :checked="filters.employmentTypes.includes('contract')"
                     @change="toggleArrayFilter(filters.employmentTypes, 'contract')"
                   />
-                  <span>Sözleşmeli</span>
+                  <span>{{ t('ui.sozlesmeli_hq36') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1758,7 +1826,7 @@ onBeforeUnmount(() => {
                     :checked="filters.employmentTypes.includes('internship')"
                     @change="toggleArrayFilter(filters.employmentTypes, 'internship')"
                   />
-                  <span>Staj</span>
+                  <span>{{ t('ui.staj_1jgb') }}</span>
                 </label>
                 <label class="jf-choice" @pointerenter="onMenuRowHover">
                   <input
@@ -1766,7 +1834,7 @@ onBeforeUnmount(() => {
                     :checked="filters.employmentTypes.includes('freelance')"
                     @change="toggleArrayFilter(filters.employmentTypes, 'freelance')"
                   />
-                  <span>Freelance</span>
+                  <span>{{ t('ui.freelance_q5uy') }}</span>
                 </label>
               </div>
 
@@ -1804,6 +1872,7 @@ onBeforeUnmount(() => {
             type="button"
             class="jobs-chip jobs-chip--icon"
             :class="{ 'is-active': researchFilters.savedOnly }"
+            :aria-pressed="researchFilters.savedOnly"
             title="Kaydedilenler"
             aria-label="Kaydedilenler"
             @click="researchFilters.savedOnly = !researchFilters.savedOnly"
@@ -1820,6 +1889,7 @@ onBeforeUnmount(() => {
             type="button"
             class="jobs-chip jobs-chip--icon"
             :class="{ 'is-active': activityFilters.includes('saved') }"
+            :aria-pressed="activityFilters.includes('saved')"
             title="Kaydedilenler"
             aria-label="Kaydedilenler"
             @click="toggleArrayFilter(activityFilters, 'saved')"
@@ -1833,6 +1903,7 @@ onBeforeUnmount(() => {
             type="button"
             class="jobs-chip jobs-chip--icon"
             :class="{ 'is-active': activityFilters.includes('viewed') }"
+            :aria-pressed="activityFilters.includes('viewed')"
             title="Görüntülenenler"
             aria-label="Görüntülenenler"
             @click="toggleArrayFilter(activityFilters, 'viewed')"
@@ -1847,6 +1918,7 @@ onBeforeUnmount(() => {
             type="button"
             class="jobs-chip jobs-chip--icon"
             :class="{ 'is-active': activityFilters.includes('cv') }"
+            :aria-pressed="activityFilters.includes('cv')"
             title="CV Oluşturulanlar"
             aria-label="CV Oluşturulanlar"
             @click="toggleArrayFilter(activityFilters, 'cv')"
@@ -1887,8 +1959,8 @@ onBeforeUnmount(() => {
           <span v-if="activeModalFilterCount > 0" class="jobs-chip__count">{{ activeModalFilterCount }}</span>
         </button>
         <template v-if="isAcademyScope && auth.isCandidate">
-          <router-link to="/research/applications" class="jobs-chip">Başvurularım</router-link>
-          <router-link to="/research/profile" class="jobs-chip">Araştırma Profilim</router-link>
+          <router-link to="/research/applications" class="jobs-chip">{{ t('ui.basvurularim_10vk') }}</router-link>
+          <router-link to="/research/profile" class="jobs-chip">{{ t('ui.arastirma_profilim_1elo') }}</router-link>
         </template>
         <router-link v-if="auth.isEmployer" :to="isAcademyScope ? '/employer/research/new' : '/jobs/new'" class="btn btn--sm btn--primary">
           {{ isAcademyScope ? 'Akademik ilan ver' : 'Yeni ilan yayınla' }}
@@ -2179,7 +2251,7 @@ onBeforeUnmount(() => {
                     rel="noopener noreferrer"
                     class="btn btn--ghost"
                   >
-                    Resmi ilanı aç
+                    {{ t('ui.resmi_ilani_ac_18g6') }}
                   </a>
                 </TransitionGroup>
 
@@ -2212,7 +2284,7 @@ onBeforeUnmount(() => {
           <div ref="detailBodyRef" class="jobs-detail-card__body">
             <div ref="detailBodyInnerRef" class="stack">
               <div>
-                <p class="skill-list-label">Fırsat Açıklaması</p>
+                <p class="skill-list-label">{{ t('ui.firsat_aciklamasi_crvi') }}</p>
                 <div class="slot-stage">
                   <Transition name="slot-crossfade">
                     <p :key="selectedAcademyItem.id" class="detail-body" style="white-space: pre-line">
@@ -2223,7 +2295,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div v-if="selectedAcademyItem.institution" class="academy-info-card stack-sm">
-                <p class="skill-list-label" style="margin-bottom: 0">Kurum Hakkında</p>
+                <p class="skill-list-label" style="margin-bottom: 0">{{ t('ui.kurum_hakkinda_e4ht') }}</p>
                 <p class="academy-info-card__title">{{ selectedAcademyItem.institution.name }}</p>
                 <p v-if="selectedAcademyItem.institution.about" class="small muted" style="margin: 0">
                   {{ selectedAcademyItem.institution.about }}
@@ -2240,7 +2312,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div v-if="selectedAcademyItem.lab" class="academy-info-card stack-sm">
-                <p class="skill-list-label" style="margin-bottom: 0">Laboratuvar</p>
+                <p class="skill-list-label" style="margin-bottom: 0">{{ t('ui.laboratuvar_1kdq') }}</p>
                 <p class="academy-info-card__title">
                   {{ selectedAcademyItem.lab.name }}
                   <template v-if="selectedAcademyItem.lab.piName"> · {{ selectedAcademyItem.lab.piName }}</template>
@@ -2411,8 +2483,18 @@ onBeforeUnmount(() => {
                 </TransitionGroup>
 
                 <TransitionGroup name="skill-morph" tag="div" class="jobs-detail-card__actions">
+                  <a
+                    v-if="selectedJob.source !== 'internal' && selectedJob.url"
+                    key="external-apply"
+                    :href="selectedJob.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn--primary"
+                  >
+                    Resmi İlanda Başvur ↗
+                  </a>
                   <button
-                    v-if="auth.isCandidate && (selectedJob.status === 'open' || applicationFor(selectedJob.id))"
+                    v-else-if="auth.isCandidate && (selectedJob.status === 'open' || applicationFor(selectedJob.id))"
                     key="apply-action"
                     type="button"
                     class="btn apply-action-btn"
@@ -2456,7 +2538,7 @@ onBeforeUnmount(() => {
                     Başvurmak için giriş yap
                   </router-link>
                   <button
-                    v-if="auth.isCandidate || !auth.isAuthenticated"
+                    v-if="selectedJob.source === 'internal' && (auth.isCandidate || !auth.isAuthenticated)"
                     key="message"
                     type="button"
                     class="btn btn--ghost"
@@ -2498,10 +2580,10 @@ onBeforeUnmount(() => {
                   <router-link
                     v-if="isOwner(selectedJob)"
                     key="applicants"
-                    :to="{ name: 'job-applicants', params: { id: selectedJob.id } }"
+                    :to="{ name: 'employer-job-detail', params: { id: selectedJob.id } }"
                     class="btn btn--ghost"
                   >
-                    Başvuranlar
+                    İlan &amp; Başvuranlar
                   </router-link>
                 </TransitionGroup>
               </div>
@@ -2560,15 +2642,15 @@ onBeforeUnmount(() => {
     >
       <div class="jobs-filter-modal">
         <div class="jf-section">
-          <h4 class="jf-section__title">İlan Türü</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
+          <h4 class="jf-section__title">{{ t('ui.ilan_turu_1c1c') }}</h4>
+          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid" role="radiogroup" :aria-label="t('ui.ilan_turu_1c1c')">
             <label class="jf-choice">
-              <input type="radio" :checked="!isAcademyScope" @change="selectListingScope('jobs')" />
-              <span>İş İlanları</span>
+              <input type="radio" name="jobs-scope-modal" :checked="!isAcademyScope" @change="selectListingScope('jobs')" />
+              <span>{{ t('ui.is_ilanlari_18ph') }}</span>
             </label>
             <label class="jf-choice">
-              <input type="radio" :checked="isAcademyScope" @change="selectListingScope('academy')" />
-              <span>Akademi</span>
+              <input type="radio" name="jobs-scope-modal" :checked="isAcademyScope" @change="selectListingScope('academy')" />
+              <span>{{ t('ui.akademi_bt7a') }}</span>
             </label>
           </div>
         </div>
@@ -2589,7 +2671,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="researchMeta.fields?.length" class="jf-section">
-            <h4 class="jf-section__title">Alan</h4>
+            <h4 class="jf-section__title">{{ t('ui.alan_17sm') }}</h4>
             <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
               <label v-for="field in researchMeta.fields" :key="field" class="jf-choice">
                 <input
@@ -2603,7 +2685,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="researchMeta.countries?.length" class="jf-section">
-            <h4 class="jf-section__title">Ülke</h4>
+            <h4 class="jf-section__title">{{ t('ui.ulke_3yru') }}</h4>
             <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
               <label v-for="country in researchMeta.countries" :key="country" class="jf-choice">
                 <input
@@ -2617,7 +2699,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="researchMeta.types?.length" class="jf-section">
-            <h4 class="jf-section__title">Tür</h4>
+            <h4 class="jf-section__title">{{ t('ui.tur_1wei') }}</h4>
             <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
               <label v-for="rtype in researchMeta.types" :key="rtype" class="jf-choice">
                 <input
@@ -2639,7 +2721,7 @@ onBeforeUnmount(() => {
                   :checked="researchFilters.workplaceTypes.includes('on_site')"
                   @change="toggleArrayFilter(researchFilters.workplaceTypes, 'on_site')"
                 />
-                <span>İş yerinde</span>
+                <span>{{ t('ui.is_yerinde_4o2j') }}</span>
               </label>
               <label class="jf-choice">
                 <input
@@ -2647,7 +2729,7 @@ onBeforeUnmount(() => {
                   :checked="researchFilters.workplaceTypes.includes('remote')"
                   @change="toggleArrayFilter(researchFilters.workplaceTypes, 'remote')"
                 />
-                <span>Uzaktan</span>
+                <span>{{ t('ui.uzaktan_schv') }}</span>
               </label>
             </div>
           </div>
@@ -2702,21 +2784,21 @@ onBeforeUnmount(() => {
 
         <div class="jf-section">
           <h4 class="jf-section__title">Yayınlanma tarihi</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
+          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid" role="radiogroup" aria-label="Yayınlanma tarihi">
             <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" value="all" />
+              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="all" />
               <span>Tüm tarihler</span>
             </label>
             <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" value="30d" />
+              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="30d" />
               <span>Son 30 gün</span>
             </label>
             <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" value="7d" />
+              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="7d" />
               <span>Son 7 gün</span>
             </label>
             <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" value="24h" />
+              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="24h" />
               <span>Son 24 saat</span>
             </label>
           </div>
@@ -2731,7 +2813,7 @@ onBeforeUnmount(() => {
                 :checked="filters.workplaceTypes.includes('hybrid')"
                 @change="toggleArrayFilter(filters.workplaceTypes, 'hybrid')"
               />
-              <span>Hibrit</span>
+              <span>{{ t('ui.hibrit_zqs6') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2739,7 +2821,7 @@ onBeforeUnmount(() => {
                 :checked="filters.workplaceTypes.includes('on_site')"
                 @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
               />
-              <span>İş yerinde</span>
+              <span>{{ t('ui.is_yerinde_4o2j') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2747,7 +2829,7 @@ onBeforeUnmount(() => {
                 :checked="filters.workplaceTypes.includes('remote')"
                 @change="toggleArrayFilter(filters.workplaceTypes, 'remote')"
               />
-              <span>Uzaktan</span>
+              <span>{{ t('ui.uzaktan_schv') }}</span>
             </label>
           </div>
         </div>
@@ -2799,7 +2881,7 @@ onBeforeUnmount(() => {
                 :checked="filters.employmentTypes.includes('full_time')"
                 @change="toggleArrayFilter(filters.employmentTypes, 'full_time')"
               />
-              <span>Tam zamanlı</span>
+              <span>{{ t('ui.tam_zamanli_taki') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2807,7 +2889,7 @@ onBeforeUnmount(() => {
                 :checked="filters.employmentTypes.includes('part_time')"
                 @change="toggleArrayFilter(filters.employmentTypes, 'part_time')"
               />
-              <span>Yarı zamanlı</span>
+              <span>{{ t('ui.yari_zamanli_rj38') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2815,7 +2897,7 @@ onBeforeUnmount(() => {
                 :checked="filters.employmentTypes.includes('contract')"
                 @change="toggleArrayFilter(filters.employmentTypes, 'contract')"
               />
-              <span>Sözleşmeli</span>
+              <span>{{ t('ui.sozlesmeli_hq36') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2823,7 +2905,7 @@ onBeforeUnmount(() => {
                 :checked="filters.employmentTypes.includes('internship')"
                 @change="toggleArrayFilter(filters.employmentTypes, 'internship')"
               />
-              <span>Staj</span>
+              <span>{{ t('ui.staj_1jgb') }}</span>
             </label>
             <label class="jf-choice">
               <input
@@ -2831,7 +2913,7 @@ onBeforeUnmount(() => {
                 :checked="filters.employmentTypes.includes('freelance')"
                 @change="toggleArrayFilter(filters.employmentTypes, 'freelance')"
               />
-              <span>Freelance</span>
+              <span>{{ t('ui.freelance_q5uy') }}</span>
             </label>
           </div>
         </div>
@@ -2851,7 +2933,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="companyOptions.length" class="jf-section">
-          <h4 class="jf-section__title">Şirket</h4>
+          <h4 class="jf-section__title">{{ t('ui.sirket_pbd2') }}</h4>
           <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
             <label v-for="company in companyOptions" :key="company" class="jf-choice">
               <input
@@ -2884,6 +2966,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   position: relative;
   z-index: 85;
+  min-width: 100%;
   width: 100%;
   justify-content: space-between;
 }
@@ -2908,7 +2991,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   height: 33px;
   flex-shrink: 0;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: min-width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .jf-dropdown.is-open {
@@ -2969,8 +3052,9 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   z-index: 80;
-  width: 100%;
-  min-width: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
   padding: 33px 0 0;
   border-radius: var(--radius-control);
   border: 1px solid var(--line-strong);
@@ -3279,5 +3363,27 @@ onBeforeUnmount(() => {
 
 .btn--icon-only.is-saved {
   color: var(--accent);
+}
+
+.jobs-detail-card__actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.jobs-detail-card__actions .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.jobs-detail-card__actions .btn:not(.btn--icon-only) {
+  height: 36px;
+  padding-inline: 12px;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 520px) {
+  .jobs-detail-card__actions {
+    flex-wrap: wrap;
+  }
 }
 </style>

@@ -1,13 +1,16 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getCompany } from '../api';
+import { useDateFormat } from '../composables/useDateFormat';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { formatDate } = useDateFormat();
 const company = ref(null);
 const loading = ref(true);
 
@@ -23,12 +26,9 @@ async function load() {
   }
 }
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
-}
-
 onMounted(load);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -54,14 +54,14 @@ onMounted(load);
           </div>
         </template>
         <template #actions>
-          <button type="button" class="btn btn--ghost" @click="router.back()">Geri</button>
+          <button type="button" class="btn btn--ghost" @click="router.back()">{{ t('ui.geri_1bhr') }}</button>
         </template>
       </PageHeader>
 
       <div class="stack-lg">
         <section class="panel">
           <div class="panel__head">
-            <h2 class="panel__title">İşyeri hakkında</h2>
+            <h2 class="panel__title">{{ t('ui.isyeri_hakkinda_cgpv') }}</h2>
           </div>
           <div class="panel__body">
             <p v-if="company.about" class="detail-body">{{ company.about }}</p>
