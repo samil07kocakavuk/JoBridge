@@ -1,34 +1,56 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import AcademicApplications from '../components/AcademicApplications.vue';
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { listJobs } from '../api';
+import { getMyCompany, listJobs } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
 import PageHeader from '../components/PageHeader.vue';
-import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const auth = useAuthStore();
-const { formatDate } = useDateFormat();
+const { formatSmartDayLabel } = useDateFormat();
 const jobs = ref([]);
+const companyInfo = ref(null);
 const loading = ref(true);
+const loadError = ref('');
 
 const ownJobs = computed(() => jobs.value.filter((job) => job.employerId === auth.user?.id));
 const openJobs = computed(() => ownJobs.value.filter((job) => job.status === 'open'));
+const savedAddresses = computed(() => companyInfo.value?.addresses ?? []);
+
+function addressLabelForJob(job) {
+  if (savedAddresses.value.length <= 1) return '';
+  if (!job?.city || String(job.city).trim().toLowerCase() === 'uzaktan') return '';
+  const cityKey = String(job.city).trim().toLocaleLowerCase('tr');
+  const match = savedAddresses.value.find(
+    (addr) => String(addr?.city || '').trim().toLocaleLowerCase('tr') === cityKey
+  );
+  return match?.label?.trim() || job.city;
+}
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
-    jobs.value = await listJobs();
+    const [jobsList, company] = await Promise.all([
+      listJobs({ includeClosed: '1' }),
+      getMyCompany().catch(() => null)
+    ]);
+    jobs.value = jobsList;
+    companyInfo.value = company;
   } catch (error) {
-    ElMessage.error(error.message);
+    loadError.value = error?.message || 'İlanlar yüklenemedi.';
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
 }
 
 onMounted(load);
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -47,7 +69,7 @@ onMounted(load);
             <path d="M12 5v14" />
             <path d="M5 12h14" />
           </svg>
-          <span>Yeni ilan</span>
+          <span>{{ t('ui.yeni_ilan_1wq2') }}</span>
         </router-link>
       </template>
     </PageHeader>
@@ -60,7 +82,15 @@ onMounted(load);
 
     <template v-else>
       <EmptyState
-        v-if="!ownJobs.length"
+        v-if="loadError"
+        title="İlanlar yüklenemedi."
+        :text="loadError"
+      >
+        <button type="button" class="btn btn--primary" @click="load">Tekrar dene</button>
+      </EmptyState>
+
+      <EmptyState
+        v-else-if="!ownJobs.length"
         title="Henüz ilanın yok."
         text="Yeni ilan oluşturma sayfasından bilgilerini doldurarak ya da metin/döküman aktararak hemen ilan yayınlayabilirsin."
       >
@@ -77,24 +107,24 @@ onMounted(load);
 
       <div v-else v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
         <router-link
-          v-for="(job, index) in ownJobs"
+          v-for="job in ownJobs"
           :key="job.id"
           :to="{ name: 'employer-job-detail', params: { id: job.id } }"
           class="ledger__row"
         >
-          <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
           <span class="ledger__body">
             <span class="ledger__title">{{ job.title }}</span>
-            <span class="ledger__meta">
-              <span>{{ job.company }}</span>
-              <span>{{ job.city || 'Uzaktan' }}</span>
-              <span>{{ formatDate(job.postedAt) }}</span>
-              <span>{{ job.skills?.length ?? 0 }} yetkinlik</span>
+            <span v-if="job.employmentType || addressLabelForJob(job)" class="ledger__meta">
+              <span v-if="job.employmentType">{{ job.employmentType }}</span>
+              <span v-if="addressLabelForJob(job)">{{ addressLabelForJob(job) }}</span>
             </span>
           </span>
           <span class="ledger__aside">
-            <StatusPill :status="job.status" />
-            <span class="mono small muted">{{ job.employmentType || '—' }}</span>
+            <span class="small muted">{{ formatSmartDayLabel(job.postedAt) }}</span>
+            <span class="job-status-inline" :class="job.status === 'open' ? 'is-open' : 'is-closed'">
+              <span class="job-status-inline__dot" aria-hidden="true"></span>
+              {{ job.status === 'open' ? 'Açık' : 'Kapalı' }}
+            </span>
           </span>
         </router-link>
       </div>

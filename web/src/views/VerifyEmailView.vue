@@ -1,16 +1,19 @@
 <script setup>
 import PageHeader from '../components/PageHeader.vue';
 import EmailVerificationCard from '../components/EmailVerificationCard.vue';
+import { useLocale } from '../composables/useLocale';
+
+const { t } = useLocale();
 </script>
 
 <template>
   <div class="page page--form">
     <PageHeader
-      title="E-posta doğrulama"
-      lead="Kayıt olduğun e-posta adresine gönderilen 6 haneli kodu gir."
+      :title="t('verify.title')"
+      :lead="t('verify.lead')"
     >
       <template #actions>
-        <router-link to="/" class="btn btn--ghost">Masa'ya dön</router-link>
+        <router-link to="/" class="btn btn--ghost">{{ t('verify.backHome') }}</router-link>
       </template>
     </PageHeader>
     <EmailVerificationCard />

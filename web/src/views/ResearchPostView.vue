@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -76,12 +77,14 @@ onMounted(async () => {
     // Prefill is best-effort.
   }
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
   <div class="page page--form">
     <PageHeader>
-      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">Fırsatlara dön</router-link></template>
+      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--ghost">{{ t('ui.firsatlara_don_18u5') }}</router-link></template>
     </PageHeader>
 
     <form class="stack" @submit.prevent="submit">
@@ -111,12 +114,12 @@ onMounted(async () => {
           <div class="field-grid">
             <label class="field"><span class="field__label">Başlık *</span><input v-model="form.title" class="input" required /></label>
             <div class="field"><span class="field__label">Tür *</span>
-              <SlidingSelect v-model="form.type" :options="researchTypeOptions" aria-label="Tür" />
+              <SlidingSelect v-model="form.type" :options="researchTypeOptions" :aria-label="t('ui.tur_1wei')" />
             </div>
             <label class="field"><span class="field__label">Alan *</span><input v-model="form.field" class="input" required /></label>
             <label class="field"><span class="field__label">Son başvuru</span><input v-model="form.deadline" class="input" type="date" /></label>
-            <div class="field"><span class="field__label">Derece</span>
-              <SlidingSelect v-model="form.degreeLevel" :options="degreeLevelOptions" aria-label="Derece" />
+            <div class="field"><span class="field__label">{{ t('ui.derece_xsog') }}</span>
+              <SlidingSelect v-model="form.degreeLevel" :options="degreeLevelOptions" :aria-label="t('ui.derece_xsog')" />
             </div>
             <label class="field"><span class="field__label">Dil</span><input v-model="form.language" class="input" /></label>
             <label class="field"><span class="field__label">Fon / burs</span><input v-model="form.funding" class="input" /></label>

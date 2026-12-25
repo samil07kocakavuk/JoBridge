@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { useLocale } from '../composables/useLocale';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   deleteCompanyLogo,
@@ -9,10 +10,12 @@ import {
   uploadCompanyLogo
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useImageCrop } from '../composables/useImageCrop';
 import { formatAddressByCountry } from '../utils/addressFormat';
 import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
 import SlidingSelect from '../components/SlidingSelect.vue';
 import AddressFields from '../components/AddressFields.vue';
+import ImageCropperModal from '../components/ImageCropperModal.vue';
 
 const auth = useAuthStore();
 
@@ -42,14 +45,23 @@ const editingCard = ref('');
 const savingCard = ref('');
 const resettingProfile = ref(false);
 const logoUploading = ref(false);
-const logoInputRef = ref(null);
-const cropImgRef = ref(null);
-const cropPreviewUrl = ref('');
-const cropLocalObjectUrl = ref('');
-const photoDragOver = ref(false);
-const cropBounds = reactive({ width: 0, height: 0 });
-const crop = reactive({ x: 0, y: 0, size: 160 });
-let cropDragState = null;
+const logoLoadError = ref(false);
+let focusTimer = null;
+
+const logoCrop = useImageCrop({
+  outputSize: 512,
+  outputMimeType: 'image/png',
+  outputFilename: 'company-logo.png',
+  fileTooLargeMessage: 'Logo en fazla 3 MB olabilir',
+  onError: (msg) => ElMessage.error(msg)
+});
+
+watch(
+  () => company.value?.logoUrl,
+  () => {
+    logoLoadError.value = false;
+  }
+);
 
 const heroNameError = ref('');
 const companyNameError = ref('');
@@ -135,132 +147,16 @@ async function openAndScrollTo(card) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const focusable = el.querySelector('input:not([type="hidden"]):not([type="file"]), textarea');
   if (focusable?.focus) {
-    window.setTimeout(() => focusable.focus({ preventScroll: true }), 260);
+    if (focusTimer) window.clearTimeout(focusTimer);
+    focusTimer = window.setTimeout(() => {
+      focusTimer = null;
+      focusable.focus({ preventScroll: true });
+    }, 260);
   }
 }
 
 function resetLogoEditorState() {
-  if (cropLocalObjectUrl.value) {
-    URL.revokeObjectURL(cropLocalObjectUrl.value);
-    cropLocalObjectUrl.value = '';
-  }
-  cropPreviewUrl.value = '';
-  photoDragOver.value = false;
-}
-
-function clampCrop(nextX, nextY, nextSize) {
-  const maxW = cropBounds.width || 280;
-  const maxH = cropBounds.height || 280;
-  const minSize = 64;
-  const maxSize = Math.max(minSize, Math.min(maxW, maxH));
-  const size = Math.min(Math.max(nextSize, minSize), maxSize);
-  const x = Math.min(Math.max(0, nextX), Math.max(0, maxW - size));
-  const y = Math.min(Math.max(0, nextY), Math.max(0, maxH - size));
-  crop.size = size;
-  crop.x = x;
-  crop.y = y;
-}
-
-function onCropImageLoad() {
-  const img = cropImgRef.value;
-  if (!img) return;
-  const width = img.offsetWidth || img.clientWidth;
-  const height = img.offsetHeight || img.clientHeight;
-  if (!width || !height) return;
-  cropBounds.width = width;
-  cropBounds.height = height;
-  const defaultSize = Math.max(64, Math.round(Math.min(width, height) * 0.72));
-  clampCrop(
-    Math.round((width - defaultSize) / 2),
-    Math.round((height - defaultSize) / 2),
-    defaultSize
-  );
-}
-
-function onCropPointerMove(event) {
-  if (!cropDragState) return;
-  const dx = event.clientX - cropDragState.startX;
-  const dy = event.clientY - cropDragState.startY;
-  if (cropDragState.mode === 'move') {
-    clampCrop(cropDragState.origX + dx, cropDragState.origY + dy, cropDragState.origSize);
-  } else if (cropDragState.mode === 'resize') {
-    const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-    clampCrop(cropDragState.origX, cropDragState.origY, cropDragState.origSize + delta);
-  }
-}
-
-function stopCropPointer() {
-  cropDragState = null;
-  window.removeEventListener('pointermove', onCropPointerMove);
-  window.removeEventListener('pointerup', stopCropPointer);
-}
-
-function startCropDrag(event) {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  cropDragState = {
-    mode: 'move',
-    startX: event.clientX,
-    startY: event.clientY,
-    origX: crop.x,
-    origY: crop.y,
-    origSize: crop.size
-  };
-  window.addEventListener('pointermove', onCropPointerMove);
-  window.addEventListener('pointerup', stopCropPointer);
-}
-
-function startCropResize(event) {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  cropDragState = {
-    mode: 'resize',
-    startX: event.clientX,
-    startY: event.clientY,
-    origX: crop.x,
-    origY: crop.y,
-    origSize: crop.size
-  };
-  window.addEventListener('pointermove', onCropPointerMove);
-  window.addEventListener('pointerup', stopCropPointer);
-}
-
-function onCropWheel(event) {
-  if (!cropPreviewUrl.value) return;
-  event.preventDefault();
-  const delta = event.deltaY < 0 ? 12 : -12;
-  const nextSize = crop.size + delta;
-  const diff = nextSize - crop.size;
-  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
-}
-
-function onCropSliderInput(event) {
-  const nextSize = Number(event.target.value);
-  const diff = nextSize - crop.size;
-  clampCrop(crop.x - diff / 2, crop.y - diff / 2, nextSize);
-}
-
-function loadSelectedLogo(file) {
-  if (!file) return;
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    ElMessage.error('JPG, PNG veya WEBP yükle');
-    return;
-  }
-  if (file.size > 3 * 1024 * 1024) {
-    ElMessage.error('Logo en fazla 3 MB olabilir');
-    return;
-  }
-  if (cropLocalObjectUrl.value) URL.revokeObjectURL(cropLocalObjectUrl.value);
-  const objectUrl = URL.createObjectURL(file);
-  cropLocalObjectUrl.value = objectUrl;
-  cropPreviewUrl.value = objectUrl;
-}
-
-function onLogoDrop(event) {
-  photoDragOver.value = false;
-  const file = event.dataTransfer?.files?.[0];
-  if (file) loadSelectedLogo(file);
+  logoCrop.reset();
 }
 
 function fillForm(data) {
@@ -301,10 +197,7 @@ function startEditing(card) {
   heroNameError.value = '';
   companyNameError.value = '';
   if (card === 'logo') {
-    resetLogoEditorState();
-    if (company.value?.logoUrl) {
-      cropPreviewUrl.value = company.value.logoUrl;
-    }
+    logoCrop.reset(company.value?.logoUrl || '');
   }
   editingAddressId.value = '';
   editingCard.value = card;
@@ -521,38 +414,14 @@ async function saveCard(card) {
   }
 }
 
-function onLogoChange(event) {
-  const file = event.target.files?.[0];
-  event.target.value = '';
-  if (!file) return;
-  loadSelectedLogo(file);
-}
-
 async function saveCroppedLogo() {
-  const img = cropImgRef.value;
-  if (!img || !cropPreviewUrl.value) {
+  if (!logoCrop.cropPreviewUrl.value) {
     cancelEditing();
     return;
   }
   logoUploading.value = true;
   try {
-    const scaleX = img.naturalWidth / (cropBounds.width || img.clientWidth || 1);
-    const scaleY = img.naturalHeight / (cropBounds.height || img.clientHeight || 1);
-    const sx = Math.max(0, Math.round(crop.x * scaleX));
-    const sy = Math.max(0, Math.round(crop.y * scaleY));
-    const sWidth = Math.max(1, Math.round(crop.size * scaleX));
-    const sHeight = Math.max(1, Math.round(crop.size * scaleY));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, 512, 512);
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('Görsel kırpılamadı');
-    const croppedFile = new File([blob], 'company-logo.png', { type: 'image/png' });
-
+    const croppedFile = await logoCrop.exportCroppedFile();
     company.value = await uploadCompanyLogo(croppedFile);
     fillForm(company.value);
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
@@ -676,6 +545,15 @@ const completedCount = computed(() => checklist.value.filter((item) => item.done
 const completionPct = computed(() => Math.round((completedCount.value / checklist.value.length) * 100));
 
 onMounted(load);
+
+onBeforeUnmount(() => {
+  if (focusTimer) {
+    window.clearTimeout(focusTimer);
+    focusTimer = null;
+  }
+});
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -694,20 +572,12 @@ onMounted(load);
           class="identity-hero"
           :class="{ 'identity-hero--editing': editingCard === 'heroName' || editingCard === 'logo' }"
         >
-          <input
-            ref="logoInputRef"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            hidden
-            @change="onLogoChange"
-          />
-
           <button
             v-if="editingCard === 'heroName' || editingCard === 'logo'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
-            title="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
+            :title="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -717,74 +587,26 @@ onMounted(load);
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard === 'logo'" class="photo-editor">
-              <div
-                class="photo-editor__stage"
-                :class="{ 'is-drag-over': photoDragOver }"
-                @dragover.prevent="photoDragOver = true"
-                @dragleave="photoDragOver = false"
-                @drop.prevent="onLogoDrop"
-                @wheel="onCropWheel"
-              >
-                <div v-if="cropPreviewUrl" class="photo-editor__canvas-wrap">
-                  <img
-                    ref="cropImgRef"
-                    :src="cropPreviewUrl"
-                    alt="Şirket logosu önizleme"
-                    class="photo-editor__img"
-                    draggable="false"
-                    @load="onCropImageLoad"
-                  />
-                  <div
-                    class="crop-circle"
-                    :style="{
-                      left: `${crop.x}px`,
-                      top: `${crop.y}px`,
-                      width: `${crop.size}px`,
-                      height: `${crop.size}px`
-                    }"
-                    @pointerdown="startCropDrag"
-                  >
-                    <span class="crop-circle__resize" title="Boyutu ayarla" @pointerdown="startCropResize"></span>
-                  </div>
-                </div>
-
-                <button v-else type="button" class="photo-editor__empty" @click="logoInputRef?.click()">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span>Logoyu buraya sürükle veya seç</span>
-                  <small>JPG, PNG, WEBP · maks 3 MB</small>
-                </button>
-              </div>
-
-              <div class="photo-editor__controls">
-                <div class="stack-sm">
-                  <p class="small muted" style="margin: 0">
-                    Kare veya dairesel şirket logosu yükleyerek ilan ve mesajlarda markanı öne çıkar.
-                  </p>
-
-                  <label v-if="cropPreviewUrl" class="field">
-                    <span class="field__label">Daire boyutu</span>
-                    <input
-                      type="range"
-                      class="crop-slider"
-                      :min="64"
-                      :max="Math.max(64, Math.floor(Math.min(cropBounds.width || 240, cropBounds.height || 240)))"
-                      :value="Math.round(crop.size)"
-                      @input="onCropSliderInput"
-                    />
-                  </label>
-                </div>
-
+            <ImageCropperModal
+              v-if="editingCard === 'logo'"
+              :cropper="logoCrop"
+              alt="Şirket logosu önizleme"
+              empty-text="Logoyu buraya sürükle veya seç"
+              empty-hint="JPG, PNG, WEBP · maks 3 MB"
+              :disabled="logoUploading"
+            >
+              <template #controls-top>
+                <p class="small muted" style="margin: 0">
+                  Kare veya dairesel şirket logosu yükleyerek ilan ve mesajlarda markanı öne çıkar.
+                </p>
+              </template>
+              <template #controls-bottom="{ openFilePicker }">
                 <div class="photo-editor__actions">
-                  <button type="button" class="btn btn--sm" :disabled="logoUploading" @click="logoInputRef?.click()">
-                    {{ cropPreviewUrl ? 'Farklı logo seç' : 'Logo seç' }}
+                  <button type="button" class="btn btn--sm" :disabled="logoUploading" @click="openFilePicker">
+                    {{ logoCrop.cropPreviewUrl.value ? 'Farklı logo seç' : 'Logo seç' }}
                   </button>
                   <button
-                    v-if="company?.logoUrl || cropPreviewUrl"
+                    v-if="company?.logoUrl || logoCrop.cropPreviewUrl.value"
                     type="button"
                     class="btn btn--sm btn--danger"
                     :disabled="logoUploading"
@@ -793,9 +615,9 @@ onMounted(load);
                     Logoyu kaldır
                   </button>
                   <div class="card-edit-actions">
-                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                    <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                     <button
-                      v-if="cropPreviewUrl"
+                      v-if="logoCrop.cropPreviewUrl.value && !logoCrop.cropError.value"
                       type="button"
                       class="btn btn--sm btn--accent"
                       :disabled="logoUploading"
@@ -805,8 +627,8 @@ onMounted(load);
                     </button>
                   </div>
                 </div>
-              </div>
-            </div>
+              </template>
+            </ImageCropperModal>
 
             <component
               :is="editingCard === 'heroName' ? 'form' : 'div'"
@@ -819,12 +641,18 @@ onMounted(load);
                   <button
                     type="button"
                     class="profile-avatar-btn"
-                    :class="{ 'is-empty': !company.logoUrl }"
+                    :class="{ 'is-empty': !company.logoUrl || logoLoadError }"
                     title="Şirket logosunu düzenle"
                     aria-label="Şirket logosunu düzenle"
                     @click="startEditing('logo')"
                   >
-                    <img v-if="company.logoUrl" :src="company.logoUrl" alt="Şirket logosu" class="profile-avatar profile-avatar--hero" />
+                    <img
+                      v-if="company.logoUrl && !logoLoadError"
+                      :src="company.logoUrl"
+                      alt="Şirket logosu"
+                      class="profile-avatar profile-avatar--hero"
+                      @error="logoLoadError = true"
+                    />
                     <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <rect x="4" y="2" width="16" height="20" rx="2" />
@@ -885,7 +713,7 @@ onMounted(load);
               </div>
 
               <div v-if="editingCard === 'heroName'" class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'heroName'">
                   {{ savingCard === 'heroName' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -900,7 +728,7 @@ onMounted(load);
             v-if="editingCard === 'identity'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -931,7 +759,7 @@ onMounted(load);
                     <dd>{{ company.name }}</dd>
                   </div>
                   <div v-if="company.industry" class="profile-kv">
-                    <dt>Sektör</dt>
+                    <dt>{{ t('ui.sektor_14w8') }}</dt>
                     <dd>{{ company.industry }}</dd>
                   </div>
                   <div v-if="company.companySize" class="profile-kv">
@@ -970,7 +798,7 @@ onMounted(load);
                   <input v-model="form.tagline" class="input" maxlength="200" placeholder="Geleceğin bulut çözümleri" />
                 </label>
                 <label class="field">
-                  <span class="field__label">Sektör</span>
+                  <span class="field__label">{{ t('ui.sektor_14w8') }}</span>
                   <input v-model="form.industry" class="input" maxlength="120" placeholder="Yazılım, Fintech, E-ticaret..." />
                 </label>
                 <div class="field">
@@ -991,7 +819,7 @@ onMounted(load);
                 </div>
               </div>
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'identity'">
                   {{ savingCard === 'identity' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -1006,7 +834,7 @@ onMounted(load);
             v-if="editingCard === 'about'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1080,7 +908,7 @@ onMounted(load);
                 <textarea v-model="form.about" class="textarea" rows="4" maxlength="4000" placeholder="Şirket kültürü, ekip, ürünler ve çalışma ortamı..."></textarea>
               </label>
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'about'">
                   {{ savingCard === 'about' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -1095,7 +923,7 @@ onMounted(load);
             v-if="editingCard === 'location'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1191,9 +1019,10 @@ onMounted(load);
               </label>
 
               <AddressFields
-                v-model="addressForm"
+                :model-value="addressForm"
                 :disabled="savingCard === 'location'"
                 address-placeholder="Mahalle, cadde, bina ve daire bilgisi…"
+                @update:model-value="(val) => Object.assign(addressForm, val)"
               />
 
               <label v-if="savedAddresses.length > 0" class="check-row">
@@ -1203,7 +1032,7 @@ onMounted(load);
               <p v-else class="form-note" style="margin: 0">İlk eklenen adres varsayılan olarak ana adres kabul edilir.</p>
 
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'location'">
                   {{ savingCard === 'location' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -1218,7 +1047,7 @@ onMounted(load);
             v-if="editingCard === 'contact'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1284,11 +1113,11 @@ onMounted(load);
               >
                 <dl v-if="hasContactInfo" class="profile-kv-grid">
                   <div v-if="company.email" class="profile-kv">
-                    <dt>E-posta</dt>
+                    <dt>{{ t('account.email') }}</dt>
                     <dd>{{ company.email }}</dd>
                   </div>
                   <div v-if="company.phone" class="profile-kv">
-                    <dt>Telefon</dt>
+                    <dt>{{ t('ui.telefon_3w35') }}</dt>
                     <dd>{{ company.phone }}</dd>
                   </div>
                 </dl>
@@ -1303,12 +1132,12 @@ onMounted(load);
                   <input v-model="form.email" class="input" type="email" maxlength="255" placeholder="ik@sirket.com" />
                 </label>
                 <label class="field">
-                  <span class="field__label">Telefon</span>
+                  <span class="field__label">{{ t('ui.telefon_3w35') }}</span>
                   <input v-model="form.phone" class="input" maxlength="40" placeholder="+90 212 ..." />
                 </label>
               </div>
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'contact'">
                   {{ savingCard === 'contact' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -1323,7 +1152,7 @@ onMounted(load);
             v-if="editingCard === 'links'"
             type="button"
             class="panel__edit-btn is-active identity-hero__close"
-            aria-label="Düzenlemeyi kapat"
+            :aria-label="t('ui.duzenlemeyi_kapat_tzbj')"
             @click="cancelEditing"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1335,8 +1164,8 @@ onMounted(load);
             <button
               type="button"
               class="panel__edit-btn"
-              aria-label="Bağlantıları düzenle"
-              title="Bağlantıları düzenle"
+              :aria-label="t('ui.baglantilari_duzenle_68li')"
+              :title="t('ui.baglantilari_duzenle_68li')"
               @click="startEditing('links')"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1365,8 +1194,8 @@ onMounted(load);
             v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
-            aria-label="Bağlantı ekle"
-            title="Bağlantı ekle"
+            :aria-label="t('ui.baglanti_ekle_f87t')"
+            :title="t('ui.baglanti_ekle_f87t')"
             @click="startEditing('links')"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1377,7 +1206,7 @@ onMounted(load);
 
           <div class="identity-hero__body">
             <div v-if="editingCard !== 'links'" class="links-hero__view">
-              <span class="field__label">Bağlantılar</span>
+              <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <div
                 class="section-box"
                 :class="{ 'section-box--clickable': !hasLinksInfo }"
@@ -1417,7 +1246,7 @@ onMounted(load);
               </div>
             </div>
             <form v-else class="stack editing-form" @submit.prevent="saveCard('links')">
-              <span class="field__label">Bağlantılar</span>
+              <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <label class="field">
                 <span class="field__label">Web Sitesi</span>
                 <input v-model="form.website" class="input" type="url" maxlength="500" placeholder="https://sirket.com" />
@@ -1458,7 +1287,7 @@ onMounted(load);
                 </button>
               </div>
               <div class="card-edit-actions">
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">Vazgeç</button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingCard === 'links'">
                   {{ savingCard === 'links' ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -1498,7 +1327,7 @@ onMounted(load);
       <aside class="rail profile-todo-rail" :class="{ 'is-complete': completionPct === 100 }">
         <div class="rail-card">
           <div class="profile-todo-head">
-            <p class="rail-card__label">Şirket profili</p>
+            <p class="rail-card__label">{{ t('ui.sirket_profili_1i7a') }}</p>
             <span class="mono small">{{ completedCount }}/{{ checklist.length }}</span>
           </div>
           <div class="profile-todo-bar" aria-hidden="true">
@@ -1519,6 +1348,7 @@ onMounted(load);
                 </svg>
               </span>
               <span class="profile-todo-label">{{ item.label }}</span>
+              <span v-if="!item.done" class="profile-todo-arrow" aria-hidden="true">→</span>
             </button>
           </div>
         </div>
@@ -1673,9 +1503,10 @@ onMounted(load);
   position: absolute;
   top: 16px;
   right: 20px;
-  opacity: 0;
-  transform: translateX(4px) scale(0.9);
-  pointer-events: none;
+  z-index: 2;
+  opacity: 0.72;
+  transform: none;
+  pointer-events: auto;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
@@ -1690,7 +1521,7 @@ onMounted(load);
 .identity-hero:hover .identity-hero__actions,
 .identity-hero:focus-within .identity-hero__actions {
   opacity: 1;
-  transform: translateX(0) scale(1);
+  transform: none;
   pointer-events: auto;
 }
 
@@ -1964,6 +1795,17 @@ onMounted(load);
   text-decoration: line-through;
 }
 
+.profile-todo-arrow {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  transition: transform 160ms var(--ease);
+}
+
+.profile-todo-item:hover .profile-todo-arrow {
+  transform: translateX(2px);
+}
+
 .profile-avatar-btn {
   position: relative;
   display: block;
@@ -2008,109 +1850,10 @@ onMounted(load);
   transform: scale(1);
 }
 
-.photo-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 18px;
-  align-items: center;
-  padding-right: 42px;
-}
-
 @media (max-width: 680px) {
-  .photo-editor {
-    grid-template-columns: 1fr;
-    padding-right: 0;
-  }
-
   .editing-form {
     padding-right: 0;
   }
-}
-
-.photo-editor__stage {
-  position: relative;
-  min-height: 184px;
-  border-radius: var(--radius-surface);
-  border: 1.5px dashed var(--line-strong);
-  background: var(--surface-2);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.photo-editor__stage.is-drag-over {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.photo-editor__frame {
-  position: relative;
-  display: inline-block;
-  max-width: 100%;
-  max-height: 260px;
-  overflow: hidden;
-  user-select: none;
-  touch-action: none;
-}
-
-.photo-editor__img {
-  display: block;
-  max-width: 100%;
-  max-height: 260px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-}
-
-.crop-circle {
-  position: absolute;
-  border-radius: 50%;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 9999px rgba(9, 13, 22, 0.64);
-  cursor: grab;
-  touch-action: none;
-}
-
-.crop-circle__resize {
-  position: absolute;
-  right: 8%;
-  bottom: 8%;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
-  cursor: nwse-resize;
-}
-
-.photo-editor__empty {
-  width: 100%;
-  height: 100%;
-  min-height: 184px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-2);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 18px;
-  cursor: pointer;
-  text-align: center;
-}
-
-.photo-editor__empty small {
-  color: var(--muted);
-}
-
-.photo-editor__controls {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 14px;
 }
 
 .photo-editor__actions {
@@ -2125,9 +1868,10 @@ onMounted(load);
   padding-top: 0;
 }
 
-.crop-slider {
-  width: 100%;
-  accent-color: var(--accent);
+.pill--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 
 .custom-link-row {

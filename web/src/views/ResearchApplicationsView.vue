@@ -1,16 +1,15 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { listResearchApplications } from '../api';
+import { useDateFormat } from '../composables/useDateFormat';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 
+const { formatDate } = useDateFormat();
 const loading = ref(true);
 const applications = ref([]);
-
-function formatDate(value) {
-  return value ? new Date(value).toLocaleDateString('tr-TR') : '—';
-}
 
 onMounted(async () => {
   try {
@@ -21,12 +20,14 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
   <div class="page">
-    <PageHeader title="Araştırma Başvurularım" lead="Akademik fırsatlara yaptığın başvuruları takip et.">
-      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--primary">Fırsatlara dön</router-link></template>
+    <PageHeader :title="t('ui.arastirma_basvurularim_mixv')" lead="Akademik fırsatlara yaptığın başvuruları takip et.">
+      <template #actions><router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--primary">{{ t('ui.firsatlara_don_18u5') }}</router-link></template>
     </PageHeader>
 
     <div v-if="loading" class="stack-sm">

@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
@@ -14,6 +15,10 @@ import {
 } from '../api';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
+import EmptyState from '../components/EmptyState.vue';
+import { useDateFormat } from '../composables/useDateFormat';
+
+const { formatDateTime } = useDateFormat();
 
 const userRoleFilterOptions = [
   { label: 'Tümü', value: '' },
@@ -44,7 +49,9 @@ const appStatusFilterOptions = [
 ];
 
 const loading = ref(true);
+const loadError = ref('');
 const activeTab = ref('users');
+const tabRefs = ref([]);
 const overview = ref(null);
 const users = ref([]);
 const jobs = ref([]);
@@ -68,14 +75,26 @@ const tabs = [
 ];
 
 function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  return formatDateTime(value);
+}
+
+function applicationStatusTone(status) {
+  if (['shortlisted', 'interview'].includes(status)) return 'pill--success';
+  if (status === 'rejected') return 'pill--danger';
+  if (status === 'applied') return 'pill--info';
+  return 'pill--muted';
+}
+
+function onTabKeydown(event, index) {
+  let nextIdx = -1;
+  if (event.key === 'ArrowRight') nextIdx = (index + 1) % tabs.length;
+  else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + tabs.length) % tabs.length;
+  else if (event.key === 'Home') nextIdx = 0;
+  else if (event.key === 'End') nextIdx = tabs.length - 1;
+  if (nextIdx < 0) return;
+  event.preventDefault();
+  activeTab.value = tabs[nextIdx].id;
+  tabRefs.value[nextIdx]?.focus?.();
 }
 
 function roleLabel(role) {
@@ -111,10 +130,12 @@ async function loadAudit() {
 
 async function loadAll() {
   loading.value = true;
+  loadError.value = '';
   try {
     await Promise.all([loadOverview(), loadUsers(), loadJobs(), loadApplications(), loadAudit()]);
   } catch (error) {
-    ElMessage.error(error.message);
+    loadError.value = error?.message || 'Yönetim verileri yüklenemedi.';
+    ElMessage.error(loadError.value);
   } finally {
     loading.value = false;
   }
@@ -199,16 +220,18 @@ async function removeApplication(application) {
 }
 
 onMounted(loadAll);
+
+const { t } = useLocale();
 </script>
 
 <template>
   <div class="page">
     <PageHeader
-      title="Admin"
+      :title="t('role.admin')"
       lead="Kullanıcı, ilan ve başvuru moderasyonu; kritik işlemler audit log'a yazılır."
     >
       <template #actions>
-        <router-link to="/analytics" class="btn btn--ghost">Analitik</router-link>
+        <router-link to="/analytics" class="btn btn--ghost">{{ t('nav.analytics') }}</router-link>
       </template>
     </PageHeader>
 
@@ -216,6 +239,14 @@ onMounted(loadAll);
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
+
+    <EmptyState
+      v-else-if="loadError"
+      title="Yönetim paneli yüklenemedi."
+      :text="loadError"
+    >
+      <button type="button" class="btn btn--primary" @click="loadAll">Tekrar dene</button>
+    </EmptyState>
 
     <template v-else-if="overview">
       <section class="stats">
@@ -243,18 +274,31 @@ onMounted(loadAll);
 
       <div v-sliding-menu="{ selector: '.admin-tab', activeSelector: '.is-active', radius: '10px' }" class="admin-tabs" role="tablist" aria-label="Admin bölümleri">
         <button
-          v-for="tab in tabs"
+          v-for="(tab, index) in tabs"
+          :id="`admin-tab-${tab.id}`"
           :key="tab.id"
+          :ref="(el) => { if (el) tabRefs[index] = el; }"
           type="button"
+          role="tab"
+          :tabindex="activeTab === tab.id ? 0 : -1"
+          :aria-selected="activeTab === tab.id"
+          :aria-controls="`admin-panel-${tab.id}`"
           class="admin-tab"
           :class="{ 'is-active': activeTab === tab.id }"
           @click="activeTab = tab.id"
+          @keydown="onTabKeydown($event, index)"
         >
           {{ tab.label }}
         </button>
       </div>
 
-      <section v-if="activeTab === 'users'" class="section">
+      <section
+        v-if="activeTab === 'users'"
+        id="admin-panel-users"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="admin-tab-users"
+      >
         <div class="section-head">
           <h2>Kullanıcılar</h2>
           <span class="mono small muted">{{ users.length }} kayıt</span>
@@ -292,7 +336,7 @@ onMounted(loadAll);
                   />
                 </td>
                 <td>
-                  <span class="tag" :class="user.isActive ? 'tag--success' : 'tag--muted'">
+                  <span class="pill" :class="user.isActive ? 'pill--success' : 'pill--muted'">
                     {{ user.isActive ? 'Aktif' : 'Kapalı' }}
                   </span>
                 </td>
@@ -316,7 +360,13 @@ onMounted(loadAll);
         </div>
       </section>
 
-      <section v-else-if="activeTab === 'jobs'" class="section">
+      <section
+        v-else-if="activeTab === 'jobs'"
+        id="admin-panel-jobs"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="admin-tab-jobs"
+      >
         <div class="section-head">
           <h2>İlanlar</h2>
           <span class="mono small muted">{{ jobs.length }} kayıt</span>
@@ -342,7 +392,7 @@ onMounted(loadAll);
                   <span class="table-sub">{{ job.company }} · {{ job.city || '—' }}</span>
                 </td>
                 <td class="mono small">{{ job.source }}</td>
-                <td><span class="tag" :class="job.status === 'open' ? 'tag--success' : 'tag--muted'">{{ job.status }}</span></td>
+                <td><span class="pill" :class="job.status === 'open' ? 'pill--success' : 'pill--muted'">{{ job.status }}</span></td>
                 <td>{{ job.applicationCount }}</td>
                 <td class="mono small">{{ formatDate(job.createdAt) }}</td>
                 <td class="table-actions">
@@ -350,7 +400,7 @@ onMounted(loadAll);
                     {{ job.status === 'open' ? 'Kapat' : 'Aç' }}
                   </button>
                   <button type="button" class="btn btn--sm btn--danger" :disabled="busyId === job.id" @click="removeJob(job)">
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
                 </td>
               </tr>
@@ -359,9 +409,15 @@ onMounted(loadAll);
         </div>
       </section>
 
-      <section v-else-if="activeTab === 'applications'" class="section">
+      <section
+        v-else-if="activeTab === 'applications'"
+        id="admin-panel-applications"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="admin-tab-applications"
+      >
         <div class="section-head">
-          <h2>Başvurular</h2>
+          <h2>{{ t('nav.applications') }}</h2>
           <span class="mono small muted">{{ applications.length }} kayıt</span>
         </div>
         <div class="filter-row">
@@ -377,7 +433,7 @@ onMounted(loadAll);
         </div>
         <div class="data-table-wrap">
           <table class="data-table">
-            <thead><tr><th>Aday</th><th>İlan</th><th>Durum</th><th>Skor</th><th>Teknik</th><th>Tarih</th><th></th></tr></thead>
+            <thead><tr><th>{{ t('role.candidate') }}</th><th>İlan</th><th>Durum</th><th>Skor</th><th>Teknik</th><th>Tarih</th><th></th></tr></thead>
             <tbody>
               <tr v-for="application in applications" :key="application.id">
                 <td>
@@ -385,13 +441,13 @@ onMounted(loadAll);
                   <span class="table-sub">{{ application.candidateEmail }}</span>
                 </td>
                 <td>{{ application.jobTitle }}<span class="table-sub">{{ application.company }}</span></td>
-                <td><span class="tag">{{ application.status }}</span></td>
+                <td><span class="pill" :class="applicationStatusTone(application.status)">{{ application.status }}</span></td>
                 <td>{{ application.matchScore }}</td>
                 <td>{{ application.technicalScore ?? '—' }}</td>
                 <td class="mono small">{{ formatDate(application.appliedAt) }}</td>
                 <td>
                   <button type="button" class="btn btn--sm btn--danger" :disabled="busyId === application.id" @click="removeApplication(application)">
-                    Sil
+                    {{ t('ui.sil_1s52') }}
                   </button>
                 </td>
               </tr>
@@ -400,7 +456,13 @@ onMounted(loadAll);
         </div>
       </section>
 
-      <section v-else class="section">
+      <section
+        v-else
+        id="admin-panel-audit"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="admin-tab-audit"
+      >
         <div class="section-head">
           <h2>Audit log</h2>
           <span class="mono small muted">Son 100 işlem</span>

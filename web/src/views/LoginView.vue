@@ -1,4 +1,5 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -27,12 +28,31 @@ const showConfirmPassword = ref(false);
 const legalOpen = ref(false);
 const legalDoc = ref('kvkk');
 
+function homeRouteForRole(role) {
+  if (role === 'admin') return { name: 'admin' };
+  if (role === 'employer') return { name: 'employer-home' };
+  return { name: 'candidate-home' };
+}
+
+watch(
+  () => [auth.isAuthenticated, auth.user?.role],
+  ([authenticated, role]) => {
+    if (!authenticated || loading.value || route.name !== 'login') return;
+    const redirect = typeof route.query.redirect === 'string' && route.query.redirect ? route.query.redirect : null;
+    router.replace(redirect || homeRouteForRole(role));
+  },
+  { immediate: true }
+);
+
 function openLegal(key) {
   legalDoc.value = key;
   legalOpen.value = true;
 }
 
 onMounted(async () => {
+  if (isRegister.value && form.email.trim().toLowerCase() === readRememberedEmail().trim().toLowerCase()) {
+    form.email = '';
+  }
   if (typeof route.query.google_error === 'string' && route.query.google_error) {
     error.value = route.query.google_error;
   }
@@ -62,14 +82,7 @@ onMounted(async () => {
     if (redirect) {
       router.push(redirect);
     } else {
-      const targetRole = auth.user?.role;
-      router.push(
-        targetRole === 'admin'
-          ? { name: 'admin' }
-          : targetRole === 'employer'
-            ? { name: 'employer-home' }
-            : { name: 'candidate-home' }
-      );
+      router.push(homeRouteForRole(auth.user?.role));
     }
   } catch (requestError) {
     auth.logout();
@@ -114,7 +127,7 @@ function saveRememberState(remember, email) {
 const form = reactive({
   name: '',
   companyName: '',
-  email: readRememberedEmail(),
+  email: mode.value === 'register' ? '' : readRememberedEmail(),
   password: '',
   confirm: '',
   role: 'candidate',
@@ -316,6 +329,16 @@ for (const key of ['name', 'companyName', 'email', 'password', 'confirm', 'accep
 }
 
 watch(
+  () => route.query.mode,
+  (nextMode) => {
+    const target = nextMode === 'register' ? 'register' : 'login';
+    if (mode.value !== target) {
+      switchMode(target);
+    }
+  }
+);
+
+watch(
   () => form.role,
   (role) => {
     if (role !== 'employer') {
@@ -341,6 +364,13 @@ function switchMode(next) {
   error.value = '';
   hasSubmitted.value = false;
   clearFieldErrors();
+  if (next === 'register') {
+    if (form.email.trim().toLowerCase() === readRememberedEmail().trim().toLowerCase()) {
+      form.email = '';
+    }
+  } else if (next === 'login' && !form.email && form.rememberMe) {
+    form.email = readRememberedEmail();
+  }
   form.companyName = '';
   form.password = '';
   form.confirm = '';
@@ -485,7 +515,9 @@ async function submit() {
         companyName: form.role === 'employer' ? form.companyName.trim() || undefined : undefined,
         email: form.email.trim().toLowerCase(),
         password: form.password,
-        role: form.role
+        role: form.role,
+        acceptLegal: Boolean(form.acceptLegal),
+        acceptMarketing: Boolean(form.acceptMarketing)
       });
       ElMessage.success('Hesabınız oluşturuldu');
     } else {
@@ -495,18 +527,11 @@ async function submit() {
       ElMessage.success('Giriş yapıldı');
     }
 
-    const targetRole = auth.user?.role;
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null;
     if (redirect) {
       router.push(redirect);
     } else {
-      router.push(
-        targetRole === 'admin'
-          ? { name: 'admin' }
-          : targetRole === 'employer'
-            ? { name: 'employer-home' }
-            : { name: 'candidate-home' }
-      );
+      router.push(homeRouteForRole(auth.user?.role));
     }
   } catch (requestError) {
     applyServerError(requestError);
@@ -514,6 +539,8 @@ async function submit() {
     loading.value = false;
   }
 }
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -540,8 +567,13 @@ async function submit() {
       </div>
     </aside>
 
-    <main class="login__main">
-      <form class="login__form" novalidate @submit.prevent="submit">
+    <main class="login__main" :class="{ 'login__main--register': isRegister }">
+      <form
+        class="login__form"
+        :class="{ 'login__form--register': isRegister }"
+        novalidate
+        @submit.prevent="submit"
+      >
         <div class="login__form-head">
           <div class="slot-stage login__title-stage">
             <Transition name="slot-crossfade">
@@ -568,10 +600,22 @@ async function submit() {
               role="tablist"
               aria-label="Giriş veya kayıt"
             >
-              <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="!isRegister"
+                :class="{ 'is-active': !isRegister }"
+                @click="switchMode('login')"
+              >
                 Giriş yap
               </button>
-              <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="isRegister"
+                :class="{ 'is-active': isRegister }"
+                @click="switchMode('register')"
+              >
                 Kayıt ol
               </button>
             </div>
@@ -602,8 +646,8 @@ async function submit() {
           </div>
         </div>
 
-        <div class="field" style="margin-bottom: 16px">
-          <label class="field__label" for="login-email">E-posta</label>
+        <div class="field login__email-field">
+          <label class="field__label" for="login-email">{{ t('account.email') }}</label>
           <input
             id="login-email"
             ref="emailInputRef"
@@ -659,7 +703,7 @@ async function submit() {
             >
               <label class="login__remember">
                 <input v-model="form.rememberMe" type="checkbox" />
-                <span>Beni hatırla</span>
+                <span>{{ t('ui.beni_hatirla_1ak0') }}</span>
               </label>
             </div>
           </div>
@@ -676,7 +720,7 @@ async function submit() {
               :inert="!(isForgot && forgotStep === 'reset') || undefined"
             >
               <div class="field">
-                <span class="field__label">6 haneli doğrulama kodu</span>
+                <span class="field__label">{{ t('ui.6_haneli_dogrulama_kodu_q3b3') }}</span>
                 <OtpCodeInput
                   ref="resetOtpRef"
                   v-model="resetCode"
@@ -685,7 +729,7 @@ async function submit() {
                   :stagger-reveal="isForgot && forgotStep === 'reset'"
                   :tab-index="isForgot && forgotStep === 'reset' ? 0 : -1"
                   align="start"
-                  aria-label="6 haneli doğrulama kodu"
+                  :aria-label="t('ui.6_haneli_dogrulama_kodu_q3b3')"
                   @complete="onResetCodeComplete"
                 />
                 <FieldError id="login-reset-code-error" :message="fieldErrors.resetCode" />
@@ -787,7 +831,7 @@ async function submit() {
                       :class="{ 'is-active': form.role === 'candidate' }"
                       @click="form.role = 'candidate'"
                     >
-                      Aday
+                      {{ t('role.candidate') }}
                     </button>
                     <button
                       type="button"
@@ -796,7 +840,7 @@ async function submit() {
                       :class="{ 'is-active': form.role === 'employer' }"
                       @click="form.role = 'employer'"
                     >
-                      İşveren
+                      {{ t('role.employer') }}
                     </button>
                   </div>
                 </div>
@@ -932,7 +976,7 @@ async function submit() {
                 style="margin-right: 14px"
                 @click="resendResetCode"
               >
-                Kodu tekrar gönder
+                {{ t('verify.resendBtn') }}
               </button>
               <button type="button" class="text-link" @click="switchMode('login')">
                 Giriş ekranına dön
@@ -940,7 +984,7 @@ async function submit() {
             </p>
           </div>
 
-          <div v-else key="auth-foot" class="stack" style="margin-top: 16px">
+          <div v-else key="auth-foot" class="stack login__auth-foot">
             <div class="login__divider"><span>veya</span></div>
 
             <GoogleAuthButton
@@ -974,3 +1018,56 @@ async function submit() {
     />
   </div>
 </template>
+
+<style scoped>
+.login__email-field {
+  margin-bottom: 16px;
+}
+
+.login__auth-foot {
+  margin-top: 16px;
+}
+
+.login__main--register {
+  padding-block: 16px;
+}
+
+.login__form--register {
+  padding: 22px 28px;
+}
+
+.login__form--register .login__form-head {
+  margin-bottom: 14px;
+}
+
+.login__form--register .auth-collapse__body {
+  padding-bottom: 10px;
+}
+
+.login__form--register .login__email-field {
+  margin-bottom: 10px;
+}
+
+.login__form--register .stack {
+  gap: 10px;
+}
+
+.login__form--register :deep(.input--lg) {
+  min-height: 40px;
+  padding-block: 8px;
+}
+
+.login__form--register :deep(.consent-group) {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.login__form--register .login__auth-foot {
+  margin-top: 12px;
+  gap: 10px;
+}
+
+.login__form--register .login__foot {
+  margin-top: 12px;
+}
+</style>

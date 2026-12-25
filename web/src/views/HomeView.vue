@@ -1,8 +1,11 @@
 <script setup>
+import { useLocale } from '../composables/useLocale';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
 import { getProfile, listApplications, listJobs } from '../api';
+import { useDateFormat } from '../composables/useDateFormat';
 import StatusPill from '../components/StatusPill.vue';
 import EmptyState from '../components/EmptyState.vue';
 import BrandLogo from '../components/BrandLogo.vue';
@@ -15,11 +18,14 @@ import LandingPlatformMockup from '../components/LandingPlatformMockup.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
+const { formatDate } = useDateFormat();
 
 const loading = ref(false);
+const loadError = ref('');
 const profile = ref(null);
 const applications = ref([]);
 const jobs = ref([]);
+const pillarTabRefs = ref([]);
 const statementSectionRef = ref(null);
 const statementVisible = ref(false);
 
@@ -168,6 +174,18 @@ const activePillar = computed(
   () => platformPillars.find((item) => item.key === activePillarKey.value) ?? platformPillars[0]
 );
 
+function onPillarTabKeydown(event, index) {
+  let nextIdx = -1;
+  if (event.key === 'ArrowRight') nextIdx = (index + 1) % platformPillars.length;
+  else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + platformPillars.length) % platformPillars.length;
+  else if (event.key === 'Home') nextIdx = 0;
+  else if (event.key === 'End') nextIdx = platformPillars.length - 1;
+  if (nextIdx < 0) return;
+  event.preventDefault();
+  activePillarKey.value = platformPillars[nextIdx].key;
+  pillarTabRefs.value[nextIdx]?.focus?.();
+}
+
 const audienceCards = [
   {
     key: 'candidates',
@@ -256,17 +274,16 @@ function setupRevealObserver() {
   if (typeof window === 'undefined') return;
   const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const elements = document.querySelectorAll('.landing__reveal');
+  for (const el of elements) el.classList.add('is-visible');
   if (prefersReduced || !('IntersectionObserver' in window)) {
-    for (const el of elements) el.classList.add('is-visible');
     statementVisible.value = true;
     return;
   }
-  if (!elements.length) return;
+  if (!statementSectionRef.value) return;
   revealObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
           if (entry.target === statementSectionRef.value) {
             statementVisible.value = true;
           }
@@ -274,9 +291,9 @@ function setupRevealObserver() {
         }
       }
     },
-    { threshold: 0.14 }
+    { threshold: 0.01 }
   );
-  for (const el of elements) revealObserver.observe(el);
+  revealObserver.observe(statementSectionRef.value);
 }
 
 const displayName = computed(() => {
@@ -308,24 +325,45 @@ const closedOwnJobs = computed(() => ownJobs.value.filter((job) => job.status ==
 const latestJobs = computed(() => jobs.value.slice(0, 4));
 const recentApplications = computed(() => applications.value.slice(0, 4));
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('tr-TR');
-}
-
 async function loadCandidate() {
-  const [profileResult, applicationResult, jobResult] = await Promise.all([
-    getProfile().catch(() => null),
-    listApplications().catch(() => []),
-    listJobs().catch(() => [])
+  const [profileRes, appRes, jobRes] = await Promise.allSettled([
+    getProfile(),
+    listApplications(),
+    listJobs()
   ]);
-  profile.value = profileResult;
-  applications.value = applicationResult;
-  jobs.value = jobResult;
+  const errors = [];
+  if (profileRes.status === 'fulfilled') profile.value = profileRes.value;
+  else errors.push(profileRes.reason);
+  if (appRes.status === 'fulfilled') applications.value = appRes.value;
+  else errors.push(appRes.reason);
+  if (jobRes.status === 'fulfilled') jobs.value = jobRes.value;
+  else errors.push(jobRes.reason);
+
+  if (errors.length === 3) {
+    throw errors[0];
+  }
+  if (errors.length) {
+    loadError.value = errors[0]?.message || 'Bazı özet veriler yüklenemedi.';
+  }
 }
 
 async function loadEmployer() {
-  jobs.value = await listJobs().catch(() => []);
+  jobs.value = await listJobs();
+}
+
+async function loadDashboard() {
+  if (!auth.isAuthenticated) return;
+  loading.value = true;
+  loadError.value = '';
+  try {
+    if (auth.isCandidate) await loadCandidate();
+    else await loadEmployer();
+  } catch (error) {
+    loadError.value = error?.message || 'Ana sayfa verileri yüklenemedi.';
+    ElMessage.error(loadError.value);
+  } finally {
+    loading.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -336,13 +374,7 @@ onMounted(async () => {
     window.addEventListener('resize', syncCollapsedCategoriesHeight);
     return;
   }
-  loading.value = true;
-  try {
-    if (auth.isCandidate) await loadCandidate();
-    else await loadEmployer();
-  } finally {
-    loading.value = false;
-  }
+  await loadDashboard();
 });
 
 onBeforeUnmount(() => {
@@ -358,6 +390,8 @@ onBeforeUnmount(() => {
     revealObserver = null;
   }
 });
+
+const { t } = useLocale();
 </script>
 
 <template>
@@ -371,7 +405,7 @@ onBeforeUnmount(() => {
         <div class="landing__nav-actions">
           <ThemeToggle />
           <router-link to="/login" class="btn btn--ghost">Giriş yap</router-link>
-          <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--primary">Hemen başla</router-link>
+          <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--primary">{{ t('header.getStarted') }}</router-link>
         </div>
       </div>
     </header>
@@ -394,7 +428,7 @@ onBeforeUnmount(() => {
           <div class="landing__cta">
             <GoogleAuthButton variant="hero" role="candidate" />
             <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--hero-glass">
-              E-posta ile katıl
+              {{ t('ui.e_posta_ile_katil_1wmo') }}
             </router-link>
           </div>
         </div>
@@ -451,14 +485,14 @@ onBeforeUnmount(() => {
     <section class="landing__employer-band landing__reveal">
       <div class="landing__employer-grid">
         <div class="landing__employer-copy">
-          <span class="landing__employer-kicker">İşveren misin?</span>
+          <span class="landing__employer-kicker">{{ t('ui.isveren_misin_1l9a') }}</span>
           <h2>Doğru adayı bulmak yüzlerce CV elemekten ibaret olmasın.</h2>
           <p>
             Şirket profilini dakikalar içinde kur; ilan metnini yazdığında sistem gereken yetkinlikleri ve çalışma modelini otomatik önersin. Başvurular geldikçe adayları uyum skoruna göre sıralayıp doğrudan önüne getiririz.
           </p>
           <div class="landing__employer-actions">
-            <router-link to="/employer-start" class="btn btn--primary">Ücretsiz İlan Aç</router-link>
-            <a href="#platform" class="btn btn--ghost">Nasıl çalıştığını gör</a>
+            <router-link to="/employer-start" class="btn btn--primary">{{ t('ui.ucretsiz_ilan_ac_3ly4') }}</router-link>
+            <a href="#platform" class="btn btn--ghost">{{ t('ui.nasil_calistigini_gor_1964') }}</a>
           </div>
         </div>
 
@@ -466,14 +500,14 @@ onBeforeUnmount(() => {
           <div class="landing__emp-block">
             <div class="landing__emp-block-head">
               <strong>Akıllı İlan Çıkarımı</strong>
-              <span class="landing__emp-badge">JoBot</span>
+              <span class="landing__emp-badge">{{ t('ui.jobot_16p3') }}</span>
             </div>
             <p class="landing__emp-sub">“Backend Node.js ekibimize hibrit takım arkadaşı arıyoruz.”</p>
             <div class="landing__emp-chips">
               <span>Node.js</span>
               <span>PostgreSQL</span>
-              <span>Hibrit</span>
-              <span>Tam zamanlı</span>
+              <span>{{ t('ui.hibrit_zqs6') }}</span>
+              <span>{{ t('ui.tam_zamanli_taki') }}</span>
             </div>
           </div>
 
@@ -514,12 +548,18 @@ onBeforeUnmount(() => {
 
       <div class="landing__pillar-tabs" role="tablist" aria-label="Platform modülleri">
         <button
-          v-for="pillar in platformPillars"
+          v-for="(pillar, idx) in platformPillars"
+          :id="`landing-pillar-tab-${pillar.key}`"
           :key="pillar.key"
+          :ref="(el) => { if (el) pillarTabRefs[idx] = el; }"
           type="button"
+          role="tab"
+          :tabindex="activePillarKey === pillar.key ? 0 : -1"
+          :aria-selected="activePillarKey === pillar.key"
           class="landing__pillar-tab"
           :class="{ 'is-active': activePillarKey === pillar.key }"
           @click="activePillarKey = pillar.key"
+          @keydown="onPillarTabKeydown($event, idx)"
         >
           {{ pillar.tab }}
         </button>
@@ -622,7 +662,7 @@ onBeforeUnmount(() => {
 
     <section id="sss" class="landing__faq landing__reveal">
       <div class="landing__faq-head">
-        <h2>Sık Sorulan Sorular</h2>
+        <h2>{{ t('ui.sik_sorulan_sorular_14do') }}</h2>
       </div>
 
       <div class="landing__faq-list">
@@ -666,13 +706,13 @@ onBeforeUnmount(() => {
           <p>Ücretsiz hesap oluştur, profilini tamamla ve saniyeler içinde ilk eşleşmeni gör.</p>
           <div class="landing__cta">
             <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--hero-light">
-              Hemen başla
+              {{ t('header.getStarted') }}
             </router-link>
           </div>
         </div>
 
         <div class="landing__closing-card landing__closing-card--right" aria-hidden="true">
-          <span class="landing__float-label">Mülakat Takvimi</span>
+          <span class="landing__float-label">{{ t('ui.mulakat_takvimi_1rfx') }}</span>
           <strong>Google Meet</strong>
           <p>Tek tıkla görüşme bağlantısı</p>
         </div>
@@ -693,7 +733,7 @@ onBeforeUnmount(() => {
           <router-link :to="{ name: 'login', query: { mode: 'register' } }">Kayıt Ol</router-link>
           <router-link to="/login">Giriş Yap</router-link>
           <a href="#platform">Platform Mimarisi</a>
-          <a href="#sss">Sık Sorulan Sorular</a>
+          <a href="#sss">{{ t('ui.sik_sorulan_sorular_14do') }}</a>
         </div>
 
         <div class="landing__footer-col">
@@ -735,7 +775,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="hero__actions">
           <router-link to="/profile" class="btn btn--primary">Profilim</router-link>
-          <router-link to="/jobs" class="btn">İlanları keşfet</router-link>
+          <router-link to="/jobs" class="btn">{{ t('help.exploreJobs') }}</router-link>
         </div>
       </div>
       <div class="hero__foot">
@@ -753,12 +793,12 @@ onBeforeUnmount(() => {
       </router-link>
       <router-link to="/jobs" class="workflow-step">
         <span class="workflow-step__index">Adım 2</span>
-        <strong>Uygun ilanları bul</strong>
+        <strong>{{ t('ui.uygun_ilanlari_bul_19m0') }}</strong>
         <small>Açık pozisyonları uyum skoruna göre inceleyin.</small>
       </router-link>
       <router-link to="/applications" class="workflow-step">
         <span class="workflow-step__index">Adım 3</span>
-        <strong>Süreci takip et</strong>
+        <strong>{{ t('ui.sureci_takip_et_1qdz') }}</strong>
         <small>Mülakat, teknik test ve işveren mesajlarını anlık izleyin.</small>
       </router-link>
     </div>
@@ -769,7 +809,20 @@ onBeforeUnmount(() => {
       <div class="skeleton skeleton--row"></div>
     </div>
 
+    <EmptyState
+      v-else-if="loadError && !profile && !applications.length && !jobs.length"
+      title="Ana sayfa verileri yüklenemedi."
+      :text="loadError"
+      style="margin-top: 20px"
+    >
+      <button type="button" class="btn btn--primary" @click="loadDashboard">Tekrar dene</button>
+    </EmptyState>
+
     <template v-else>
+      <div v-if="loadError" class="session-banner" role="status" style="margin: 20px 0 0">
+        <span>{{ loadError }}</span>
+        <button type="button" class="btn btn--sm btn--ghost" @click="loadDashboard">Tekrar dene</button>
+      </div>
       <div class="stats">
         <div class="stat">
           <p class="stat__label">Profil Durumu</p>
@@ -777,19 +830,19 @@ onBeforeUnmount(() => {
           <p class="stat__note">{{ isProfileComplete ? 'Eşleştirme aktif' : 'Profilini tamamla' }}</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Başvurular</p>
+          <p class="stat__label">{{ t('nav.applications') }}</p>
           <p class="stat__value">{{ applications.length }}</p>
-          <p class="stat__note">Toplam başvuru</p>
+          <p class="stat__note">{{ t('ui.toplam_basvuru_pjxk') }}</p>
         </div>
         <div class="stat">
-          <p class="stat__label">Kısa Liste</p>
+          <p class="stat__label">{{ t('ui.kisa_liste_axr7') }}</p>
           <p class="stat__value">{{ shortlistedCount }}</p>
-          <p class="stat__note">Olumlu ilerleyen</p>
+          <p class="stat__note">{{ t('ui.olumlu_ilerleyen_ty6q') }}</p>
         </div>
         <div class="stat">
           <p class="stat__label">Mülakat</p>
           <p class="stat__value">{{ interviewCount }}</p>
-          <p class="stat__note">Planlanan görüşme</p>
+          <p class="stat__note">{{ t('ui.planlanan_gorusme_dfyp') }}</p>
         </div>
       </div>
 
@@ -797,8 +850,8 @@ onBeforeUnmount(() => {
         <div class="stack-lg">
           <section>
             <div class="section__head">
-              <h2 class="section__title">Son Başvurular</h2>
-              <router-link to="/applications" class="text-link small">Tümünü gör</router-link>
+              <h2 class="section__title">{{ t('ui.son_basvurular_oa1s') }}</h2>
+              <router-link to="/applications" class="text-link small">{{ t('ui.tumunu_gor_e1ki') }}</router-link>
             </div>
 
             <div v-if="recentApplications.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
@@ -845,17 +898,17 @@ onBeforeUnmount(() => {
 
             <EmptyState
               v-else
-              title="Henüz başvurunuz yok"
+              :title="t('ui.henuz_basvurunuz_yok_15qi')"
               text="İlanları inceleyin, aktif CV’nizle eşleşin ve ilk başvurunuzu gönderin."
             >
-              <router-link to="/jobs" class="btn btn--primary">İlanlara göz at</router-link>
+              <router-link to="/jobs" class="btn btn--primary">{{ t('ui.ilanlara_goz_at_1jws') }}</router-link>
             </EmptyState>
           </section>
 
           <section>
             <div class="section__head">
-              <h2 class="section__title">Öne Çıkan İlanlar</h2>
-              <router-link to="/jobs" class="text-link small">Tüm ilanlar</router-link>
+              <h2 class="section__title">{{ t('ui.one_cikan_ilanlar_1ass') }}</h2>
+              <router-link to="/jobs" class="text-link small">{{ t('ui.tum_ilanlar_1qec') }}</router-link>
             </div>
 
             <div v-if="latestJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
@@ -880,7 +933,7 @@ onBeforeUnmount(() => {
                 </span>
               </router-link>
             </div>
-            <p v-else class="muted">Henüz ilan bulunmuyor.</p>
+            <p v-else class="muted">{{ t('ui.henuz_ilan_bulunmuyor_b7ia') }}</p>
           </section>
         </div>
 
@@ -915,7 +968,7 @@ onBeforeUnmount(() => {
             <dl class="meta-list">
               <div class="meta-list__row"><dt>Yetkinlik</dt><dd class="mono">{{ profile?.skills?.length ?? 0 }}</dd></div>
               <div class="meta-list__row"><dt>Başvuru</dt><dd class="mono">{{ applications.length }}</dd></div>
-              <div class="meta-list__row"><dt>Kısa Liste</dt><dd class="mono">{{ shortlistedCount }}</dd></div>
+              <div class="meta-list__row"><dt>{{ t('ui.kisa_liste_axr7') }}</dt><dd class="mono">{{ shortlistedCount }}</dd></div>
               <div class="meta-list__row"><dt>Açık İlan</dt><dd class="mono">{{ jobs.length }}</dd></div>
             </dl>
             <router-link to="/profile" class="text-link small" style="display: inline-block; margin-top: 14px">
@@ -968,6 +1021,15 @@ onBeforeUnmount(() => {
       <div class="skeleton skeleton--row"></div>
     </div>
 
+    <EmptyState
+      v-else-if="loadError && !jobs.length"
+      title="İlanlar yüklenemedi."
+      :text="loadError"
+      style="margin-top: 20px"
+    >
+      <button type="button" class="btn btn--primary" @click="loadDashboard">Tekrar dene</button>
+    </EmptyState>
+
     <template v-else>
       <div class="stats stats--three">
         <div class="stat">
@@ -992,7 +1054,7 @@ onBeforeUnmount(() => {
           <section>
             <div class="section__head">
               <h2 class="section__title">İlanlarınız</h2>
-              <router-link to="/jobs/new" class="text-link small">Yeni ilan</router-link>
+              <router-link to="/jobs/new" class="text-link small">{{ t('ui.yeni_ilan_1wq2') }}</router-link>
             </div>
 
             <div v-if="ownJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
@@ -1036,7 +1098,7 @@ onBeforeUnmount(() => {
               Sağ alttaki JoBridge Asistan ile doğal dille ilan açabilir, adayları sıralayabilir ve Meet mülakatı planlayabilirsiniz.
             </p>
             <div class="rail-actions" style="margin-top: 14px">
-              <router-link to="/employer/jobs" class="btn btn--primary btn--sm btn--block">İlanlarım</router-link>
+              <router-link to="/employer/jobs" class="btn btn--primary btn--sm btn--block">{{ t('nav.myJobs') }}</router-link>
               <router-link to="/jobs/new" class="btn btn--sm btn--block">Formla ilan aç</router-link>
             </div>
           </div>
