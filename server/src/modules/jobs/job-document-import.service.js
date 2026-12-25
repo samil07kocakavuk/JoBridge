@@ -162,22 +162,17 @@ function heuristicParseJob(rawText) {
   };
 }
 
-export async function parseJobFromDocument(file) {
-  if (!file?.buffer) {
-    throw new AppError('FILE_REQUIRED', 'Döküman dosyası gerekli (field: file)', 400);
-  }
-
-  const extracted = await extractCvTextFromBuffer(file);
-  const text = cleanLongStr(extracted?.text, MAX_AI_TEXT);
-  if (text.length < 15) {
-    throw new AppError('JOB_TEXT_TOO_SHORT', 'Döküman metni ayrıştırmak için çok kısa', 422);
+export async function parseJobFromText(rawText, meta = {}) {
+  const text = cleanLongStr(rawText, MAX_AI_TEXT);
+  if (text.length < 10) {
+    throw new AppError('JOB_TEXT_TOO_SHORT', 'İlan metni ayrıştırmak için çok kısa', 422);
   }
 
   if (isGeminiConfigured()) {
     try {
       const result = await generateJson({
         system: SYSTEM_PROMPT,
-        prompt: `Aşağıdaki döküman metninden iş ilanı bilgilerini çıkar:\n\n${text}`
+        prompt: `Aşağıdaki ilan metninden yapılandırılmış iş ilanı bilgilerini çıkar:\n\n${text}`
       });
       const aiData = result?.data ?? result ?? {};
       const parsedSkills = cleanSkillList([
@@ -194,8 +189,7 @@ export async function parseJobFromDocument(file) {
         skills: parsedSkills,
         meta: {
           source: 'gemini',
-          format: extracted.format,
-          filename: file.originalname || ''
+          ...meta
         }
       };
     } catch (err) {
@@ -203,8 +197,7 @@ export async function parseJobFromDocument(file) {
         ...heuristicParseJob(text),
         meta: {
           source: 'heuristic',
-          format: extracted.format,
-          filename: file.originalname || '',
+          ...meta,
           fallbackFrom: err?.code ?? 'gemini_error'
         }
       };
@@ -215,8 +208,24 @@ export async function parseJobFromDocument(file) {
     ...heuristicParseJob(text),
     meta: {
       source: 'heuristic',
-      format: extracted.format,
-      filename: file.originalname || ''
+      ...meta
     }
   };
+}
+
+export async function parseJobFromDocument(file) {
+  if (!file?.buffer) {
+    throw new AppError('FILE_REQUIRED', 'Döküman dosyası gerekli (field: file)', 400);
+  }
+
+  const extracted = await extractCvTextFromBuffer(file);
+  const text = cleanLongStr(extracted?.text, MAX_AI_TEXT);
+  if (text.length < 15) {
+    throw new AppError('JOB_TEXT_TOO_SHORT', 'Döküman metni ayrıştırmak için çok kısa', 422);
+  }
+
+  return parseJobFromText(text, {
+    format: extracted.format,
+    filename: file.originalname || ''
+  });
 }

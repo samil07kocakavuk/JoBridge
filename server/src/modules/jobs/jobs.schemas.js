@@ -1,14 +1,31 @@
 import { z } from 'zod';
 
+export const workplaceAddressSchema = z.object({
+  id: z.string().trim().max(80).optional(),
+  label: z.string().trim().max(80).optional().default(''),
+  isRemote: z.boolean().optional().default(false),
+  country: z.string().trim().max(100).optional().default(''),
+  region: z.string().trim().max(100).optional().default(''),
+  city: z.string().trim().max(100).optional().default(''),
+  district: z.string().trim().max(100).optional().default(''),
+  postalCode: z.string().trim().max(30).optional().default(''),
+  address: z.string().trim().max(300).optional().default('')
+});
+
 export const jobCreateSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  company: z.string().trim().min(1).max(200),
+  company: z.string().trim().min(1).max(200).optional(),
   city: z.string().trim().max(100).optional(),
+  workplaceAddress: workplaceAddressSchema.nullable().optional(),
   description: z.string().max(10000).optional(),
   salary: z.string().trim().max(100).optional(),
   employmentType: z.string().trim().max(100).optional(),
   skills: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
   status: z.enum(['open', 'closed']).optional()
+});
+
+export const jobTextParseSchema = z.object({
+  text: z.string().trim().min(10, 'Analiz için daha uzun bir ilan metni yazın').max(50000)
 });
 
 export const jobUpdateSchema = jobCreateSchema.partial();

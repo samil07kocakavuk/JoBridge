@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
   jobCreateSchema,
   jobListQuerySchema,
+  jobTextParseSchema,
   jobUpdateSchema,
   joobleImportSchema,
   joobleSearchSchema,
@@ -16,7 +18,7 @@ import * as applicationsService from '../applications/applications.service.js';
 import * as jobActivitiesService from './job-activities.service.js';
 import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
 import { cvImportUpload } from '../cv/cv.storage.js';
-import { parseJobFromDocument } from './job-document-import.service.js';
+import { parseJobFromDocument, parseJobFromText } from './job-document-import.service.js';
 
 const router = Router();
 
@@ -167,6 +169,7 @@ router.post(
   '/:id/apply',
   requireAuth,
   requireRole('candidate'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = applySchema.parse(req.body ?? {});
     const application = await applicationsService.applyToJob(
@@ -188,6 +191,17 @@ router.get(
       req.params.id
     );
     res.json({ data: applicants });
+  })
+);
+
+router.post(
+  '/parse-text',
+  requireAuth,
+  requireRole('employer'),
+  asyncHandler(async (req, res) => {
+    const input = jobTextParseSchema.parse(req.body ?? {});
+    const parsed = await parseJobFromText(input.text, { mode: 'text' });
+    res.json({ data: parsed });
   })
 );
 
@@ -214,6 +228,7 @@ router.post(
   '/',
   requireAuth,
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = jobCreateSchema.parse(req.body);
     const job = await jobsService.createJob(req.user.sub, input);
@@ -225,6 +240,7 @@ router.patch(
   '/:id',
   requireAuth,
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const patch = jobUpdateSchema.parse(req.body);
     const job = await jobsService.updateJob(req.user.sub, req.params.id, patch);
@@ -236,6 +252,7 @@ router.delete(
   '/:id',
   requireAuth,
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     await jobsService.deleteJob(req.user.sub, req.params.id);
     res.status(204).end();
