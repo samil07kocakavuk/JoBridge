@@ -118,35 +118,148 @@ router.get('/countries', (_req, res) => {
   res.json({ countries: countryListSorted, phoneCodes: phoneCodesSorted });
 });
 
+const countryNameByIso = new Map(allCountries.map((c) => [c.isoCode, c.name]));
+
+const trRegionNames = sortTr(Object.keys(TURKEY_REGIONS));
+const trCityToRegion = new Map();
+for (const [regionName, cities] of Object.entries(TURKEY_REGIONS)) {
+  for (const cityName of cities) {
+    trCityToRegion.set(cityName.toLocaleLowerCase('tr'), { city: cityName, region: regionName });
+  }
+}
+
+const trDistrictToLocations = new Map();
+for (const [cityName, districts] of Object.entries(TURKEY_DISTRICTS)) {
+  const trInfo = trCityToRegion.get(cityName.toLocaleLowerCase('tr'));
+  const regionName = trInfo?.region || '';
+  for (const districtName of districts) {
+    const key = districtName.toLocaleLowerCase('tr');
+    if (!trDistrictToLocations.has(key)) trDistrictToLocations.set(key, []);
+    trDistrictToLocations.get(key).push({
+      district: districtName,
+      city: cityName,
+      region: regionName,
+      country: 'Türkiye'
+    });
+  }
+}
+
+const allTrDistrictNames = sortTr(Object.values(TURKEY_DISTRICTS).flat());
+
+let cachedGlobalRegions = null;
+function getGlobalRegionList() {
+  if (cachedGlobalRegions) return cachedGlobalRegions;
+  const seen = new Set(trRegionNames.map((r) => r.toLocaleLowerCase('tr')));
+  const otherStates = [];
+  for (const state of State.getAllStates()) {
+    const name = String(state.name || '').trim();
+    if (!name) continue;
+    const key = name.toLocaleLowerCase('tr');
+    if (!seen.has(key)) {
+      seen.add(key);
+      otherStates.push(name);
+    }
+  }
+  cachedGlobalRegions = [...trRegionNames, ...sortTr(otherStates)];
+  return cachedGlobalRegions;
+}
+
+function filterTextList(items, q, limit = 150) {
+  const query = String(q || '').trim().toLocaleLowerCase('tr');
+  if (!query) return items.slice(0, limit);
+  const prefix = [];
+  const contains = [];
+  for (const item of items) {
+    const lower = item.toLocaleLowerCase('tr');
+    if (lower.startsWith(query)) {
+      prefix.push(item);
+      if (prefix.length >= limit) break;
+    } else if (lower.includes(query) && contains.length < limit) {
+      contains.push(item);
+    }
+  }
+  return [...prefix, ...contains].slice(0, limit);
+}
+
 router.get('/regions', (req, res) => {
   const country = resolveCountry(req.query.country);
+  const q = String(req.query.q || '').trim();
   if (!country) {
+    const list = filterTextList(getGlobalRegionList(), q, 250);
     return res.json({
-      regions: [],
-      schema: { hasRegion: true, regionLabel: 'Bölge', cityLabel: 'Şehir', hasDistrict: false, districtLabel: '' }
+      regions: list,
+      schema: { hasRegion: true, regionLabel: 'Bölge', cityLabel: 'Şehir', hasDistrict: true, districtLabel: 'İlçe' }
     });
   }
   if (country.isoCode === 'TR') {
-    const regions = sortTr(Object.keys(TURKEY_REGIONS));
-    return res.json({ regions, schema: getLocationSchema('TR', regions.length) });
+    const regions = q ? filterTextList(trRegionNames, q, 50) : trRegionNames;
+    return res.json({ regions, schema: getLocationSchema('TR', trRegionNames.length) });
   }
-  const states = State.getStatesOfCountry(country.isoCode).map((s) => s.name);
-  const sorted = sortTr(states);
+  const states = sortTr(State.getStatesOfCountry(country.isoCode).map((s) => s.name));
   return res.json({
-    regions: sorted,
-    schema: getLocationSchema(country.isoCode, sorted.length)
+    regions: q ? filterTextList(states, q, 250) : states,
+    schema: getLocationSchema(country.isoCode, states.length)
   });
 });
 
 router.get('/cities', (req, res) => {
   const country = resolveCountry(req.query.country);
   const regionName = String(req.query.region || '').trim();
+  const q = String(req.query.q || '').trim();
   if (!country) {
-    return res.json({ cities: [] });
+    if (regionName) {
+      const trRegionKey = Object.keys(TURKEY_REGIONS).find(
+        (r) => r.toLocaleLowerCase('tr') === regionName.toLocaleLowerCase('tr')
+      );
+      if (trRegionKey) {
+        const list = sortTr(TURKEY_REGIONS[trRegionKey]);
+        return res.json({ cities: q ? filterTextList(list, q, 150) : list });
+      }
+      const matchingStates = State.getAllStates().filter(
+        (s) => s.name.toLocaleLowerCase('tr') === regionName.toLocaleLowerCase('tr')
+      );
+      const stateCities = sortTr(
+        matchingStates.flatMap((st) => {
+          const cs = City.getCitiesOfState(st.countryCode, st.isoCode).map((c) => c.name);
+          return cs.length ? cs : [st.name];
+        })
+      );
+      return res.json({ cities: q ? filterTextList(stateCities, q, 150) : stateCities.slice(0, 200) });
+    }
+    const baseCities = sortTr([
+      ...Object.values(TURKEY_REGIONS).flat(),
+      ...FEATURED_CITIES.map((label) => label.split(',')[0].trim())
+    ]);
+    if (!q) {
+      return res.json({ cities: baseCities });
+    }
+    const trMatches = filterTextList(sortTr(Object.values(TURKEY_REGIONS).flat()), q, 100);
+    const seen = new Set(trMatches.map((c) => c.toLocaleLowerCase('tr')));
+    const lowerQ = q.toLocaleLowerCase('tr');
+    const prefix = [];
+    const contains = [];
+    for (const c of City.getAllCities()) {
+      const name = String(c.name || '').trim();
+      if (!name) continue;
+      const lower = name.toLocaleLowerCase('tr');
+      if (seen.has(lower)) continue;
+      if (lower.startsWith(lowerQ)) {
+        seen.add(lower);
+        prefix.push(name);
+        if (prefix.length >= 120) break;
+      } else if (lower.includes(lowerQ) && contains.length < 120) {
+        seen.add(lower);
+        contains.push(name);
+      }
+    }
+    return res.json({ cities: [...trMatches, ...prefix, ...contains].slice(0, 150) });
   }
   if (country.isoCode === 'TR') {
-    const cities = regionName
-      ? TURKEY_REGIONS[regionName] || []
+    const trRegionKey = regionName
+      ? Object.keys(TURKEY_REGIONS).find((r) => r.toLocaleLowerCase('tr') === regionName.toLocaleLowerCase('tr'))
+      : '';
+    const cities = trRegionKey
+      ? TURKEY_REGIONS[trRegionKey] || []
       : Object.values(TURKEY_REGIONS).flat();
     return res.json({ cities: sortTr(cities) });
   }
@@ -156,7 +269,8 @@ router.get('/cities', (req, res) => {
     return res.json({ cities: countryCities.length ? sortTr(countryCities) : [country.name] });
   }
   if (!regionName) {
-    return res.json({ cities: [] });
+    const allCountryCities = sortTr(City.getCitiesOfCountry(country.isoCode).map((c) => c.name));
+    return res.json({ cities: q ? filterTextList(allCountryCities, q, 200) : allCountryCities.slice(0, 300) });
   }
   const matchedState = states.find(
     (s) => s.name.toLocaleLowerCase('tr') === regionName.toLocaleLowerCase('tr')
@@ -171,17 +285,121 @@ router.get('/cities', (req, res) => {
 router.get('/districts', (req, res) => {
   const country = resolveCountry(req.query.country);
   const cityName = String(req.query.city || '').trim();
-  if (!country || !cityName) {
+  const q = String(req.query.q || '').trim();
+  if (!country) {
+    if (cityName) {
+      const trCityKey = Object.keys(TURKEY_DISTRICTS).find(
+        (c) => c.toLocaleLowerCase('tr') === cityName.toLocaleLowerCase('tr')
+      );
+      if (trCityKey) {
+        const list = sortTr(TURKEY_DISTRICTS[trCityKey]);
+        return res.json({ districts: q ? filterTextList(list, q, 150) : list });
+      }
+      return res.json({ districts: [] });
+    }
+    return res.json({ districts: filterTextList(allTrDistrictNames, q, 150) });
+  }
+  if (!cityName) {
+    if (country.isoCode === 'TR') {
+      return res.json({ districts: filterTextList(allTrDistrictNames, q, 150) });
+    }
     return res.json({ districts: [] });
   }
   if (country.isoCode === 'TR') {
-    const districts = TURKEY_DISTRICTS[cityName] || [];
+    const trCityKey = Object.keys(TURKEY_DISTRICTS).find(
+      (c) => c.toLocaleLowerCase('tr') === cityName.toLocaleLowerCase('tr')
+    );
+    const districts = trCityKey ? TURKEY_DISTRICTS[trCityKey] || [] : [];
     return res.json({ districts: sortTr(districts) });
   }
   return res.json({ districts: [] });
 });
 
-const countryNameByIso = new Map(allCountries.map((c) => [c.isoCode, c.name]));
+router.get('/resolve', (req, res) => {
+  const countryParam = String(req.query.country || '').trim();
+  const regionParam = String(req.query.region || '').trim();
+  const cityParam = String(req.query.city || '').trim();
+  const districtParam = String(req.query.district || '').trim();
+
+  let countryObj = resolveCountry(countryParam);
+  let country = countryObj?.name || countryParam;
+  let region = regionParam;
+  let city = cityParam;
+  const district = districtParam;
+
+  if (district && !city) {
+    const matches = trDistrictToLocations.get(district.toLocaleLowerCase('tr')) || [];
+    const filtered = matches.filter((m) =>
+      (!countryObj || countryObj.isoCode === 'TR') &&
+      (!region || m.region.toLocaleLowerCase('tr') === region.toLocaleLowerCase('tr'))
+    );
+    if (filtered.length === 1) {
+      countryObj = resolveCountry('TR');
+      country = 'Türkiye';
+      region = filtered[0].region;
+      city = filtered[0].city;
+    }
+  }
+
+  if (city && (!countryObj || !region)) {
+    const trInfo = trCityToRegion.get(city.toLocaleLowerCase('tr'));
+    if (trInfo && (!countryObj || countryObj.isoCode === 'TR')) {
+      countryObj = resolveCountry('TR');
+      country = 'Türkiye';
+      city = trInfo.city;
+      if (!region) region = trInfo.region;
+    } else {
+      const lowerCity = city.toLocaleLowerCase('tr');
+      const cityMatches = City.getAllCities().filter((c) => {
+        if (String(c.name || '').trim().toLocaleLowerCase('tr') !== lowerCity) return false;
+        if (countryObj && c.countryCode !== countryObj.isoCode) return false;
+        return true;
+      });
+      const distinctCountries = [...new Set(cityMatches.map((c) => c.countryCode))];
+      if (distinctCountries.length === 1) {
+        const matchedCode = distinctCountries[0];
+        countryObj = resolveCountry(matchedCode);
+        country = countryObj?.name || country;
+        const distinctStates = [...new Set(cityMatches.map((c) => c.stateCode).filter(Boolean))];
+        if (!region && distinctStates.length === 1) {
+          const st = State.getStateByCodeAndCountry(distinctStates[0], matchedCode);
+          if (st?.name) region = st.name;
+        }
+      }
+    }
+  }
+
+  if (region && !countryObj) {
+    const trRegionKey = trRegionNames.find((r) => r.toLocaleLowerCase('tr') === region.toLocaleLowerCase('tr'));
+    if (trRegionKey) {
+      countryObj = resolveCountry('TR');
+      country = 'Türkiye';
+      region = trRegionKey;
+    } else {
+      const lowerReg = region.toLocaleLowerCase('tr');
+      const stateMatches = State.getAllStates().filter(
+        (s) => String(s.name || '').trim().toLocaleLowerCase('tr') === lowerReg
+      );
+      const distinctCountries = [...new Set(stateMatches.map((s) => s.countryCode))];
+      if (distinctCountries.length === 1) {
+        countryObj = resolveCountry(distinctCountries[0]);
+        country = countryObj?.name || country;
+        region = stateMatches[0].name;
+      }
+    }
+  }
+
+  let schema = { hasRegion: true, regionLabel: 'Bölge', cityLabel: 'Şehir', hasDistrict: false, districtLabel: '' };
+  if (countryObj) {
+    const stateCount = countryObj.isoCode === 'TR'
+      ? trRegionNames.length
+      : State.getStatesOfCountry(countryObj.isoCode).length;
+    schema = getLocationSchema(countryObj.isoCode, stateCount);
+  }
+
+  return res.json({ country, region, city, district, schema });
+});
+
 const FEATURED_CITIES = [
   'İstanbul, Türkiye',
   'Ankara, Türkiye',

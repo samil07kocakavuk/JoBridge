@@ -4,6 +4,20 @@ import { joobleFixtures } from './jooble.fixtures.js';
 
 const cache = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 200;
+
+function pruneCache(now = Date.now()) {
+  for (const [key, entry] of cache.entries()) {
+    if (!entry || entry.expiresAt <= now) {
+      cache.delete(key);
+    }
+  }
+  while (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 export function getJoobleStatus() {
   return {
@@ -28,9 +42,13 @@ export async function searchJooble({ keywords = '', location = '', page = 1, res
   }
 
   const cacheKey = `${keywords}|${location}|${page}|${resultOnPage}`;
+  const now = Date.now();
   const cached = cache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return { ...cached.data, cached: true };
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return { ...cached.data, cached: true };
+    }
+    cache.delete(cacheKey);
   }
 
   let response;
@@ -68,6 +86,8 @@ export async function searchJooble({ keywords = '', location = '', page = 1, res
     jobs: Array.isArray(data.jobs) ? data.jobs : []
   };
 
+  cache.delete(cacheKey);
+  pruneCache(Date.now());
   cache.set(cacheKey, { data: result, expiresAt: Date.now() + CACHE_TTL_MS });
   return { ...result, cached: false };
 }

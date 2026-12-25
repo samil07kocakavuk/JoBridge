@@ -25,7 +25,9 @@ function formatMonthRange(start, end, isCurrent) {
 
 function drawSectionHeading(doc, title) {
   doc.moveDown(0.55);
-  const y = doc.y;
+  if (doc.y > doc.page.height - doc.page.margins.bottom - 48) {
+    doc.addPage();
+  }
   doc.font('BodyBold').fontSize(10.5).fillColor('#111827').text(title.toLocaleUpperCase('tr'), {
     paragraphGap: 2
   });
@@ -37,9 +39,6 @@ function drawSectionHeading(doc, title) {
     .strokeColor('#CBD5E1')
     .stroke();
   doc.y = lineY + 6;
-  if (y > doc.page.height - doc.page.margins.bottom - 40) {
-    doc.addPage();
-  }
 }
 
 export function renderAtsCvPdfBuffer(atsCv) {

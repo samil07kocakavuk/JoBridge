@@ -1,27 +1,7 @@
 import path from 'node:path';
 import { pool } from '../../db.js';
-
-function parseJson(value, fallback) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return fallback;
-    }
-  }
-  return value;
-}
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function toSqlDate(value) {
-  if (!value) return null;
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
+import { AppError } from '../../lib/errors.js';
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 
 function rowToApplication(row) {
   return {
@@ -50,31 +30,45 @@ function rowToApplication(row) {
 }
 
 async function create(application) {
-  await pool.execute(
-    'CALL sp_apply_to_job(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [
-      application.id,
-      application.candidateId,
-      application.candidateEmail ?? null,
-      application.candidateName ?? null,
-      application.jobId,
-      application.cvId,
-      application.status,
-      application.matchScore,
-      JSON.stringify(application.matchComponents ?? {}),
-      JSON.stringify(application.matchedSkills ?? []),
-      JSON.stringify(application.missingSkills ?? []),
-      application.modelVersion,
-      toSqlDate(application.appliedAt),
-      toSqlDate(application.updatedAt)
-    ]
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      'CALL sp_apply_to_job(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        application.id,
+        application.candidateId,
+        application.candidateEmail ?? null,
+        application.candidateName ?? null,
+        application.jobId,
+        application.cvId,
+        application.status,
+        application.matchScore,
+        JSON.stringify(application.matchComponents ?? {}),
+        JSON.stringify(application.matchedSkills ?? []),
+        JSON.stringify(application.missingSkills ?? []),
+        application.modelVersion,
+        toSqlDate(application.appliedAt),
+        toSqlDate(application.updatedAt)
+      ]
+    );
 
-  if (application.cvSnapshot) {
-    await pool.execute('UPDATE applications SET cv_snapshot = ? WHERE id = ?', [
-      JSON.stringify(application.cvSnapshot),
-      application.id
-    ]);
+    if (application.cvSnapshot) {
+      await connection.execute('UPDATE applications SET cv_snapshot = ? WHERE id = ?', [
+        JSON.stringify(application.cvSnapshot),
+        application.id
+      ]);
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    if (error?.sqlMessage === 'ALREADY_APPLIED' || error?.code === 'ER_DUP_ENTRY') {
+      throw new AppError('ALREADY_APPLIED', 'Bu ilana zaten başvurdunuz', 409);
+    }
+    throw error;
+  } finally {
+    connection.release();
   }
 
   return findById(application.id);
@@ -95,7 +89,7 @@ async function findByCandidateJob(candidateId, jobId) {
 
 async function listByCandidate(candidateId) {
   const [rows] = await pool.execute(
-    'SELECT * FROM applications WHERE candidate_id = ? AND deleted_at IS NULL ORDER BY applied_at DESC',
+    'SELECT * FROM applications WHERE candidate_id = ? ORDER BY applied_at DESC',
     [candidateId]
   );
   return rows.map(rowToApplication);
@@ -196,8 +190,8 @@ async function listByJob(jobId) {
   return rows.map(rowToApplication);
 }
 
-async function appendHistory(applicationId, fromStatus, toStatus, changedBy, changedAt) {
-  await pool.execute(
+async function appendHistory(connection, applicationId, fromStatus, toStatus, changedBy, changedAt) {
+  await connection.execute(
     `INSERT INTO application_status_history
        (application_id, from_status, to_status, changed_by, changed_at)
      VALUES (?, ?, ?, ?, ?)`,
@@ -206,27 +200,48 @@ async function appendHistory(applicationId, fromStatus, toStatus, changedBy, cha
 }
 
 async function update(id, patch) {
-  const current = await findById(id);
-  if (!current) return null;
-
   if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
-    const changedAt = toSqlDate(patch.updatedAt ?? new Date().toISOString());
-    await pool.execute('CALL sp_set_application_status(?, ?, ?)', [
-      id,
-      patch.status,
-      changedAt
-    ]);
-    if (current.status !== patch.status) {
-      await appendHistory(id, current.status, patch.status, patch.changedBy, changedAt);
-    }
-    if (patch.status === 'rejected') {
-      const reason = patch.rejectionReason == null ? null : String(patch.rejectionReason).trim() || null;
-      await pool.execute('UPDATE applications SET rejection_reason = ? WHERE id = ?', [reason, id]);
-    } else if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
-      await pool.execute('UPDATE applications SET rejection_reason = NULL WHERE id = ?', [id]);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        'SELECT * FROM applications WHERE id = ? LIMIT 1 FOR UPDATE',
+        [id]
+      );
+      const current = rows[0] ? rowToApplication(rows[0]) : null;
+      if (!current) {
+        await connection.rollback();
+        return null;
+      }
+
+      const changedAt = toSqlDate(patch.updatedAt ?? new Date().toISOString());
+      await connection.execute('CALL sp_set_application_status(?, ?, ?)', [
+        id,
+        patch.status,
+        changedAt
+      ]);
+      if (current.status !== patch.status) {
+        await appendHistory(connection, id, current.status, patch.status, patch.changedBy, changedAt);
+      }
+      if (patch.status === 'rejected') {
+        const reason = patch.rejectionReason == null ? null : String(patch.rejectionReason).trim() || null;
+        await connection.execute('UPDATE applications SET rejection_reason = ? WHERE id = ?', [reason, id]);
+      } else {
+        await connection.execute('UPDATE applications SET rejection_reason = NULL WHERE id = ?', [id]);
+      }
+
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
     }
     return findById(id);
   }
+
+  const current = await findById(id);
+  if (!current) return null;
 
   if (Object.prototype.hasOwnProperty.call(patch, 'updatedAt')) {
     await pool.execute('UPDATE applications SET updated_at = ? WHERE id = ?', [

@@ -92,12 +92,19 @@ function cvSummary(cv) {
 
 export async function previewMatch(candidateId, jobId, cvId) {
   const job = await getJobOrThrow(jobId);
-  const cv = await resolveCv(candidateId, cvId);
-  const match = computeMatch(cv, job);
+  const [cv, profile] = await Promise.all([
+    resolveCv(candidateId, cvId),
+    profileService.getProfile(candidateId)
+  ]);
+  const scoringProfile = hasProfileContent(profile)
+    ? buildAtsCvFromProfile(profile)
+    : cv;
+  const match = computeMatch(scoringProfile, job);
   const existingApps = await applicationsRepository.listByJob(jobId);
   const totalApplicants = existingApps.length;
   const mine = existingApps.find((app) => app.candidateId === candidateId);
-  const targetScore = mine ? Number(mine.matchScore ?? match.score) : match.score;
+  const myExisting = mine ?? (await applicationsRepository.findByCandidateJob(candidateId, jobId));
+  const targetScore = myExisting ? Number(myExisting.matchScore ?? match.score) : match.score;
   const rank = totalApplicants
     ? existingApps.filter((app) => Number(app.matchScore ?? 0) > targetScore).length + 1
     : 1;
@@ -106,10 +113,10 @@ export async function previewMatch(candidateId, jobId, cvId) {
     jobId: job.id,
     jobTitle: job.title,
     cvId: cv.id,
-    cvTitle: cv.title,
+    cvTitle: scoringProfile.title || cv.title,
     totalApplicants,
     rank,
-    isApplied: Boolean(mine),
+    isApplied: Boolean(myExisting),
     ...match
   };
 }
@@ -120,12 +127,27 @@ export async function applyToJob(user, jobId, cvId) {
     throw new AppError('OWN_JOB', 'Kendi ilanına başvuramazsın', 409);
   }
 
+  if (job.source && job.source !== 'internal') {
+    throw new AppError(
+      'EXTERNAL_JOB_APPLY_UNSUPPORTED',
+      'Harici kaynaklı ilanlara yalnızca ilanın resmi bağlantısı üzerinden başvurulabilir.',
+      400
+    );
+  }
+
   if (job.status === 'closed') {
     throw new AppError('JOB_CLOSED', 'Bu ilan başvuruya kapalı', 400);
   }
 
   const existing = await applicationsRepository.findByCandidateJob(user.sub, jobId);
   if (existing) {
+    if (existing.status === 'rejected') {
+      throw new AppError(
+        'ALREADY_APPLIED',
+        'Bu ilana yaptığınız başvuru reddedildi; tekrar başvuramazsınız',
+        409
+      );
+    }
     throw new AppError('ALREADY_APPLIED', 'Bu ilana zaten başvurdunuz', 409);
   }
 
@@ -133,11 +155,13 @@ export async function applyToJob(user, jobId, cvId) {
     resolveCv(user.sub, cvId, { requireContent: true }),
     profileService.getProfile(user.sub)
   ]);
+  const candidateName = profile?.name || user.name || null;
+  const candidateEmail = profile?.email || user.email || null;
   const baseSnapshot = hasProfileContent(profile)
     ? buildAtsCvFromProfile(profile)
     : buildAtsCvFromProfile({
-        name: user.name || user.email || 'Aday',
-        email: user.email || '',
+        name: candidateName || candidateEmail || 'Aday',
+        email: candidateEmail || '',
         headline: cv.headline || '',
         summary: cv.summary || '',
         skills: cv.skills ?? [],
@@ -162,8 +186,8 @@ export async function applyToJob(user, jobId, cvId) {
   const application = {
     id: crypto.randomUUID(),
     candidateId: user.sub,
-    candidateEmail: user.email ?? null,
-    candidateName: user.name ?? null,
+    candidateEmail,
+    candidateName,
     jobId: job.id,
     cvId: cv.id,
     status: 'applied',
@@ -185,7 +209,7 @@ export async function applyToJob(user, jobId, cvId) {
       userId: job.employerId,
       type: 'application',
       title: 'Yeni başvuru',
-      body: `${user.name || user.email || 'Aday'} — ${job.title}`,
+      body: `${candidateName || candidateEmail || 'Aday'} — ${job.title}`,
       link: `/jobs/${job.id}/applicants`
     });
   }
@@ -275,13 +299,17 @@ function defaultInterviewWindow() {
 
 export async function updateApplicationStatus(employerId, id, status, interviewInput, rejectionReason = null) {
   const application = await applicationsRepository.findById(id);
-  if (!application) {
+  if (!application || application.deletedAt) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
 
   const job = await getJobOrThrow(application.jobId);
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
   }
 
   let scheduledInterview = null;
@@ -348,6 +376,7 @@ export async function updateApplicationStatus(employerId, id, status, interviewI
 
   if (updated) {
     const labels = {
+      reviewing: 'İnceleniyor',
       shortlisted: 'Kısa liste',
       rejected: 'Reddedildi',
       interview: 'Mülakat'
@@ -375,6 +404,12 @@ export async function withdrawApplication(candidateId, id) {
   if (!application || application.candidateId !== candidateId) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
+  if (application.status === 'rejected') {
+    throw new AppError('APPLICATION_REJECTED', 'Reddedilen başvuru geri çekilemez', 400);
+  }
+  if (application.status === 'withdrawn') {
+    return application;
+  }
 
   return applicationsRepository.update(id, {
     status: 'withdrawn',
@@ -385,13 +420,17 @@ export async function withdrawApplication(candidateId, id) {
 
 export async function getApplicantDetail(employerId, id) {
   const application = await applicationsRepository.findById(id);
-  if (!application) {
+  if (!application || application.deletedAt) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
 
   const job = await getJobOrThrow(application.jobId);
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
   }
 
   const [cv, history, interview, photoMap] = await Promise.all([
@@ -453,13 +492,17 @@ export async function getApplicantCvPdf(employerId, id) {
 
 export async function updateApplicationMeta(employerId, id, patch) {
   const application = await applicationsRepository.findById(id);
-  if (!application) {
+  if (!application || application.deletedAt) {
     throw new AppError('APPLICATION_NOT_FOUND', 'Application not found', 404);
   }
 
   const job = await getJobOrThrow(application.jobId);
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
   }
 
   await applicationsRepository.updateMeta(id, { ...patch, updatedAt: now() });
@@ -519,6 +562,10 @@ export async function moveApplicationToTrash(employerId, id) {
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
+  }
   if (application.status !== 'rejected') {
     throw new AppError('ONLY_REJECTED_DELETABLE', 'Sadece reddedilen başvurular çöp kutusuna taşınabilir', 400);
   }
@@ -538,6 +585,10 @@ export async function restoreApplicationFromTrash(employerId, id) {
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
   }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
+  }
   return applicationsRepository.restore(id, now());
 }
 
@@ -549,6 +600,10 @@ export async function permanentlyDeleteApplication(employerId, id) {
   const job = await getJobOrThrow(application.jobId);
   if (job.source !== 'internal' || job.employerId !== employerId) {
     throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+  }
+
+  if (application.status === 'withdrawn') {
+    throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
   }
   if (!application.deletedAt) {
     throw new AppError('NOT_IN_TRASH', 'Başvuru önce çöp kutusuna taşınmalı', 400);

@@ -2,6 +2,7 @@ import { AppError } from '../../lib/errors.js';
 import { generateJson } from '../../integrations/gemini/client.js';
 import * as jobsService from '../jobs/jobs.service.js';
 import * as applicationsService from '../applications/applications.service.js';
+import { getMyCompany } from '../companies/companies.service.js';
 import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 
@@ -40,10 +41,14 @@ function assertJobPromptSafe(prompt) {
   if (/\b(?:[0-9]|1[0-7])\s*yas(?:inda|larinda)?\b/.test(text)) {
     reasons.push('18 yaş altı çalışan hedefi yasal değil.');
   }
-  if (/gunde\s*(?:1[2-9]|[2-9][0-9])\s*saat|(?:1[2-9]|[2-9][0-9])\s*saat\s*(?:calis|mesai)/.test(text)) {
+  if (
+    /(?:gunde|gunluk)\s*(?:1[2-9]|[2-9][0-9])\s*saat|(?<!(?:haftada|haftalik|ayda|aylik)\s)\b(?:1[2-9]|[2-9][0-9])\s*saat\s*(?:calis|mesai)/.test(
+      text
+    )
+  ) {
     reasons.push('Günlük 11 saati aşan çalışma hedefi ilan edilemez.');
   }
-  if (/haftada\s*(?:4[6-9]|[5-9][0-9]|[0-9]{3,})\s*saat/.test(text)) {
+  if (/(?:haftada|haftalik)\s*(?:4[6-9]|[5-9][0-9]|[0-9]{3,})\s*saat/.test(text)) {
     reasons.push('Haftalık 45 saati aşan çalışma hedefi ilan edilemez.');
   }
   if (/(tatil|izin|bayram|mola)\s*(yok|olmayacak)|(yok|olmayacak)\s*(tatil|izin|bayram|mola)/.test(text)) {
@@ -74,11 +79,15 @@ Kurallar: kullanıcının verdiği somut başlık, şehir, maaş, çalışma tip
     maxOutputTokens: 2500
   });
 
-  const ownJobs = await jobsService.listJobs({});
-  const previousCompany = ownJobs.find((job) => job.employerId === employerId && job.company)?.company;
+  let employerCompany = null;
+  try {
+    employerCompany = await getMyCompany(employerId);
+  } catch {
+    // Fallback gracefully in isolated/memory test runs.
+  }
   const draft = {
     title: clean(parsed.title, 200) || 'Yeni İlan',
-    company: clean(parsed.company, 200) || previousCompany || 'Şirketim',
+    company: clean(parsed.company, 200) || employerCompany?.name?.trim() || 'Şirketim',
     city: clean(parsed.city, 100) ?? '',
     salary: clean(parsed.salary, 100) ?? '',
     employmentType: clean(parsed.employmentType, 100) || 'Tam zamanlı',
@@ -101,17 +110,29 @@ export async function rankApplicantsForJob(employerId, jobId, prompt = '', limit
     throw new AppError('NO_APPLICANTS', 'Bu ilanda başvuru yok', 404);
   }
 
-  const compact = applicants.slice(0, 40).map((item) => ({
-    applicationId: item.id,
-    candidateName: item.candidateName,
-    email: item.candidateEmail,
-    status: item.status,
-    matchScore: item.matchScore,
-    technicalScore: item.technicalScore,
-    headline: item.cv?.headline ?? null,
-    skills: item.cv?.skills ?? [],
-    experienceCount: item.cv?.experienceCount ?? 0
-  }));
+  const compact = applicants.slice(0, 40).map((item) => {
+    const snapshot = item.cvSnapshot;
+    const experiences = Array.isArray(snapshot?.experiences) ? snapshot.experiences : [];
+    const projects = Array.isArray(snapshot?.projects) ? snapshot.projects : [];
+    const educations = Array.isArray(snapshot?.education)
+      ? snapshot.education
+      : Array.isArray(snapshot?.educations)
+        ? snapshot.educations
+        : [];
+    return {
+      applicationId: item.id,
+      candidateName: item.candidateName,
+      email: item.candidateEmail,
+      status: item.status,
+      matchScore: item.matchScore,
+      technicalScore: item.technicalScore,
+      headline: snapshot?.headline ?? item.cv?.headline ?? null,
+      skills: snapshot?.skills ?? item.cv?.skills ?? [],
+      experienceCount: snapshot ? experiences.length : (item.cv?.experienceCount ?? 0),
+      projectCount: projects.length,
+      educationCount: educations.length
+    };
+  });
 
   const parsed = await generateJson({
     systemInstruction: `Sen bir işe alım analistisin. Verilen başvurular içinden istek ve aday verilerine göre en uygun adayları seç.
@@ -137,8 +158,8 @@ Sadece JSON döndür.
       status: applicant.status,
       matchScore: applicant.matchScore,
       technicalScore: applicant.technicalScore,
-      headline: applicant.cv?.headline ?? null,
-      skills: applicant.cv?.skills ?? [],
+      headline: applicant.cvSnapshot?.headline ?? applicant.cv?.headline ?? null,
+      skills: applicant.cvSnapshot?.skills ?? applicant.cv?.skills ?? [],
       reason: clean(entry.reason, 500) || 'Uyum skoru ve yetkinlikleriyle öne çıkıyor.'
     });
     if (ranked.length >= limit) break;
@@ -272,7 +293,7 @@ KATI KURALLAR:
 
   return {
     message: clean(parsed.message, 1000) || 'Profiliniz bu ilana göre uyarlandı.',
-    cvId: cv.id,
+    cvId: cv.id ?? null,
     cvTitle: cv.title,
     jobId: job.id,
     jobTitle: job.title,

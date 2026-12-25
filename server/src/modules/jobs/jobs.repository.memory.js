@@ -7,17 +7,55 @@ function externalKey(source, externalId) {
   return `${source}:${externalId}`;
 }
 
+function normalizeStoredJob(job) {
+  return {
+    ...job,
+    externalId: job.externalId ?? null,
+    employerId: job.employerId ?? null,
+    companyId: job.companyId ?? null,
+    companyLogoUrl: job.companyLogoUrl ?? '',
+    applicantCount: Number(job.applicantCount ?? 0),
+    city: job.city ?? '',
+    workplaceAddress: job.workplaceAddress ?? null,
+    description: job.description ?? '',
+    snippet: job.snippet ?? '',
+    salary: job.salary ?? '',
+    employmentType: job.employmentType ?? '',
+    openings: Math.max(1, Number(job.openings ?? 1)),
+    url: job.url ?? '',
+    postedAt: job.postedAt ?? null,
+    skills: Array.isArray(job.skills) ? [...job.skills] : [],
+    status: job.status ?? 'open',
+    rawPayload: job.rawPayload ?? null,
+    isDemo: Boolean(job.isDemo)
+  };
+}
+
+function toPublicJob(job) {
+  const { isDemo: _isDemo, ...publicJob } = job;
+  return publicJob;
+}
+
 export const jobsRepository = {
   async create(job) {
-    store.set(job.id, job);
-    if (job.externalId) {
-      externalIndex.set(externalKey(job.source, job.externalId), job.id);
+    const record = normalizeStoredJob(job);
+    store.set(record.id, record);
+    if (record.source && record.externalId) {
+      externalIndex.set(externalKey(record.source, record.externalId), record.id);
     }
-    return job;
+    return toPublicJob(record);
   },
 
-  async list({ q, city, source } = {}) {
+  async list({ q, city, source, includeDemo = false, includeClosed = false } = {}) {
     let jobs = [...store.values()];
+
+    if (!includeDemo) {
+      jobs = jobs.filter((job) => !job.isDemo);
+    }
+
+    if (!includeClosed) {
+      jobs = jobs.filter((job) => job.status !== 'closed');
+    }
 
     if (source) {
       jobs = jobs.filter((job) => job.source === source);
@@ -35,34 +73,46 @@ export const jobsRepository = {
       );
     }
 
-    return jobs.sort((a, b) => {
-      const left = a.postedAt ?? a.createdAt ?? '';
-      const right = b.postedAt ?? b.createdAt ?? '';
-      return String(right).localeCompare(String(left));
-    });
+    return jobs
+      .sort((a, b) => {
+        const left = a.postedAt ?? a.createdAt ?? '';
+        const right = b.postedAt ?? b.createdAt ?? '';
+        return String(right).localeCompare(String(left));
+      })
+      .map(toPublicJob);
   },
 
   async findById(id) {
-    return store.get(id) ?? null;
+    const job = store.get(id);
+    return job ? toPublicJob(job) : null;
   },
 
   async findByExternal(source, externalId) {
+    if (!source || !externalId) return null;
     const id = externalIndex.get(externalKey(source, externalId));
-    return id ? store.get(id) : null;
+    const job = id ? store.get(id) : null;
+    return job ? toPublicJob(job) : null;
   },
 
   async update(id, patch) {
     const current = store.get(id);
     if (!current) return null;
 
-    const next = { ...current, ...patch };
+    if (current.source && current.externalId) {
+      externalIndex.delete(externalKey(current.source, current.externalId));
+    }
+
+    const next = normalizeStoredJob({ ...current, ...patch, id: current.id });
     store.set(id, next);
-    return next;
+    if (next.source && next.externalId) {
+      externalIndex.set(externalKey(next.source, next.externalId), next.id);
+    }
+    return toPublicJob(next);
   },
 
   async remove(id) {
     const job = store.get(id);
-    if (job?.externalId) {
+    if (job?.source && job?.externalId) {
       externalIndex.delete(externalKey(job.source, job.externalId));
     }
     return store.delete(id);
@@ -73,24 +123,21 @@ export const jobsRepository = {
     const timestamp = new Date().toISOString();
 
     if (existing) {
-      const next = {
-        ...existing,
+      const updated = await this.update(existing.id, {
         ...job,
         id: existing.id,
         createdAt: existing.createdAt,
         updatedAt: timestamp
-      };
-      store.set(existing.id, next);
-      return { job: next, created: false };
+      });
+      return { job: updated, created: false };
     }
 
-    const created = {
+    const created = await this.create({
       ...job,
       id: crypto.randomUUID(),
       createdAt: timestamp,
       updatedAt: timestamp
-    };
-    await this.create(created);
+    });
     return { job: created, created: true };
   }
 };

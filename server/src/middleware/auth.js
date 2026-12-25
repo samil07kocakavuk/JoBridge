@@ -1,32 +1,70 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { AppError } from '../lib/errors.js';
+import { usersRepository } from '../modules/users/users.repository.js';
 
-export function requireAuth(req, res, next) {
-  const header = req.headers.authorization ?? '';
-  const [scheme, token] = header.split(' ');
+function extractBearerToken(req) {
+  const header = String(req.headers.authorization ?? '').trim();
+  if (!header) return null;
+  const parts = header.split(/\s+/);
+  if (parts.length !== 2 || parts[0] !== 'Bearer' || !parts[1]) {
+    return null;
+  }
+  return parts[1];
+}
 
-  if (scheme !== 'Bearer' || !token) {
+function mergeDbUser(payload, user) {
+  return {
+    ...payload,
+    email: user.email ?? payload.email,
+    role: user.role ?? payload.role,
+    name: user.name ?? payload.name,
+    emailVerified: Boolean(user.emailVerified),
+    isActive: user.isActive !== false
+  };
+}
+
+export async function requireAuth(req, res, next) {
+  const token = extractBearerToken(req);
+
+  if (!token) {
     return next(new AppError('UNAUTHENTICATED', 'Missing bearer token', 401));
   }
 
+  let payload;
   try {
-    req.user = jwt.verify(token, config.jwtSecret);
-    return next();
+    payload = jwt.verify(token, config.jwtSecret);
   } catch {
     return next(new AppError('UNAUTHENTICATED', 'Invalid or expired token', 401));
   }
+
+  try {
+    const user = await usersRepository.findById(payload.sub);
+    if (!user) {
+      return next(new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401));
+    }
+    if (user.isActive === false) {
+      return next(new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403));
+    }
+    req.user = mergeDbUser(payload, user);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 }
 
-export function optionalAuth(req, _res, next) {
-  const header = req.headers.authorization ?? '';
-  const [scheme, token] = header.split(' ');
+export async function optionalAuth(req, _res, next) {
+  const token = extractBearerToken(req);
 
-  if (scheme === 'Bearer' && token) {
+  if (token) {
     try {
-      req.user = jwt.verify(token, config.jwtSecret);
+      const payload = jwt.verify(token, config.jwtSecret);
+      const user = await usersRepository.findById(payload.sub);
+      if (user && user.isActive !== false) {
+        req.user = mergeDbUser(payload, user);
+      }
     } catch {
-      // Treat expired/invalid tokens as unauthenticated on public read endpoints.
+      // Treat expired/invalid tokens or lookup failures as unauthenticated on public read endpoints.
     }
   }
 

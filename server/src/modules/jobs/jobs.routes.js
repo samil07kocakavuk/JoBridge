@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { optionalAuth, requireAuth, requireRole } from '../../middleware/auth.js';
 import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
+  atsCvOverrideSchema,
   jobCreateSchema,
   jobListQuerySchema,
   jobTextParseSchema,
@@ -24,9 +25,15 @@ const router = Router();
 
 router.get(
   '/',
+  optionalAuth,
   asyncHandler(async (req, res) => {
     const query = jobListQuerySchema.parse(req.query);
-    const jobs = await jobsService.listJobs(query);
+    const wantsClosed = query.includeClosed === '1' || query.includeClosed === 'true';
+    const canSeeClosed = Boolean(req.user && ['employer', 'admin'].includes(req.user.role));
+    const jobs = await jobsService.listJobs({
+      ...query,
+      includeClosed: wantsClosed && canSeeClosed
+    });
     res.json({ data: jobs });
   })
 );
@@ -52,6 +59,8 @@ router.get(
 router.post(
   '/lever/import',
   requireAuth,
+  requireRole('employer', 'admin'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = leverSearchSchema.parse(req.body);
     const result = await jobsService.importLeverJobs(input);
@@ -72,6 +81,8 @@ router.get(
 router.post(
   '/jooble/import',
   requireAuth,
+  requireRole('employer', 'admin'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = joobleImportSchema.parse(req.body);
     const result = await jobsService.importJoobleJobs(input);
@@ -135,7 +146,8 @@ router.post(
   requireAuth,
   requireRole('candidate'),
   asyncHandler(async (req, res) => {
-    const data = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, req.body ?? {});
+    const overrides = atsCvOverrideSchema.parse(req.body ?? {});
+    const data = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, overrides);
     res.json({ data });
   })
 );
@@ -145,7 +157,8 @@ router.post(
   requireAuth,
   requireRole('candidate'),
   asyncHandler(async (req, res) => {
-    const { atsCv, job } = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, req.body ?? {});
+    const overrides = atsCvOverrideSchema.parse(req.body ?? {});
+    const { atsCv, job } = await jobActivitiesService.buildTailoredAtsCv(req.user.sub, req.params.id, overrides);
     const pdf = await renderAtsCvPdfBuffer(atsCv);
     const safeTitle = String(job.title || 'ilan').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40);
     res.setHeader('Content-Type', 'application/pdf');

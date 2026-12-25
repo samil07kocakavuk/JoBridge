@@ -3,7 +3,11 @@ import { optionalAuth, requireAuth, requireRole } from '../../middleware/auth.js
 import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
+  academicImportSchema,
+  academicSearchQuerySchema,
+  academicWorksQuerySchema,
   researchApplicationSchema,
+  researchOpportunityQuerySchema,
   researchOpportunitySchema,
   researchProfileSchema
 } from './research.schemas.js';
@@ -46,13 +50,15 @@ router.get('/opportunities/:id/preview', requireAuth, requireRole('candidate'), 
 }));
 
 router.get('/academic/search', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
-  const authors = await academicService.searchAuthors(req.query.name, req.query.orcid);
+  const query = academicSearchQuerySchema.parse(req.query ?? {});
+  const authors = await academicService.searchAuthors(query.name, query.orcid);
   res.json({ data: authors.map(author => ({ ...author, draft: authorDraft(author) })) });
 }));
 
 router.get('/academic/works', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
-  if (req.query.authorId) {
-    res.json({ data: await academicService.previewWorks(String(req.query.authorId)) });
+  const query = academicWorksQuerySchema.parse(req.query ?? {});
+  if (query.authorId) {
+    res.json({ data: await academicService.previewWorks(query.authorId) });
     return;
   }
   res.json({ data: await academicService.listWorks(req.user.sub) });
@@ -68,9 +74,8 @@ router.get('/employer/applications', requireAuth, requireRole('employer'), async
 }));
 
 router.post('/academic/import', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
-  const authorId = String(req.body?.authorId ?? '');
-  const workIds = Array.isArray(req.body?.workIds) ? req.body.workIds : [];
-  res.status(201).json({ data: await academicService.importWorks(req.user.sub, { authorId, workIds }) });
+  const input = academicImportSchema.parse(req.body ?? {});
+  res.status(201).json({ data: await academicService.importWorks(req.user.sub, input) });
 }));
 
 router.get('/meta', optionalAuth, asyncHandler(async (_req, res) => {
@@ -78,8 +83,9 @@ router.get('/meta', optionalAuth, asyncHandler(async (_req, res) => {
 }));
 
 router.get('/opportunities', optionalAuth, asyncHandler(async (req, res) => {
+  const query = researchOpportunityQuerySchema.parse(req.query ?? {});
   const candidateId = req.user?.role === 'candidate' ? req.user.sub : null;
-  res.json({ data: await researchService.listOpportunities(req.query, candidateId) });
+  res.json({ data: await researchService.listOpportunities(query, candidateId) });
 }));
 
 router.get('/opportunities/:id', optionalAuth, asyncHandler(async (req, res) => {

@@ -1,15 +1,8 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { toIso, toSqlDate } from '../../lib/formatters.js';
 import { publishToUser } from '../../realtime/event-bus.js';
-
-function toSqlDate(value) {
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function toIso(value) {
-  return value ? (value instanceof Date ? value.toISOString() : new Date(value).toISOString()) : null;
-}
 
 function rowToNotification(row) {
   return {

@@ -1,25 +1,7 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function toSqlDate(value = new Date()) {
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
-
-function parseJson(value, fallback = null) {
-  if (value == null) return fallback;
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-}
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 
 async function withTransaction(fn) {
   const connection = await pool.getConnection();
@@ -49,7 +31,7 @@ async function audit(connection, { actorId, action, entityType, entityId, before
       entityId,
       before == null ? null : JSON.stringify(before),
       after == null ? null : JSON.stringify(after),
-      toSqlDate()
+      toSqlDate(new Date())
     ]
   );
 }
@@ -271,7 +253,7 @@ export async function setJobStatus(actorId, id, status) {
     }
     await connection.execute('UPDATE job_postings SET status = ?, updated_at = ? WHERE id = ?', [
       status,
-      toSqlDate(),
+      toSqlDate(new Date()),
       id
     ]);
     await audit(connection, {

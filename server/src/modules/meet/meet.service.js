@@ -2,7 +2,14 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  normalizeHttpOrigin,
+  sanitizeReturnOrigin as sanitizeReturnOriginWithAllowlist,
+  sanitizeReturnPath as sanitizeReturnPathWithDefault
+} from '../../lib/validators.js';
 import { pool } from '../../db.js';
+import { applicationsRepository } from '../applications/applications.repository.js';
+import { jobsRepository } from '../jobs/jobs.repository.js';
 import { createNotification } from '../notifications/notifications.service.js';
 import { meetRepository } from './meet.repository.js';
 import {
@@ -107,11 +114,25 @@ export async function disconnectUserGoogleAccount(userId) {
 }
 
 export async function createMeetMeeting(input, { employerId, applicationId = null } = {}) {
-  assertGoogleConfigured();
-
   if (!employerId) {
     throw new AppError('UNAUTHENTICATED', 'İşveren kimliği bulunamadı', 401);
   }
+
+  if (applicationId) {
+    const application = await applicationsRepository.findById(applicationId);
+    if (!application || application.deletedAt) {
+      throw new AppError('APPLICATION_NOT_FOUND', 'Başvuru bulunamadı', 404);
+    }
+    const job = await jobsRepository.findById(application.jobId);
+    if (!job) {
+      throw new AppError('JOB_NOT_FOUND', 'İlan bulunamadı', 404);
+    }
+    if (job.source !== 'internal' || job.employerId !== employerId) {
+      throw new AppError('JOB_FORBIDDEN', 'Bu başvuru üzerinde yetkiniz yok', 403);
+    }
+  }
+
+  assertGoogleConfigured();
 
   const stored = await readUserStoredToken(employerId);
   if (!stored?.refresh_token) {
@@ -289,24 +310,25 @@ export async function getInterviewByApplicationId(applicationId) {
   }
 }
 
-function sanitizeReturnOrigin(origin) {
-  if (!origin || typeof origin !== 'string') return 'http://localhost:5173';
-  try {
-    const parsed = new URL(origin);
-    if (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-    ) {
-      return parsed.origin;
+export function sanitizeReturnOrigin(origin) {
+  const allowedOrigins = [];
+  for (const item of config.corsOrigin ?? []) {
+    if (!item || item === '*') continue;
+    const normalized = normalizeHttpOrigin(item);
+    if (normalized && !allowedOrigins.includes(normalized)) {
+      allowedOrigins.push(normalized);
     }
-  } catch {
-    // ignore invalid URL
   }
-  return 'http://localhost:5173';
+
+  const redirectOrigin = normalizeHttpOrigin(config.google?.redirectUri);
+  if (!allowedOrigins.length && redirectOrigin) {
+    allowedOrigins.push(redirectOrigin);
+  }
+
+  const fallback = allowedOrigins[0] || 'http://localhost:5173';
+  return sanitizeReturnOriginWithAllowlist(origin, allowedOrigins, fallback);
 }
 
-function sanitizeReturnPath(path) {
-  if (!path || typeof path !== 'string' || !path.startsWith('/')) return '/meet';
-  if (path.startsWith('//')) return '/meet';
-  return path;
+export function sanitizeReturnPath(returnPath) {
+  return sanitizeReturnPathWithDefault(returnPath, '/meet');
 }

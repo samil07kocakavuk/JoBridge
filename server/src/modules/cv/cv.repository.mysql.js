@@ -1,27 +1,5 @@
 import { pool } from '../../db.js';
-import { normalizeSkill } from '../../lib/skills.js';
-
-function parseJson(value, fallback) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return fallback;
-    }
-  }
-  return value;
-}
-
-function toIso(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function toSqlDate(value) {
-  if (!value) return null;
-  return new Date(value).toISOString().slice(0, 23).replace('T', ' ');
-}
+import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 
 function rowToCv(row) {
   return {
@@ -51,56 +29,6 @@ function rowToCv(row) {
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
-}
-
-async function ensureSkill(skillName) {
-  const canonical = normalizeSkill(skillName) || String(skillName ?? '').trim();
-  if (!canonical) return null;
-
-  await pool.execute('INSERT IGNORE INTO skills (name) VALUES (?)', [canonical]);
-  const [rows] = await pool.execute('SELECT id FROM skills WHERE name = ? LIMIT 1', [canonical]);
-  return rows[0]?.id ?? null;
-}
-
-async function syncCandidateSkills(candidateId) {
-  const [rows] = await pool.execute(
-    'SELECT id, skills, headline, summary, is_active FROM cvs WHERE candidate_id = ?',
-    [candidateId]
-  );
-
-  const skills = new Map();
-  for (const row of rows) {
-    for (const skill of parseJson(row.skills, [])) {
-      const canonical = normalizeSkill(skill);
-      if (canonical) skills.set(canonical.toLowerCase(), canonical);
-    }
-  }
-
-  await pool.execute('DELETE FROM candidate_skills WHERE candidate_id = ?', [candidateId]);
-
-  for (const skillName of skills.values()) {
-    const skillId = await ensureSkill(skillName);
-    if (skillId) {
-      await pool.execute(
-        'INSERT IGNORE INTO candidate_skills (candidate_id, skill_id) VALUES (?, ?)',
-        [candidateId, skillId]
-      );
-    }
-  }
-
-  const active = rows.find((row) => row.is_active) ?? rows[0];
-  if (active) {
-    const timestamp = toSqlDate(new Date().toISOString());
-    await pool.execute(
-      `INSERT INTO candidate_profiles (user_id, headline, summary, city_id, created_at, updated_at)
-       VALUES (?, ?, ?, NULL, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         headline = VALUES(headline),
-         summary = VALUES(summary),
-         updated_at = VALUES(updated_at)`,
-      [candidateId, active.headline ?? null, active.summary ?? null, timestamp, timestamp]
-    );
-  }
 }
 
 async function create(cv) {
@@ -136,7 +64,6 @@ async function create(cv) {
     ]
   );
 
-  await syncCandidateSkills(cv.candidateId);
   return cv;
 }
 
@@ -211,17 +138,11 @@ async function update(id, patch) {
 
   values.push(id);
   await pool.execute(`UPDATE cvs SET ${sets.join(', ')} WHERE id = ?`, values);
-  const updated = await findById(id);
-  if (updated) await syncCandidateSkills(updated.candidateId);
-  return updated;
+  return findById(id);
 }
 
 async function remove(id) {
-  const current = await findById(id);
   const [result] = await pool.execute('DELETE FROM cvs WHERE id = ?', [id]);
-  if (result.affectedRows > 0 && current) {
-    await syncCandidateSkills(current.candidateId);
-  }
   return result.affectedRows > 0;
 }
 
