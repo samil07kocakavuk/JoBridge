@@ -9,12 +9,14 @@ import {
   unsaveResearchOpportunity
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import EmptyState from '../components/EmptyState.vue';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const item = ref(null);
 const loading = ref(true);
 const saving = ref(false);
@@ -58,6 +60,8 @@ async function toggleSave() {
 }
 
 async function apply() {
+  if (!item.value?.id || !canApply.value || applying.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Akademik ilana başvurmak'))) return;
   applying.value = true;
   try {
     await applyResearchOpportunity(item.value.id, note.value);
@@ -65,7 +69,9 @@ async function apply() {
     note.value = '';
     await load();
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     applying.value = false;
   }

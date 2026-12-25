@@ -17,11 +17,12 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
-    setSession(data) {
+    setSession(data, options = {}) {
+      const remember = options.rememberMe ?? data.rememberMe ?? true;
       this.token = data.token;
       this.user = data.user;
-      setToken(data.token);
-      setStoredUser(data.user);
+      setToken(data.token, remember);
+      setStoredUser(data.user, remember);
       if (data.googleHint) {
         setGoogleHint(data.googleHint);
       } else {
@@ -29,9 +30,9 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    async login(email, password) {
-      const data = await loginRequest(email, password);
-      this.setSession(data);
+    async login(email, password, rememberMe = true) {
+      const data = await loginRequest(email, password, rememberMe);
+      this.setSession(data, { rememberMe });
     },
 
     async register(payload) {
@@ -50,6 +51,13 @@ export const useAuthStore = defineStore('auth', {
       const data = await loginWithGoogleToken({ credential, role });
       this.setSession(data);
       return data;
+    },
+
+    setUser(nextUser) {
+      if (!nextUser) return;
+      this.user = { ...nextUser, id: nextUser.id ?? nextUser.sub };
+      setStoredUser(this.user);
+      syncGoogleHintFromSession(this.user);
     },
 
     async refreshMe() {

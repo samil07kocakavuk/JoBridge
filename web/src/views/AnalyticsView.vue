@@ -82,10 +82,10 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">01 / Talep</p>
+            <p class="eyebrow eyebrow--plain">Talep</p>
             <h2>En çok aranan yetkinlikler</h2>
           </div>
-          <span class="mono small muted">İlan gereksinimleri</span>
+          <span class="small muted">İlan gereksinimleri</span>
         </div>
         <div class="skill-bars">
           <div v-for="row in data.topSkills" :key="row.skill" class="skill-bar">
@@ -99,10 +99,10 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">02 / Huni</p>
+            <p class="eyebrow eyebrow--plain">Huni</p>
             <h2>Başvuru dönüşümü</h2>
           </div>
-          <span class="mono small muted">Başvuru → kısa liste → mülakat</span>
+          <span class="small muted">Başvuru → kısa liste → mülakat</span>
         </div>
 
         <div v-if="!data.funnel.length" class="muted small">Henüz başvuru verisi yok.</div>
@@ -135,10 +135,10 @@ onMounted(load);
       <section class="section">
         <div class="section-head">
           <div>
-            <p class="eyebrow eyebrow--plain">03 / Coğrafya</p>
+            <p class="eyebrow eyebrow--plain">Coğrafya</p>
             <h2>Şehir × yetkinlik talebi</h2>
           </div>
-          <span class="mono small muted">Top 50 içinden ilk 25</span>
+          <span class="small muted">Top 50 içinden ilk 25</span>
         </div>
 
         <div class="filter-row">

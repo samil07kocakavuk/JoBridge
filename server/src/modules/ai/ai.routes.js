@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import {
   assistantSchema,
@@ -28,6 +29,7 @@ router.post(
 
 router.post(
   '/assistant/execute',
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const input = executePlanSchema.parse(req.body ?? {});
     res.json({ data: await executeAssistantPlan(req.user, input) });
@@ -61,6 +63,7 @@ router.post(
 router.post(
   '/jobs',
   requireRole('employer'),
+  requireVerifiedEmail,
   asyncHandler(async (req, res) => {
     const { prompt } = jobPromptSchema.parse(req.body ?? {});
     const result = await aiService.createJobFromPrompt(req.user.sub, prompt);

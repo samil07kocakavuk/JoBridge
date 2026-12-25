@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { confirmPasswordReset, requestPasswordReset } from '../api';
@@ -7,9 +7,11 @@ import { useAuthStore } from '../stores/auth';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
+import FieldError from '../components/FieldError.vue';
 import PasswordRules from '../components/PasswordRules.vue';
 import PasswordToggleButton from '../components/PasswordToggleButton.vue';
 import GoogleAuthButton from '../components/GoogleAuthButton.vue';
+import OtpCodeInput from '../components/OtpCodeInput.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
 import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
 
@@ -77,13 +79,46 @@ onMounted(async () => {
   }
 });
 
+const REMEMBER_PREF_KEY = 'jobridge_remember_me';
+const REMEMBER_EMAIL_KEY = 'jobridge_remembered_email';
+
+function readRememberPref() {
+  try {
+    return localStorage.getItem(REMEMBER_PREF_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function readRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveRememberState(remember, email) {
+  try {
+    localStorage.setItem(REMEMBER_PREF_KEY, remember ? '1' : '0');
+    if (remember && email) {
+      localStorage.setItem(REMEMBER_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(REMEMBER_EMAIL_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const form = reactive({
   name: '',
   companyName: '',
-  email: '',
+  email: readRememberedEmail(),
   password: '',
   confirm: '',
   role: 'candidate',
+  rememberMe: readRememberPref(),
   acceptLegal: false,
   acceptMarketing: false
 });
@@ -92,92 +127,286 @@ const isRegister = computed(() => mode.value === 'register');
 const isForgot = computed(() => mode.value === 'forgot');
 const forgotStep = ref('email');
 const resetCode = ref('');
+const hasSubmitted = ref(false);
+const nameInputRef = ref(null);
+const companyInputRef = ref(null);
+const emailInputRef = ref(null);
+const passwordInputRef = ref(null);
+const confirmInputRef = ref(null);
+const legalCheckboxRef = ref(null);
+const resetOtpRef = ref(null);
+const resetPasswordInputRef = ref(null);
+const resetConfirmInputRef = ref(null);
+const otpError = ref(false);
+let otpFocusTimer = null;
+
+const fieldErrors = reactive({
+  name: '',
+  companyName: '',
+  email: '',
+  password: '',
+  confirm: '',
+  resetCode: '',
+  acceptLegal: ''
+});
+
+const RESET_OTP_ERROR_CODES = new Set([
+  'INVALID_RESET_CODE',
+  'RESET_CODE_NOT_FOUND',
+  'RESET_CODE_USED',
+  'RESET_CODE_EXPIRED',
+  'RESET_CODE_LOCKED'
+]);
+
 const passwordVisible = computed(() => (showPassword.value ? 'text' : 'password'));
 const confirmPasswordVisible = computed(() => (showConfirmPassword.value ? 'text' : 'password'));
+
+const FIELD_KEYS = ['name', 'companyName', 'email', 'password', 'confirm', 'resetCode', 'acceptLegal'];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function clearFieldErrors() {
+  for (const key of FIELD_KEYS) {
+    fieldErrors[key] = '';
+  }
+  otpError.value = false;
+}
+
+function validateField(key) {
+  if (key === 'name') {
+    if (!isRegister.value) return '';
+    const raw = form.name.trim();
+    if (!raw) return 'Ad ve soyadınızı girin.';
+    const normalized = normalizeFullName(raw);
+    if (normalized.length < 2 || !hasFirstAndLastName(normalized)) {
+      return 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun.';
+    }
+    if (normalized.length > 100) return 'Ad ve soyad en fazla 100 karakter olabilir.';
+    return '';
+  }
+
+  if (key === 'companyName') {
+    if (!isRegister.value || form.role !== 'employer') return '';
+    const trimmed = form.companyName.trim();
+    if (!trimmed) return 'Şirket adını girin.';
+    if (trimmed.length < 2) return 'Şirket adı en az 2 karakter olmalıdır.';
+    if (trimmed.length > 180) return 'Şirket adı en fazla 180 karakter olabilir.';
+    return '';
+  }
+
+  if (key === 'email') {
+    const email = form.email.trim();
+    if (!email) return 'E-posta adresinizi girin.';
+    if (!EMAIL_PATTERN.test(email)) return 'Geçerli bir e-posta adresi girin (ör. ornek@mail.com).';
+    return '';
+  }
+
+  if (key === 'password') {
+    if (isForgot.value && forgotStep.value !== 'reset') return '';
+    if (!form.password) {
+      return isForgot.value ? 'Yeni şifrenizi girin.' : 'Şifrenizi girin.';
+    }
+    if (form.password.length < 8) return 'Şifre en az 8 karakter olmalıdır.';
+    if (isRegister.value || (isForgot.value && forgotStep.value === 'reset')) {
+      if (/\s/.test(form.password)) return 'Şifre boşluk içeremez.';
+      if (!isPasswordStrong(form.password)) return 'Tüm şifre kurallarını karşılamalısınız.';
+    }
+    return '';
+  }
+
+  if (key === 'confirm') {
+    if (!isRegister.value && !(isForgot.value && forgotStep.value === 'reset')) return '';
+    if (!form.confirm) return 'Şifrenizi tekrar girin.';
+    if (form.password !== form.confirm) return 'Girilen şifreler eşleşmiyor.';
+    return '';
+  }
+
+  if (key === 'resetCode') {
+    if (!(isForgot.value && forgotStep.value === 'reset')) return '';
+    const clean = resetCode.value.trim();
+    if (!clean) return '6 haneli doğrulama kodunu girin.';
+    if (!/^\d{6}$/.test(clean)) return '6 haneli doğrulama kodunu eksiksiz girin.';
+    return '';
+  }
+
+  if (key === 'acceptLegal') {
+    if (!isRegister.value) return '';
+    if (!form.acceptLegal) {
+      return 'Devam etmek için KVKK Aydınlatma Metni, Kullanım Koşulları ve Gizlilik Politikasını onaylamalısınız.';
+    }
+    return '';
+  }
+
+  return '';
+}
+
+function getActiveFieldKeys() {
+  if (isForgot.value) {
+    return forgotStep.value === 'reset'
+      ? ['email', 'resetCode', 'password', 'confirm']
+      : ['email'];
+  }
+  if (isRegister.value) {
+    return [
+      'name',
+      'email',
+      'password',
+      'confirm',
+      ...(form.role === 'employer' ? ['companyName'] : []),
+      'acceptLegal'
+    ];
+  }
+  return ['email', 'password'];
+}
+
+function focusInvalidField(key) {
+  if (key === 'resetCode') {
+    otpError.value = true;
+    resetOtpRef.value?.triggerShake?.();
+    resetOtpRef.value?.focusFirstEmpty?.();
+    return;
+  }
+  const refMap = {
+    name: nameInputRef,
+    email: emailInputRef,
+    password: isForgot.value ? resetPasswordInputRef : passwordInputRef,
+    confirm: isForgot.value ? resetConfirmInputRef : confirmInputRef,
+    companyName: companyInputRef,
+    acceptLegal: legalCheckboxRef
+  };
+  refMap[key]?.value?.focus?.();
+}
+
+function applyServerError(requestError) {
+  if (requestError?.code === 'EMAIL_IN_USE') {
+    fieldErrors.email = requestError.message;
+    emailInputRef.value?.focus?.();
+    return;
+  }
+
+  if (Array.isArray(requestError?.details)) {
+    let mappedAny = false;
+    for (const issue of requestError.details) {
+      const pathKey = issue?.path?.[0];
+      if (typeof pathKey === 'string' && pathKey in fieldErrors && issue?.message) {
+        fieldErrors[pathKey] = issue.message;
+        mappedAny = true;
+      }
+    }
+    if (mappedAny) return;
+  }
+
+  error.value = requestError.message;
+}
+
+for (const key of ['name', 'companyName', 'email', 'password', 'confirm', 'acceptLegal']) {
+  watch(
+    () => form[key],
+    () => {
+      if (key === 'email' || key === 'password') {
+        error.value = '';
+      }
+      if (hasSubmitted.value || fieldErrors[key]) {
+        fieldErrors[key] = validateField(key);
+      }
+      if (key === 'password' && (hasSubmitted.value || fieldErrors.confirm)) {
+        fieldErrors.confirm = validateField('confirm');
+      }
+    }
+  );
+}
+
+watch(
+  () => form.role,
+  (role) => {
+    if (role !== 'employer') {
+      fieldErrors.companyName = '';
+    }
+  }
+);
+
+watch(resetCode, () => {
+  error.value = '';
+  if (hasSubmitted.value || fieldErrors.resetCode || otpError.value) {
+    fieldErrors.resetCode = validateField('resetCode');
+    otpError.value = Boolean(fieldErrors.resetCode);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (otpFocusTimer) window.clearTimeout(otpFocusTimer);
+});
 
 function switchMode(next) {
   mode.value = next;
   error.value = '';
+  hasSubmitted.value = false;
+  clearFieldErrors();
   form.companyName = '';
   form.password = '';
   form.confirm = '';
   resetCode.value = '';
   forgotStep.value = 'email';
+  resetOtpRef.value?.reset?.();
   showPassword.value = false;
   showConfirmPassword.value = false;
 }
 
+function onResetCodeComplete() {
+  if (otpError.value || fieldErrors.resetCode) {
+    fieldErrors.resetCode = '';
+    otpError.value = false;
+  }
+  if (!form.password) {
+    resetPasswordInputRef.value?.focus?.();
+  }
+}
+
 function validate() {
-  if (isRegister.value) {
-    const normalizedName = normalizeFullName(form.name);
-    if (normalizedName.length < 2 || !hasFirstAndLastName(normalizedName)) {
-      error.value = 'Lütfen ad ve soyadınızı en az iki kelime olarak girin.';
-      return false;
+  hasSubmitted.value = true;
+  clearFieldErrors();
+  const activeKeys = getActiveFieldKeys();
+  let firstInvalid = null;
+
+  for (const key of activeKeys) {
+    const msg = validateField(key);
+    if (msg) {
+      fieldErrors[key] = msg;
+      if (!firstInvalid) firstInvalid = key;
     }
   }
 
-  if (!form.email.trim()) {
-    error.value = 'E-posta adresi gereklidir.';
+  if (firstInvalid) {
+    focusInvalidField(firstInvalid);
     return false;
   }
-
-  if (isRegister.value) {
-    if (form.password.length < 8) {
-      error.value = 'Şifre en az 8 karakter olmalıdır.';
-      return false;
-    }
-
-    if (!isPasswordStrong(form.password)) {
-      error.value =
-        'Şifre büyük harf, küçük harf, rakam ve özel karakter içermeli; boşluk içermemelidir.';
-      return false;
-    }
-  } else if (form.password.length < 8) {
-    error.value = 'Şifre en az 8 karakter olmalıdır.';
-    return false;
-  }
-
-  if (isRegister.value && form.password !== form.confirm) {
-    error.value = 'Şifreler eşleşmiyor.';
-    return false;
-  }
-
-  if (isRegister.value && !form.acceptLegal) {
-    error.value = 'Devam etmek için KVKK Aydınlatma Metni ve Kullanım Koşullarını onaylamanız gerekir.';
-    return false;
-  }
-
   return true;
 }
 
 async function submitForgot() {
   error.value = '';
-  const email = form.email.trim().toLowerCase();
-  if (!email) {
-    error.value = 'E-posta adresi gereklidir.';
-    return;
-  }
+  if (!validate()) return;
 
+  const email = form.email.trim().toLowerCase();
+  let focusOtpIndex = null;
   loading.value = true;
   try {
     if (forgotStep.value === 'email') {
       await requestPasswordReset(email);
+      resetCode.value = '';
+      hasSubmitted.value = false;
+      clearFieldErrors();
+      resetOtpRef.value?.reset?.();
       forgotStep.value = 'reset';
       ElMessage.success('E-posta adresinize 6 haneli doğrulama kodu gönderildi');
-      return;
-    }
-
-    if (!/^\d{6}$/.test(resetCode.value.trim())) {
-      error.value = '6 haneli doğrulama kodunu girin.';
-      return;
-    }
-    if (form.password.length < 8 || !isPasswordStrong(form.password)) {
-      error.value =
-        'Yeni şifre en az 8 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.';
-      return;
-    }
-    if (form.password !== form.confirm) {
-      error.value = 'Şifreler eşleşmiyor.';
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (otpFocusTimer) window.clearTimeout(otpFocusTimer);
+      otpFocusTimer = window.setTimeout(() => {
+        if (isForgot.value && forgotStep.value === 'reset') {
+          resetOtpRef.value?.focus?.(0);
+        }
+      }, prefersReduced ? 0 : 180);
       return;
     }
 
@@ -189,27 +418,52 @@ async function submitForgot() {
     ElMessage.success('Şifreniz sıfırlandı. Yeni şifrenizle giriş yapabilirsiniz.');
     switchMode('login');
   } catch (requestError) {
-    error.value = requestError.message;
+    if (
+      forgotStep.value === 'reset' &&
+      (RESET_OTP_ERROR_CODES.has(requestError?.code) ||
+        String(requestError?.message || '').toLowerCase().includes('kod'))
+    ) {
+      fieldErrors.resetCode = requestError.message;
+      otpError.value = true;
+      resetOtpRef.value?.triggerShake?.();
+      focusOtpIndex = 5;
+    } else {
+      error.value = requestError.message;
+    }
   } finally {
     loading.value = false;
+    if (focusOtpIndex !== null) {
+      resetOtpRef.value?.focus?.(focusOtpIndex);
+    }
   }
 }
 
 async function resendResetCode() {
   error.value = '';
-  const email = form.email.trim().toLowerCase();
-  if (!email) {
-    error.value = 'E-posta adresi gereklidir.';
+  fieldErrors.resetCode = '';
+  otpError.value = false;
+  const emailMsg = validateField('email');
+  if (emailMsg) {
+    fieldErrors.email = emailMsg;
+    emailInputRef.value?.focus?.();
     return;
   }
+  const email = form.email.trim().toLowerCase();
+  let shouldFocusOtp = false;
   loading.value = true;
   try {
     await requestPasswordReset(email);
+    resetCode.value = '';
+    resetOtpRef.value?.reset?.();
+    shouldFocusOtp = true;
     ElMessage.success('Yeni doğrulama kodu gönderildi');
   } catch (requestError) {
     error.value = requestError.message;
   } finally {
     loading.value = false;
+    if (shouldFocusOtp) {
+      resetOtpRef.value?.focus?.(0);
+    }
   }
 }
 
@@ -228,14 +482,16 @@ async function submit() {
     if (isRegister.value) {
       await auth.register({
         name: normalizeFullName(form.name),
-        companyName: form.companyName.trim() || undefined,
+        companyName: form.role === 'employer' ? form.companyName.trim() || undefined : undefined,
         email: form.email.trim().toLowerCase(),
         password: form.password,
         role: form.role
       });
       ElMessage.success('Hesabınız oluşturuldu');
     } else {
-      await auth.login(form.email.trim().toLowerCase(), form.password);
+      const normalizedEmail = form.email.trim().toLowerCase();
+      await auth.login(normalizedEmail, form.password, form.rememberMe);
+      saveRememberState(form.rememberMe, normalizedEmail);
       ElMessage.success('Giriş yapıldı');
     }
 
@@ -253,7 +509,7 @@ async function submit() {
       );
     }
   } catch (requestError) {
-    error.value = requestError.message;
+    applyServerError(requestError);
   } finally {
     loading.value = false;
   }
@@ -285,13 +541,13 @@ async function submit() {
     </aside>
 
     <main class="login__main">
-      <form class="login__form" @submit.prevent="submit">
+      <form class="login__form" novalidate @submit.prevent="submit">
         <div class="login__form-head">
-          <div class="slot-stage" style="width: 100%">
+          <div class="slot-stage login__title-stage">
             <Transition name="slot-crossfade">
               <div :key="`${mode}-${isForgot ? forgotStep : 'std'}`">
                 <h2>{{ isForgot ? 'Şifre sıfırlama' : isRegister ? 'Hesap oluştur' : 'JoBridge’e giriş yap' }}</h2>
-                <p class="muted small" style="margin-top: 4px">
+                <p class="muted small login__form-sub">
                   {{
                     isForgot
                       ? forgotStep === 'email'
@@ -305,19 +561,19 @@ async function submit() {
               </div>
             </Transition>
           </div>
-        </div>
 
-        <div class="auth-collapse" :class="{ 'is-open': !isForgot }" :aria-hidden="isForgot">
-          <div class="auth-collapse__inner">
-            <div class="auth-collapse__body" :inert="isForgot || undefined">
-              <div class="mode" role="tablist" aria-label="Giriş veya kayıt">
-                <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
-                  Giriş yap
-                </button>
-                <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
-                  Kayıt ol
-                </button>
-              </div>
+          <div v-if="!isForgot" class="login__head-mode">
+            <div
+              class="mode mode--compact"
+              role="tablist"
+              aria-label="Giriş veya kayıt"
+            >
+              <button type="button" :class="{ 'is-active': !isRegister }" @click="switchMode('login')">
+                Giriş yap
+              </button>
+              <button type="button" :class="{ 'is-active': isRegister }" @click="switchMode('register')">
+                Kayıt ol
+              </button>
             </div>
           </div>
         </div>
@@ -325,62 +581,87 @@ async function submit() {
         <div class="auth-collapse" :class="{ 'is-open': isRegister }" :aria-hidden="!isRegister">
           <div class="auth-collapse__inner">
             <fieldset class="auth-fieldset auth-collapse__body" :inert="!isRegister || undefined">
-              <label class="field">
-                <span class="field__label">Ad soyad</span>
+              <div class="field">
+                <label class="field__label" for="login-name">Ad soyad</label>
                 <input
+                  id="login-name"
+                  ref="nameInputRef"
                   v-model="form.name"
                   class="input input--lg"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.name) }"
                   type="text"
                   autocomplete="name"
                   placeholder="Adınız ve soyadınız"
                   :required="isRegister"
+                  :aria-invalid="Boolean(fieldErrors.name) || undefined"
+                  :aria-describedby="fieldErrors.name ? 'login-name-error' : undefined"
                 />
-              </label>
-              <label class="field" style="margin-top: 12px">
-                <span class="field__label">Şirket adı</span>
-                <input
-                  v-model="form.companyName"
-                  class="input input--lg"
-                  type="text"
-                  maxlength="180"
-                  autocomplete="organization"
-                  placeholder="Şirket adı"
-                />
-              </label>
+                <FieldError id="login-name-error" :message="fieldErrors.name" />
+              </div>
             </fieldset>
           </div>
         </div>
 
-        <label class="field" style="margin-bottom: 16px">
-          <span class="field__label">E-posta</span>
+        <div class="field" style="margin-bottom: 16px">
+          <label class="field__label" for="login-email">E-posta</label>
           <input
+            id="login-email"
+            ref="emailInputRef"
             v-model="form.email"
             class="input input--lg"
+            :class="{ 'is-invalid': Boolean(fieldErrors.email) }"
             type="email"
             :autocomplete="isRegister ? 'email' : 'username'"
             placeholder="ornek@mail.com"
             required
+            :aria-invalid="Boolean(fieldErrors.email) || undefined"
+            :aria-describedby="fieldErrors.email ? 'login-email-error' : undefined"
           />
-        </label>
+          <FieldError id="login-email-error" :message="fieldErrors.email" />
+        </div>
 
         <div class="auth-collapse" :class="{ 'is-open': !isForgot }" :aria-hidden="isForgot">
           <div class="auth-collapse__inner">
             <fieldset class="auth-fieldset auth-collapse__body" :inert="isForgot || undefined">
-              <label class="field">
-                <span class="field__label">Şifre</span>
+              <div class="field">
+                <label class="field__label" for="login-password">Şifre</label>
                 <span class="password-wrap">
                   <input
+                    id="login-password"
+                    ref="passwordInputRef"
                     v-model="form.password"
                     class="input input--lg"
+                    :class="{ 'is-invalid': Boolean(fieldErrors.password) }"
                     :type="passwordVisible"
                     :autocomplete="isRegister ? 'new-password' : 'current-password'"
                     placeholder="En az 8 karakter"
                     :required="!isForgot"
+                    :aria-invalid="Boolean(fieldErrors.password) || undefined"
+                    :aria-describedby="fieldErrors.password ? 'login-password-error' : undefined"
                   />
                   <PasswordToggleButton v-model="showPassword" />
                 </span>
-              </label>
+                <FieldError id="login-password-error" :message="!isForgot ? fieldErrors.password : ''" />
+              </div>
             </fieldset>
+          </div>
+        </div>
+
+        <div
+          class="auth-collapse"
+          :class="{ 'is-open': !isForgot && !isRegister }"
+          :aria-hidden="isForgot || isRegister"
+        >
+          <div class="auth-collapse__inner">
+            <div
+              class="auth-collapse__body auth-collapse__body--remember"
+              :inert="isForgot || isRegister || undefined"
+            >
+              <label class="login__remember">
+                <input v-model="form.rememberMe" type="checkbox" />
+                <span>Beni hatırla</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -394,49 +675,74 @@ async function submit() {
               class="auth-fieldset auth-collapse__body stack"
               :inert="!(isForgot && forgotStep === 'reset') || undefined"
             >
-              <label class="field">
+              <div class="field">
                 <span class="field__label">6 haneli doğrulama kodu</span>
-                <input
+                <OtpCodeInput
+                  ref="resetOtpRef"
                   v-model="resetCode"
-                  class="input input--lg mono"
-                  inputmode="numeric"
-                  maxlength="6"
-                  placeholder="000000"
-                  :required="isForgot && forgotStep === 'reset'"
+                  :disabled="loading"
+                  :has-error="otpError || Boolean(fieldErrors.resetCode)"
+                  :stagger-reveal="isForgot && forgotStep === 'reset'"
+                  :tab-index="isForgot && forgotStep === 'reset' ? 0 : -1"
+                  align="start"
+                  aria-label="6 haneli doğrulama kodu"
+                  @complete="onResetCodeComplete"
                 />
-              </label>
+                <FieldError id="login-reset-code-error" :message="fieldErrors.resetCode" />
+              </div>
 
-              <label class="field">
-                <span class="field__label">Yeni şifre</span>
+              <div class="field">
+                <label class="field__label" for="login-reset-password">Yeni şifre</label>
                 <span class="password-wrap">
                   <input
+                    id="login-reset-password"
+                    ref="resetPasswordInputRef"
                     v-model="form.password"
                     class="input input--lg"
+                    :class="{ 'is-invalid': Boolean(fieldErrors.password) }"
                     :type="passwordVisible"
                     autocomplete="new-password"
                     placeholder="En az 8 karakter"
                     :required="isForgot && forgotStep === 'reset'"
+                    :aria-invalid="Boolean(fieldErrors.password) || undefined"
+                    :aria-describedby="fieldErrors.password ? 'login-reset-password-error' : undefined"
                   />
                   <PasswordToggleButton v-model="showPassword" />
                 </span>
-              </label>
+                <FieldError
+                  id="login-reset-password-error"
+                  :message="isForgot && forgotStep === 'reset' ? fieldErrors.password : ''"
+                />
+              </div>
 
-              <PasswordRules :password="form.password" />
+              <PasswordRules
+                :password="form.password"
+                :show-invalid="hasSubmitted && isForgot && forgotStep === 'reset' && Boolean(fieldErrors.password)"
+              />
 
-              <label class="field">
-                <span class="field__label">Yeni şifre tekrar</span>
+              <div class="field">
+                <label class="field__label" for="login-reset-confirm">Yeni şifre tekrar</label>
                 <span class="password-wrap">
                   <input
+                    id="login-reset-confirm"
+                    ref="resetConfirmInputRef"
                     v-model="form.confirm"
                     class="input input--lg"
+                    :class="{ 'is-invalid': Boolean(fieldErrors.confirm) }"
                     :type="confirmPasswordVisible"
                     autocomplete="new-password"
                     placeholder="Yeni şifreyi tekrar girin"
                     :required="isForgot && forgotStep === 'reset'"
+                    :aria-invalid="Boolean(fieldErrors.confirm) || undefined"
+                    :aria-describedby="fieldErrors.confirm ? 'login-reset-confirm-error' : undefined"
                   />
                   <PasswordToggleButton v-model="showConfirmPassword" />
                 </span>
-              </label>
+                <FieldError
+                  id="login-reset-confirm-error"
+                  :message="isForgot && forgotStep === 'reset' ? fieldErrors.confirm : ''"
+                />
+              </div>
             </fieldset>
           </div>
         </div>
@@ -444,63 +750,115 @@ async function submit() {
         <div class="auth-collapse" :class="{ 'is-open': isRegister }" :aria-hidden="!isRegister">
           <div class="auth-collapse__inner">
             <fieldset class="auth-fieldset auth-collapse__body stack" :inert="!isRegister || undefined">
-              <PasswordRules :password="form.password" />
+              <PasswordRules
+                :password="form.password"
+                :show-invalid="hasSubmitted && isRegister && Boolean(fieldErrors.password)"
+              />
 
-              <label class="field">
-                <span class="field__label">Şifre tekrar</span>
+              <div class="field">
+                <label class="field__label" for="login-confirm">Şifre tekrar</label>
                 <span class="password-wrap">
                   <input
+                    id="login-confirm"
+                    ref="confirmInputRef"
                     v-model="form.confirm"
                     class="input input--lg"
+                    :class="{ 'is-invalid': Boolean(fieldErrors.confirm) }"
                     :type="confirmPasswordVisible"
                     autocomplete="new-password"
                     placeholder="Şifreyi tekrar girin"
                     :required="isRegister"
+                    :aria-invalid="Boolean(fieldErrors.confirm) || undefined"
+                    :aria-describedby="fieldErrors.confirm ? 'login-confirm-error' : undefined"
                   />
                   <PasswordToggleButton v-model="showConfirmPassword" />
                 </span>
-              </label>
+                <FieldError id="login-confirm-error" :message="isRegister ? fieldErrors.confirm : ''" />
+              </div>
 
-              <div class="field">
-                <span class="field__label">Hesap türü</span>
-                <div class="mode mode--full" role="radiogroup" aria-label="Hesap türü">
-                  <button
-                    type="button"
-                    role="radio"
-                    :aria-checked="form.role === 'candidate'"
-                    :class="{ 'is-active': form.role === 'candidate' }"
-                    @click="form.role = 'candidate'"
-                  >
-                    Aday
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    :aria-checked="form.role === 'employer'"
-                    :class="{ 'is-active': form.role === 'employer' }"
-                    @click="form.role = 'employer'"
-                  >
-                    İşveren
-                  </button>
+              <div class="auth-role-section">
+                <div class="field">
+                  <span class="field__label">Hesap türü</span>
+                  <div class="mode mode--full" role="radiogroup" aria-label="Hesap türü">
+                    <button
+                      type="button"
+                      role="radio"
+                      :aria-checked="form.role === 'candidate'"
+                      :class="{ 'is-active': form.role === 'candidate' }"
+                      @click="form.role = 'candidate'"
+                    >
+                      Aday
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      :aria-checked="form.role === 'employer'"
+                      :class="{ 'is-active': form.role === 'employer' }"
+                      @click="form.role = 'employer'"
+                    >
+                      İşveren
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  class="auth-collapse"
+                  :class="{ 'is-open': isRegister && form.role === 'employer' }"
+                  :aria-hidden="!(isRegister && form.role === 'employer')"
+                >
+                  <div class="auth-collapse__inner">
+                    <div
+                      class="auth-collapse__body auth-collapse__body--nested"
+                      :inert="!(isRegister && form.role === 'employer') || undefined"
+                    >
+                      <div class="field">
+                        <label class="field__label" for="login-company">Şirket adı</label>
+                        <input
+                          id="login-company"
+                          ref="companyInputRef"
+                          v-model="form.companyName"
+                          class="input input--lg"
+                          :class="{ 'is-invalid': Boolean(fieldErrors.companyName) }"
+                          type="text"
+                          maxlength="180"
+                          autocomplete="organization"
+                          placeholder="Şirket adı"
+                          :required="isRegister && form.role === 'employer'"
+                          :aria-invalid="Boolean(fieldErrors.companyName) || undefined"
+                          :aria-describedby="fieldErrors.companyName ? 'login-company-error' : undefined"
+                        />
+                        <FieldError id="login-company-error" :message="fieldErrors.companyName" />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="consent-group">
-                <label class="consent-row">
-                  <input v-model="form.acceptLegal" type="checkbox" />
-                  <span>
-                    <button type="button" class="text-link" @click.prevent="openLegal('kvkk')">KVKK Aydınlatma Metni</button>,
-                    <button type="button" class="text-link" @click.prevent="openLegal('terms')">Kullanım Koşulları</button>
-                    ve <button type="button" class="text-link" @click.prevent="openLegal('privacy')">Gizlilik Politikası</button>
-                    kapsamında CV verilerimin işverenlerle ve AI eşleşme servisleriyle işlenmesini onaylıyorum.
-                  </span>
-                </label>
-                <label class="consent-row">
-                  <input v-model="form.acceptMarketing" type="checkbox" />
-                  <span>
-                    İYS kapsamında JoBridge duyuru ve yeni özellik bilgilendirmelerini e-posta ile almak istiyorum (opsiyonel).
-                  </span>
-                </label>
+              <div class="field">
+                <div class="consent-group" :class="{ 'is-invalid': Boolean(fieldErrors.acceptLegal) }">
+                  <label class="consent-row" :class="{ 'is-invalid': Boolean(fieldErrors.acceptLegal) }">
+                    <input
+                      ref="legalCheckboxRef"
+                      v-model="form.acceptLegal"
+                      type="checkbox"
+                      :aria-invalid="Boolean(fieldErrors.acceptLegal) || undefined"
+                      :aria-describedby="fieldErrors.acceptLegal ? 'login-legal-error' : undefined"
+                    />
+                    <span>
+                      <button type="button" class="text-link" @click.prevent="openLegal('kvkk')">KVKK Aydınlatma Metni</button>,
+                      <button type="button" class="text-link" @click.prevent="openLegal('terms')">Kullanım Koşulları</button>
+                      ve <button type="button" class="text-link" @click.prevent="openLegal('privacy')">Gizlilik Politikası</button>
+                      kapsamında CV verilerimin işverenlerle ve AI eşleşme servisleriyle işlenmesini onaylıyorum.
+                    </span>
+                  </label>
+                  <label class="consent-row">
+                    <input v-model="form.acceptMarketing" type="checkbox" />
+                    <span>
+                      İYS kapsamında JoBridge duyuru ve yeni özellik bilgilendirmelerini e-posta ile almak istiyorum (opsiyonel).
+                    </span>
+                  </label>
+                </div>
+                <FieldError id="login-legal-error" :message="fieldErrors.acceptLegal" />
               </div>
             </fieldset>
           </div>

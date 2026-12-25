@@ -159,16 +159,15 @@ function normalizeResult(parsed) {
   };
 }
 
-export async function previewCvWithGemini(file) {
+export async function parseCvTextWithGemini(
+  rawText,
+  { format = 'text', pages = null, truncated = false } = {}
+) {
   if (!isGeminiConfigured()) {
     throw new AppError('GEMINI_NOT_CONFIGURED', 'Gemini API anahtarı yapılandırılmamış', 503);
   }
-  if (!file) {
-    throw new AppError('FILE_REQUIRED', 'Dosya gerekli (field: file)', 400);
-  }
-
-  const extracted = await extractCvTextFromBuffer(file);
-  const aiText = extracted.text.slice(0, MAX_AI_TEXT);
+  const sourceText = String(rawText ?? '').trim();
+  const aiText = sourceText.slice(0, MAX_AI_TEXT);
   if (aiText.length < 20) {
     throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
   }
@@ -185,11 +184,27 @@ export async function previewCvWithGemini(file) {
     meta: {
       source: 'gemini',
       model: config.gemini.model,
-      format: extracted.format,
-      textLength: extracted.text.length,
+      format,
+      textLength: sourceText.length,
       aiTextLength: aiText.length,
-      truncated: extracted.truncated || extracted.text.length > MAX_AI_TEXT,
-      pages: extracted.pages
+      truncated: Boolean(truncated || sourceText.length > MAX_AI_TEXT),
+      pages
     }
   };
+}
+
+export async function previewCvWithGemini(file) {
+  if (!isGeminiConfigured()) {
+    throw new AppError('GEMINI_NOT_CONFIGURED', 'Gemini API anahtarı yapılandırılmamış', 503);
+  }
+  if (!file) {
+    throw new AppError('FILE_REQUIRED', 'Dosya gerekli (field: file)', 400);
+  }
+
+  const extracted = await extractCvTextFromBuffer(file);
+  return parseCvTextWithGemini(extracted.text, {
+    format: extracted.format,
+    pages: extracted.pages,
+    truncated: extracted.truncated
+  });
 }

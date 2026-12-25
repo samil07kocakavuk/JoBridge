@@ -4,17 +4,22 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getGoogleAuthUrl } from '../api';
 import { useAuthStore } from '../stores/auth';
-import { initGoogleOneTap, useGoogleHint } from '../composables/useGoogleHint';
+import { initGoogleOneTap, storeHintFromCredential, useGoogleHint } from '../composables/useGoogleHint';
 
 const props = defineProps({
   role: { type: String, default: 'candidate' },
   redirect: { type: String, default: '' },
   variant: { type: String, default: 'default' },
   disabled: { type: Boolean, default: false },
-  enableOneTap: { type: Boolean, default: true }
+  enableOneTap: { type: Boolean, default: true },
+  customConnect: { type: Boolean, default: false },
+  connecting: { type: Boolean, default: false },
+  connectVerb: { type: String, default: 'ile devam et' },
+  defaultLabel: { type: String, default: 'Google ile devam et' },
+  switchLabel: { type: String, default: 'Farklı bir Google hesabı kullan' }
 });
 
-const emit = defineEmits(['error', 'loading']);
+const emit = defineEmits(['error', 'loading', 'connect']);
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -22,11 +27,12 @@ const { googleHint } = useGoogleHint();
 
 const busy = ref(false);
 const avatarFailed = ref(false);
+const isBusy = computed(() => busy.value || props.connecting);
 
 const hasHint = computed(() => Boolean(googleHint.value?.email));
 const displayLabel = computed(() => {
   const first = googleHint.value?.firstName || googleHint.value?.name || '';
-  return first ? `${first} olarak devam et` : 'Google ile devam et';
+  return first ? `${first} olarak devam et` : props.defaultLabel;
 });
 const avatarInitial = computed(() => {
   const source = googleHint.value?.firstName || googleHint.value?.name || googleHint.value?.email || 'G';
@@ -49,6 +55,13 @@ function navigateAfterAuth() {
 }
 
 async function handleGisCredential(credential) {
+  if (props.customConnect) {
+    const hint = storeHintFromCredential(credential);
+    if (hint?.email) {
+      emit('connect', { useHint: true, email: hint.email, hint });
+    }
+    return;
+  }
   if (busy.value || auth.isAuthenticated) return;
   busy.value = true;
   emit('loading', true);
@@ -70,7 +83,15 @@ async function handleGisCredential(credential) {
 }
 
 async function startGoogleOAuth({ useHint = true } = {}) {
-  if (busy.value || props.disabled) return;
+  if (isBusy.value || props.disabled) return;
+  if (props.customConnect) {
+    emit('connect', {
+      useHint,
+      email: useHint && googleHint.value?.email ? googleHint.value.email : '',
+      hint: useHint ? googleHint.value : null
+    });
+    return;
+  }
   busy.value = true;
   emit('loading', true);
   emit('error', '');
@@ -91,7 +112,7 @@ async function startGoogleOAuth({ useHint = true } = {}) {
 }
 
 onMounted(() => {
-  if (props.enableOneTap && !auth.isAuthenticated) {
+  if (props.enableOneTap && (!auth.isAuthenticated || props.customConnect)) {
     initGoogleOneTap({
       prompt: true,
       onCredential: handleGisCredential
@@ -109,7 +130,7 @@ onMounted(() => {
         variant === 'hero' ? 'google-auth-btn--hero' : 'btn btn--block login__google',
         { 'is-personalized': hasHint }
       ]"
-      :disabled="busy || disabled"
+      :disabled="isBusy || disabled"
       @click="startGoogleOAuth({ useHint: true })"
     >
       <template v-if="hasHint">
@@ -124,7 +145,7 @@ onMounted(() => {
           <span v-else class="google-auth-btn__initial">{{ avatarInitial }}</span>
         </span>
         <span class="google-auth-btn__meta">
-          <span class="google-auth-btn__name">{{ busy ? 'Bağlanıyor…' : displayLabel }}</span>
+          <span class="google-auth-btn__name">{{ isBusy ? 'Bağlanıyor…' : displayLabel }}</span>
           <span class="google-auth-btn__email">{{ googleHint.email }}</span>
         </span>
         <svg class="google-auth-btn__mark" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -142,7 +163,7 @@ onMounted(() => {
           <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.27V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.11z" />
           <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.11c.95-2.85 3.6-4.96 6.73-4.96z" />
         </svg>
-        <span>{{ busy ? 'Bağlanıyor…' : 'Google ile devam et' }}</span>
+        <span>{{ isBusy ? 'Bağlanıyor…' : defaultLabel }}</span>
       </template>
     </button>
 
@@ -150,10 +171,10 @@ onMounted(() => {
       v-if="hasHint"
       type="button"
       class="google-auth-switch"
-      :disabled="busy || disabled"
+      :disabled="isBusy || disabled"
       @click="startGoogleOAuth({ useHint: false })"
     >
-      Farklı bir Google hesabı kullan
+      {{ switchLabel }}
     </button>
   </div>
 </template>
@@ -202,7 +223,7 @@ onMounted(() => {
   font-weight: 600;
   cursor: pointer;
   box-shadow: var(--shadow-md);
-  transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 120ms var(--ease), box-shadow 150ms var(--ease);
+  transition: background 200ms var(--ease), border-color 200ms var(--ease), transform 140ms var(--ease), box-shadow 200ms var(--ease);
 }
 
 .google-auth-btn--hero.is-personalized {
@@ -212,7 +233,6 @@ onMounted(() => {
 
 .google-auth-btn--hero:hover:not(:disabled) {
   background: var(--surface-2);
-  transform: translateY(-1px);
 }
 
 .google-auth-btn--hero:active:not(:disabled) {
@@ -283,13 +303,16 @@ onMounted(() => {
   font-size: 0.76rem;
   font-weight: 500;
   color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
   cursor: pointer;
-  transition: color 140ms ease;
+  transition: color 160ms var(--ease), text-decoration-color 180ms var(--ease);
 }
 
 .google-auth-switch:hover:not(:disabled) {
   color: var(--accent);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 
 .google-auth-wrap--hero .google-auth-switch {

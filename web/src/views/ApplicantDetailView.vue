@@ -2,7 +2,15 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { downloadApplicantCvPdf, getApplicantDetail, getApplicationTestResult, moveApplicationToTrash, updateApplicationMeta, updateApplicationStatus } from '../api';
+import {
+  downloadApplicantCvPdf,
+  getApplicantDetail,
+  getApplicationTestResult,
+  moveApplicationToTrash,
+  updateApplicationMeta,
+  updateApplicationStatus
+} from '../api';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import ScoreMeter from '../components/ScoreMeter.vue';
 import SkillList from '../components/SkillList.vue';
@@ -20,6 +28,7 @@ const ratingSelectOptions = [
 
 const route = useRoute();
 const router = useRouter();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 const application = ref(null);
 const technical = ref(null);
 const loading = ref(true);
@@ -101,7 +110,15 @@ async function load() {
   }
 }
 
+async function openMessages() {
+  if (!application.value?.id || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
+  router.push({ name: 'messages', query: { applicationId: application.value.id } });
+}
+
 async function saveMeta() {
+  if (savingMeta.value || verifyPromptOpen.value || !application.value?.id) return;
+  if (!(await ensureVerifiedEmail('Aday notunu kaydetmek'))) return;
   savingMeta.value = true;
   try {
     const updated = await updateApplicationMeta(application.value.id, {
@@ -111,13 +128,24 @@ async function saveMeta() {
     fill(updated);
     ElMessage.success('Aday notu kaydedildi');
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     savingMeta.value = false;
   }
 }
 
 async function setStatus(status) {
+  if (updating.value || verifyPromptOpen.value || !application.value?.id) return;
+  const actionText =
+    status === 'shortlisted'
+      ? 'Adayı kısa listeye almak'
+      : status === 'rejected'
+        ? 'Başvuruyu reddetmek'
+        : 'Mülakat durumunu güncellemek';
+  if (!(await ensureVerifiedEmail(actionText))) return;
+
   let rejectionReason;
   if (status === 'rejected') {
     try {
@@ -147,7 +175,9 @@ async function setStatus(status) {
       router.push({ name: 'meet', query: { applicationId: application.value.id } });
     }
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     updating.value = false;
   }
@@ -175,7 +205,9 @@ async function handleTrashApplication() {
     ElMessage.success('Başvuru çöp kutusuna taşındı');
     router.push({ name: 'employer-applications' });
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     updating.value = false;
   }
@@ -216,7 +248,7 @@ onMounted(load);
           <button
             type="button"
             class="btn btn--accent"
-            @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+            @click="openMessages"
           >
             Mesaj
           </button>
@@ -400,7 +432,7 @@ onMounted(load);
               <div class="meta-list__row"><dt>Başvuru</dt><dd>{{ formatDate(application.appliedAt) }}</dd></div>
             </dl>
             <div class="rail-actions">
-              <button type="button" class="btn btn--sm btn--primary btn--block" @click="router.push({ name: 'messages', query: { applicationId: application.id } })">Mesaj</button>
+              <button type="button" class="btn btn--sm btn--primary btn--block" @click="openMessages">Mesaj</button>
               <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
               <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
               <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>

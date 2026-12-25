@@ -34,7 +34,7 @@ function openLegal(key) {
 function validate() {
   const normalizedName = normalizeFullName(form.name);
   if (normalizedName.length < 2 || !hasFirstAndLastName(normalizedName)) {
-    error.value = 'Lütfen ad ve soyadınızı en az iki kelime olarak girin.';
+    error.value = 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun.';
     return false;
   }
   if (!form.email.trim()) {
