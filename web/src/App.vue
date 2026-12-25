@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { apiFetch } from './api/client';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
 import en from 'element-plus/es/locale/lang/en';
@@ -261,6 +262,21 @@ function toggleUserMenu() {
 function toggleNotifications() {
   notificationsOpen.value = !notificationsOpen.value;
   if (notificationsOpen.value) userMenuOpen.value = false;
+}
+
+const switching = ref(false);
+async function switchWorkspace() {
+  if (switching.value) return;
+  const role = auth.user.role === 'candidate' ? 'employer' : 'candidate';
+  switching.value = true;
+  try {
+    const session = await apiFetch('/auth/workspace', { method: 'POST', body: { role } });
+    auth.setSession(session);
+    window.location.assign(role === 'candidate' ? '/profile' : '/employer/profile');
+  } catch (error) {
+    ElMessage.error(error.message);
+    switching.value = false;
+  }
 }
 
 async function logout() {
@@ -621,6 +637,10 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.help') }}</span>
               </button>
 
+              <button v-if="['candidate', 'employer'].includes(auth.user?.role)" type="button"
+                class="user-popover__item" role="menuitem" :disabled="switching" @click="switchWorkspace">
+                <span>{{ auth.user.role === 'candidate' ? 'İşveren profiline geç' : 'Aday profiline geç' }}</span>
+              </button>
               <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

@@ -245,6 +245,18 @@ export function getProfileCvFileBlob(cvId) {
   return fetchPdfBlob(path);
 }
 
+export function getSoapSummary(cvId) {
+  return apiFetch(`/cvs/${encodeURIComponent(cvId)}/soap-summary`);
+}
+
+export function getSoapValidation(cvId) {
+  return apiFetch(`/cvs/${encodeURIComponent(cvId)}/soap-validation`);
+}
+
+export function getGrpcAnalysis(cvId) {
+  return apiFetch(`/cvs/${encodeURIComponent(cvId)}/grpc-analysis`);
+}
+
 export function getCompany(id) {
   return apiFetch(`/companies/${id}`);
 }

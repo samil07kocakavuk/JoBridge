@@ -27,6 +27,16 @@ GROUP BY role, is_active;
 JWT rolünü kullanır; DB rolleri raporlama/BI ve view erişimi içindir. Üretimde
 uygulama için ayrı, en az yetkili DB kullanıcıları kullanılmalıdır.
 
+Yerelde rolleri uygulamak ve `SHOW GRANTS` çıktısını doğrulamak için:
+
+```bash
+cd server
+npm run apply-roles
+```
+
+Docker/Coolify dağıtımında `db/security/roles.sql` container açılışında
+`apply-roles.js --optional` ile otomatik uygulanır.
+
 ## Google OAuth token şifreleme
 
 `user_google_tokens.refresh_token` ve `access_token` AES-256-GCM ile

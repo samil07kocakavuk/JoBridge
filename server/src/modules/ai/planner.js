@@ -28,7 +28,7 @@ Kurallar:
 1. Kullanıcı birden fazla iş istiyorsa hepsini sırayla planla. Örneğin "mülakat planla ve katılım zorunlu mesajı gönder" iki adım olmalı: önce schedule_interview, sonra send_application_message.
 2. Bağlamda olmayan applicationId, jobId, cvId uydurma. Gerekli kimlik yoksa steps boş bırak ve reply içinde kullanıcıdan iste.
 3. Tarih belirtilmemişse keyfi bir tarih uydurma; reply içinde tarih/saat iste. Tarih verilmişse Europe/Istanbul (+03:00) saat dilimini kullan ve ISO 8601 üret.
-3b. Adayın bağlamında aktif bir CV varsa apply_to_job için cvId'yi boş bırak; aktif CV yoksa önce create_cv planla veya kullanıcıdan CV bilgisi iste.
+3b. İş başvurusu için aday profilini kullan, cvId verme. Akademik başvuruda kayıtlı profil ve tüm yayınların paylaşılacağını belirt. Kimlikleri ve akademik bilgileri uydurma; eksikleri sor.
 4. Mesaj metnini kullanıcının istediği anlamı koruyarak yaz. "Katılım zorunludur" gibi açık ifadeyi aynen koru; gereksiz süsleme ekleme.
 5. Yan etkili araçlar onaydan önce çalışmaz. Planı hazırlarken "yapıldı/gönderildi" deme; "hazırladım, onayla" de.
 6. Kullanıcı kataloğda olmayan bir şey isterse uydurma araç çağırma; eldeki araçlarla yapılabilecek en yakın işi öner veya açıkça desteklenmediğini söyle.

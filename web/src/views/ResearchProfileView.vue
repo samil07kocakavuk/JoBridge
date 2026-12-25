@@ -5,6 +5,16 @@ import { getResearchProfile, importAcademicWorks, listAcademicWorks, previewAcad
 import { useAuthStore } from '../stores/auth';
 import PageHeader from '../components/PageHeader.vue';
 import SlidingSelect from '../components/SlidingSelect.vue';
+import { apiFetch } from '../api/client';
+
+async function removeWork(id) {
+  try {
+    await apiFetch(`/research/academic/works/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    importedWorks.value = importedWorks.value.filter(work => work.id !== id);
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
+}
 
 const degreeLevelOptions = [
   { label: 'Seç', value: '' },
@@ -116,18 +126,11 @@ async function importSelected() {
   }
   importing.value = true;
   try {
-    const selected = new Set(selectedWorkIds.value);
-    const selectedWorks = academicWorks.value.filter((work) => selected.has(work.id));
     const result = await importAcademicWorks(selectedAuthor.value.id, selectedWorkIds.value);
     const topics = result.author?.topics ?? [];
     if (!form.field && topics.length) form.field = topics[0];
     if (!form.researchInterests && topics.length) form.researchInterests = topics.join(', ');
     if (!form.orcid && result.author?.orcid) form.orcid = result.author.orcid;
-    if (!form.publications && selectedWorks.length) {
-      form.publications = selectedWorks
-        .map((work) => `${work.title} (${work.year || '—'})${work.venue ? ` — ${work.venue}` : ''}`)
-        .join('\n');
-    }
     importedWorks.value = await listAcademicWorks();
     ElMessage.success(`${result.imported} çalışma eklendi; profil alanları önerilerle dolduruldu, kontrol edip kaydet`);
     academicWorks.value = [];
@@ -167,6 +170,10 @@ async function save() {
       <section class="panel">
         <div class="panel__body stack">
           <div class="field-grid">
+            <label class="field">Akademik unvan<input v-model="form.academicTitle" class="input" maxlength="100" /></label>
+            <label class="field">Üniversite / kurum<input v-model="form.institution" class="input" maxlength="200" /></label>
+            <label class="field">Fakülte / bölüm<input v-model="form.department" class="input" maxlength="200" /></label>
+            <label class="field">Akademik biyografi<textarea v-model="form.biography" class="textarea" maxlength="4000"></textarea></label>
             <label class="field">
               <span class="field__label">Araştırma alanı</span>
               <input v-model="form.field" class="input" placeholder="Yapay zeka, robotik, biyoinformatik..." />
@@ -199,7 +206,7 @@ async function save() {
       <section class="panel">
         <div class="panel__head">
           <div>
-            <h2 class="panel__title">Akademik geçmiş</h2>
+            <h2 class="panel__title">Akademik Yayınlar</h2>
             <p class="form-note" style="margin: 4px 0 0">OpenAlex public API ile yayınlarını getir; aynı isimdeki kişileri kurum/ORCID ile ayırt et.</p>
           </div>
           <span class="mono small muted">{{ importedWorks.length }} kayıtlı çalışma</span>
@@ -302,6 +309,7 @@ async function save() {
                 <div class="recent-row__meta">{{ work.venue || '—' }} · {{ work.year || '—' }} · {{ work.citations }} atıf</div>
               </div>
               <a v-if="work.url" :href="work.url" target="_blank" rel="noopener noreferrer" class="text-link small">Aç ↗</a>
+              <button type="button" class="btn btn--ghost btn--sm" @click="removeWork(work.id)">Kaldır</button>
             </div>
           </div>
         </div>

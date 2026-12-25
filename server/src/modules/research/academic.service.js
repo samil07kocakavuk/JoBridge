@@ -160,3 +160,7 @@ export async function listWorks(userId) {
     importedAt: row.imported_at
   }));
 }
+
+export async function removeWork(userId, id) {
+  await pool.execute('DELETE FROM academic_works WHERE user_id = ? AND id = ?', [userId, id]);
+}

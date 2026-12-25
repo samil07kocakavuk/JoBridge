@@ -34,6 +34,8 @@ services:
       DB_USER: ${DB_USER:-app_user}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
       DB_NAME: ${DB_NAME:-employment_oltp}
+      DB_ADMIN_USER: root
+      DB_ADMIN_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_change_me}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       MAIL_MODE: ${MAIL_MODE:-console}

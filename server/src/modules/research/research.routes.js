@@ -24,6 +24,15 @@ router.get('/academic/works', requireAuth, requireRole('candidate'), asyncHandle
   res.json({ data: await academicService.listWorks(req.user.sub) });
 }));
 
+router.delete('/academic/works/:id', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  await academicService.removeWork(req.user.sub, req.params.id);
+  res.sendStatus(204);
+}));
+
+router.get('/employer/applications', requireAuth, requireRole('employer'), asyncHandler(async (req, res) => {
+  res.json({ data: await researchService.employerApplications(req.user.sub) });
+}));
+
 router.post('/academic/import', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
   const authorId = String(req.body?.authorId ?? '');
   const workIds = Array.isArray(req.body?.workIds) ? req.body.workIds : [];

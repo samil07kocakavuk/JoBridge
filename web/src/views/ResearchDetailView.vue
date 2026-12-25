@@ -1,8 +1,11 @@
 <script setup>
+import AcademicSnapshot from '../components/AcademicSnapshot.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
+  getResearchProfile,
+  listAcademicWorks,
   applyResearchOpportunity,
   getResearchOpportunity,
   saveResearchOpportunity,
@@ -77,6 +80,16 @@ async function apply() {
   }
 }
 
+const sharedProfile = ref(null);
+onMounted(async () => {
+  if (!isCandidate.value) return;
+  try {
+    const [profile, works] = await Promise.all([getResearchProfile(), listAcademicWorks()]);
+    sharedProfile.value = { ...profile, works };
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
+});
 onMounted(load);
 </script>
 
@@ -151,12 +164,18 @@ onMounted(load);
                 <p class="muted">Bu fırsata <strong>{{ item.applicationStatus }}</strong> durumunda başvurdun.</p>
               </template>
               <template v-else>
+                <router-link to="/profile?panel=academic" class="text-link">Akademik profilini düzenle</router-link>
+                <p v-if="!sharedProfile?.degreeLevel || !sharedProfile?.researchInterests">Derece ve araştırma ilgilerini doldur. Yayın zorunlu değil.</p>
+                <details v-if="sharedProfile">
+                  <summary>İlan sahibiyle paylaşılacak akademik profil ve yayınlar</summary>
+                  <AcademicSnapshot :profile="sharedProfile" />
+                </details>
                 <label class="field">
                   <span class="field__label">Kısa not / motivation</span>
                   <textarea v-model="note" class="textarea" rows="5" maxlength="2000" placeholder="Neden bu araştırma grubu?"></textarea>
                 </label>
                 <div class="form-actions" style="justify-content: flex-end">
-                  <button type="button" class="btn btn--primary" :disabled="!canApply || applying" @click="apply">
+                  <button type="button" class="btn btn--primary" :disabled="!canApply || applying || !sharedProfile?.degreeLevel || !sharedProfile?.researchInterests" @click="apply">
                     {{ applying ? 'Başvuruluyor…' : 'Bu fırsata başvur' }}
                   </button>
                 </div>

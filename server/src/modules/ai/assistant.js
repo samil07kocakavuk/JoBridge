@@ -98,16 +98,15 @@ function toAssistantData(tool, result, args) {
   }
   if (tool === 'recommend_jobs') return { type: 'jobs', ...result };
   if (tool === 'list_my_applications') return { type: 'applications', ...result };
-  if (tool === 'list_my_cvs') return { type: 'cvs', ...result };
-  if (tool === 'get_my_cv') return { type: 'cv_detail', ...result };
+  if (tool === 'navigate') return { type: 'navigation', path: result.path };
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
-  if (tool === 'assist_cv' || tool === 'tailor_cv') return { type: 'cv', ...result };
+  if (tool === 'assist_profile' || tool === 'tailor_profile') return { type: 'cv', ...result };
   if (tool === 'draft_job') return { type: 'job_draft', ...result };
   if (tool === 'rewrite_message') return { type: 'message', ...result };
-  return null;
+  return { type: 'records', items: Array.isArray(result) ? result : [result] };
 }
 
 function publicStep(step) {

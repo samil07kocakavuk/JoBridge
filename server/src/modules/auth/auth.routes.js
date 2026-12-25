@@ -64,11 +64,11 @@ const loginSchema = z.object({
 const DUMMY_PASSWORD_HASH =
   '$2a$12$hZy1TS8aGDfIc20XkIqYN.gbnlGbKlDefS.VAWB1MvZW1W8SBxXRy';
 
-function publicUser(user) {
+function publicUser(user, role = user.role) {
   return {
     id: user.id,
     email: user.email,
-    role: user.role,
+    role,
     name: user.name,
     emailVerified: Boolean(user.emailVerified),
     authProvider: user.authProvider || 'password',
@@ -193,6 +193,23 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+router.post('/workspace', requireAuth, async (req, res, next) => {
+  try {
+    const { role } = z.object({ role: z.enum(['candidate', 'employer']) }).parse(req.body);
+    const user = await usersRepository.findById(req.user.sub);
+    const roles = ['candidate', 'employer'];
+    if (!user || user.isActive === false || !roles.includes(user.role) || !roles.includes(req.user.role)) {
+      throw new AppError('FORBIDDEN', 'Profil geçişi yapılamadı', 403);
+    }
+    if (role === 'employer') await findOrCreateEmployerCompanyId(user.id);
+    const rememberMe = req.user.exp - req.user.iat > 12 * 3600;
+    const token = issueToken({ ...user, role }, { rememberMe });
+    res.json({ data: { token, user: publicUser(user, role), rememberMe } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await usersRepository.findById(req.user.sub);
@@ -202,7 +219,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
     if (user.isActive === false) {
       throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
     }
-    res.json({ data: publicUser(user) });
+    res.json({ data: publicUser(user, req.user.role) });
   } catch (error) {
     next(error);
   }
@@ -224,7 +241,7 @@ router.patch('/me', requireAuth, async (req, res, next) => {
     if (!updated) {
       throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
     }
-    res.json({ data: publicUser(updated) });
+    res.json({ data: publicUser(updated, req.user.role) });
   } catch (error) {
     next(error);
   }
@@ -255,7 +272,7 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
     }
     const nextHash = await bcrypt.hash(input.newPassword, 12);
     const updated = await usersRepository.updatePassword(user.id, nextHash);
-    res.json({ data: publicUser(updated) });
+    res.json({ data: publicUser(updated, req.user.role) });
   } catch (error) {
     next(error);
   }
@@ -328,7 +345,7 @@ router.post(
       const code = String(req.body?.code ?? '').trim();
       await verifyEmailCode(req.user.sub, code);
       const user = await usersRepository.findById(req.user.sub);
-      res.json({ data: { verified: true, user: publicUser(user) } });
+      res.json({ data: { verified: true, user: publicUser(user, req.user.role) } });
     } catch (error) {
       next(error);
     }
