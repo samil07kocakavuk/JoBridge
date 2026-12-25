@@ -26,7 +26,7 @@ function formatMonthRange(start, end, isCurrent) {
 function drawSectionHeading(doc, title) {
   doc.moveDown(0.55);
   const y = doc.y;
-  doc.font('BodyBold').fontSize(10.5).fillColor('#111827').text(title.toUpperCase(), {
+  doc.font('BodyBold').fontSize(10.5).fillColor('#111827').text(title.toLocaleUpperCase('tr'), {
     paragraphGap: 2
   });
   const lineY = doc.y + 1;
@@ -90,10 +90,16 @@ export function renderAtsCvPdfBuffer(atsCv) {
     }
 
     if (atsCv?.summary) {
-      drawSectionHeading(doc, 'Profesyonel Özet');
+      drawSectionHeading(doc, atsCv.academicSections ? 'Akademik biyografi' : 'Profesyonel Özet');
       doc.font('Body').fontSize(9.5).fillColor('#1E293B').text(atsCv.summary, {
         lineGap: 2.5
       });
+    }
+
+    for (const [label, value] of atsCv.academicSections ?? []) {
+      if (!value) continue;
+      drawSectionHeading(doc, label);
+      doc.font('Body').fontSize(9.5).fillColor('#1E293B').text(value, { lineGap: 2.5 });
     }
 
     if (Array.isArray(atsCv?.skills) && atsCv.skills.length) {
