@@ -14,6 +14,57 @@ export const LOCALE_OPTIONS = [
   { value: 'fr', label: 'Français' }
 ];
 
+export const LOCALE_SEARCH_NAMES = {
+  tr: {
+    tr: 'Türkçe Turkish',
+    en: 'İngilizce English',
+    zh: 'Çince Chinese Mandarin',
+    hi: 'Hintçe Hindi',
+    es: 'İspanyolca Spanish',
+    fr: 'Fransızca French'
+  },
+  en: {
+    tr: 'Turkish Türkçe',
+    en: 'English',
+    zh: 'Chinese Simplified Mandarin',
+    hi: 'Hindi',
+    es: 'Spanish Español',
+    fr: 'French Français'
+  },
+  zh: {
+    tr: '土耳其语 Turkish Türkçe',
+    en: '英语 英文 English',
+    zh: '简体中文 中文 Chinese',
+    hi: '印地语 Hindi',
+    es: '西班牙语 Spanish Español',
+    fr: '法语 French Français'
+  },
+  hi: {
+    tr: 'तुर्की Turkish Türkçe',
+    en: 'अंग्रेज़ी इंग्लिश English',
+    zh: 'चीनी Chinese',
+    hi: 'हिन्दी हिंदी Hindi',
+    es: 'स्पेनिश Spanish Español',
+    fr: 'फ्रेंच फ़्रेंच French Français'
+  },
+  es: {
+    tr: 'Turco Turkish Türkçe',
+    en: 'Inglés English',
+    zh: 'Chino simplificado Chinese',
+    hi: 'Hindi हिन्दी',
+    es: 'Español Spanish',
+    fr: 'Francés French Français'
+  },
+  fr: {
+    tr: 'Turc Turkish Türkçe',
+    en: 'Anglais English',
+    zh: 'Chinois simplifié Chinese',
+    hi: 'Hindi हिन्दी',
+    es: 'Espagnol Spanish Español',
+    fr: 'Français French'
+  }
+};
+
 const SUPPORTED_LOCALES = new Set(LOCALE_OPTIONS.map((item) => item.value));
 
 const messages = {

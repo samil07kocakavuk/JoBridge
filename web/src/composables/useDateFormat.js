@@ -208,29 +208,13 @@ export function useDateFormat() {
   }
 
   const dateFormatOptions = computed(() => {
-    const sample = new Date();
     const isTr = locale.value === 'tr';
     return [
-      {
-        value: 'dd.mm.yyyy',
-        label: `${isTr ? 'GG.AA.YYYY' : 'DD.MM.YYYY'} (${formatDate(sample, 'dd.mm.yyyy')})`
-      },
-      {
-        value: 'dd/mm/yyyy',
-        label: `${isTr ? 'GG/AA/YYYY' : 'DD/MM/YYYY'} (${formatDate(sample, 'dd/mm/yyyy')})`
-      },
-      {
-        value: 'mm/dd/yyyy',
-        label: `${isTr ? 'AA/GG/YYYY' : 'MM/DD/YYYY'} (${formatDate(sample, 'mm/dd/yyyy')})`
-      },
-      {
-        value: 'yyyy-mm-dd',
-        label: `${isTr ? 'YYYY-AA-GG' : 'YYYY-MM-DD'} (${formatDate(sample, 'yyyy-mm-dd')})`
-      },
-      {
-        value: 'd_mmm_yyyy',
-        label: formatDate(sample, 'd_mmm_yyyy')
-      }
+      { value: 'dd.mm.yyyy', label: isTr ? 'GG.AA.YYYY' : 'DD.MM.YYYY' },
+      { value: 'dd/mm/yyyy', label: isTr ? 'GG/AA/YYYY' : 'DD/MM/YYYY' },
+      { value: 'mm/dd/yyyy', label: isTr ? 'AA/GG/YYYY' : 'MM/DD/YYYY' },
+      { value: 'yyyy-mm-dd', label: isTr ? 'YYYY-AA-GG' : 'YYYY-MM-DD' },
+      { value: 'd_mmm_yyyy', label: isTr ? 'GG Aaa YYYY' : 'D MMM YYYY' }
     ];
   });
 
