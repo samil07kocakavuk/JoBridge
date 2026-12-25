@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
+import { z } from 'zod';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { AppError } from '../../lib/errors.js';
@@ -22,7 +23,7 @@ import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
 import { cvImportUpload, cvUpload, describeFile, removeFile } from '../cv/cv.storage.js';
 import { extractCvTextFromBuffer, extractPdfText } from '../cv/cv.parser.js';
 import { prefillCvFromText } from '../cv/cv.prefill.js';
-import { previewCvWithGemini } from '../cv/cv.ai.service.js';
+import { parseCvTextWithGemini, previewCvWithGemini } from '../cv/cv.ai.service.js';
 import * as cvService from '../cv/cv.service.js';
 import { cvRepository } from '../cv/cv.repository.js';
 import { pool } from '../../db.js';
@@ -365,11 +366,26 @@ async function parseCvFileOrText(fileObj, fallbackText = '') {
   if (text.length < 20) {
     throw new AppError('CV_TEXT_TOO_SHORT', 'CV metni ayrıştırmak için çok kısa', 422);
   }
+  if (isGeminiConfigured()) {
+    try {
+      return await parseCvTextWithGemini(text, { format: 'text' });
+    } catch (err) {
+      if (err?.code === 'CV_TEXT_TOO_SHORT') throw err;
+      return {
+        ...prefillCvFromText(text),
+        meta: { source: 'heuristic', format: 'text', fallbackFrom: err?.code ?? 'gemini_error' }
+      };
+    }
+  }
   return {
     ...prefillCvFromText(text),
-    meta: { source: 'heuristic', format: 'pdf' }
+    meta: { source: 'heuristic', format: 'text' }
   };
 }
+
+const importProfileTextSchema = z.object({
+  text: z.string().trim().min(20, 'Metin ayrıştırmak için en az 20 karakter olmalı').max(60_000)
+});
 
 function sendCvFileIfExists(res, cvRecord) {
   const filePath = cvRecord?.file?.path;
@@ -385,6 +401,18 @@ function sendCvFileIfExists(res, cvRecord) {
   res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
   res.sendFile(absPath);
 }
+
+router.post(
+  '/cv/import-text',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const { text } = importProfileTextSchema.parse(req.body ?? {});
+    const parsed = await parseCvFileOrText(null, text);
+    const profile = await profileService.importFromParsedCv(req.user.sub, parsed);
+    res.json({ data: { profile, imported: parsed, meta: parsed.meta } });
+  })
+);
 
 router.post(
   '/cv/import',
