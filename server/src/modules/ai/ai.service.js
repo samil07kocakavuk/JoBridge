@@ -163,11 +163,11 @@ export async function recommendJobsFromPrompt(candidateId, prompt) {
   }));
 
   const parsed = await generateJson({
-    systemInstruction: `Sen bir kariyer koçusun. Adayın CV'si ve isteğine göre verilen ilanlar arasından en uygun en fazla 5 ilanı seç.
+    systemInstruction: `Sen bir kariyer koçusun. Adayın profili ve isteğine göre verilen ilanlar arasından en uygun en fazla 5 ilanı seç.
 Sadece verilen ilanları kullan; ilan uydurma. Uyum skorunu ve adayın isteğini birlikte değerlendir.
 Sadece JSON döndür.
 Şema: {"summary":"kısa değerlendirme", "jobs":[{"jobId":"","reason":"neden uygun"}]}`,
-    userPrompt: `Adayın isteği: ${prompt}\nCV: ${JSON.stringify(result.cv)}\nİlanlar: ${JSON.stringify(top)}`,
+    userPrompt: `Adayın isteği: ${prompt}\nProfil: ${JSON.stringify(result.cv)}\nİlanlar: ${JSON.stringify(top)}`,
     maxOutputTokens: 1600
   });
 
@@ -178,7 +178,7 @@ Sadece JSON döndür.
     const job = byId.get(entry.jobId);
     if (!job || seen.has(job.id)) continue;
     seen.add(job.id);
-    jobs.push({ ...job, reason: clean(entry.reason, 500) || 'CV ve tercihlerinizle uyumlu görünüyor.' });
+    jobs.push({ ...job, reason: clean(entry.reason, 500) || 'Profiliniz ve tercihlerinizle uyumlu görünüyor.' });
     if (jobs.length >= 5) break;
   }
 
@@ -271,7 +271,7 @@ KATI KURALLAR:
   }
 
   return {
-    message: clean(parsed.message, 1000) || 'CV bu ilana göre uyarlandı.',
+    message: clean(parsed.message, 1000) || 'Profiliniz bu ilana göre uyarlandı.',
     cvId: cv.id,
     cvTitle: cv.title,
     jobId: job.id,

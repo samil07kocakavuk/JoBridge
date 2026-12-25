@@ -125,6 +125,32 @@ const TOOLS = {
       return { path: links[args.page] };
     }
   },
+  list_my_jobs: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin kendi yayınladığı ilanları kimlik, başlık, şehir, durum ve yetkinlikleriyle listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const jobs = await jobsService.listJobs({});
+      return {
+        jobs: jobs
+          .filter((item) => item.employerId === user.sub)
+          .slice(0, 30)
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            company: item.company,
+            city: item.city,
+            salary: item.salary,
+            employmentType: item.employmentType,
+            status: item.status,
+            skills: (item.skills ?? []).slice(0, 8)
+          }))
+      };
+    }
+  },
+
   list_job_applicants: {
     roles: ['employer'],
     sideEffect: false,
@@ -192,6 +218,10 @@ const TOOLS = {
           interviews: interviews.slice(0, 20).map((item) => ({
             id: item.id,
             applicationId: item.applicationId,
+            jobId: item.jobId ?? null,
+            jobTitle: item.jobTitle ?? null,
+            company: item.company ?? null,
+            candidateName: item.candidateName ?? null,
             title: item.title,
             startAt: item.startAt,
             endAt: item.endAt,
@@ -306,7 +336,7 @@ const TOOLS = {
   recommend_jobs: {
     roles: ['candidate'],
     sideEffect: false,
-    description: 'Adayın CV’si ve isteğine göre ilan önerir.',
+    description: 'Adayın profili ve isteğine göre ilan önerir.',
     parameters: { prompt: 'string' },
     schema: recommendArgs,
     run: async ({ user, args }) => aiService.recommendJobsFromPrompt(user.sub, args.prompt)
