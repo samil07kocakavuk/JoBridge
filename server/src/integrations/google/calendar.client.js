@@ -55,13 +55,15 @@ export async function clearUserStoredToken(userId) {
   await meetRepository.deleteUserToken(userId);
 }
 
-export function buildConsentUrl(state) {
+export function buildConsentUrl(state, loginHint = '') {
   const oauth2Client = createOAuth2Client();
+  const cleanHint = String(loginHint ?? '').trim();
   return oauth2Client.generateAuthUrl({
     access_type: 'offline',
-    prompt: 'consent select_account',
+    prompt: cleanHint ? 'consent' : 'consent select_account',
     include_granted_scopes: true,
     scope: SCOPES,
+    ...(cleanHint ? { login_hint: cleanHint } : {}),
     state
   });
 }
