@@ -9,11 +9,45 @@ import {
 } from './research.schemas.js';
 import * as researchService from './research.service.js';
 import * as academicService from './academic.service.js';
+import multer from 'multer';
+import { extractCvTextFromBuffer } from '../cv/cv.parser.js';
+import { renderAtsCvPdfBuffer } from '../cv/cv.ats-pdf.js';
+import { academicPdfData, authorDraft, parseAcademicText } from './academic-cv.js';
+import { generateAcademicProfileDraft } from './academic-ai.service.js';
 
 const router = Router();
+const upload = multer({ limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+
+router.post('/academic/parse', requireAuth, requireRole('candidate'), upload.single('file'), asyncHandler(async (req, res) => {
+  const { text } = await extractCvTextFromBuffer(req.file);
+  res.json({ data: parseAcademicText(text) });
+}));
+
+router.post('/academic/ai-fill', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  const author = req.body?.author && typeof req.body.author === 'object' ? req.body.author : null;
+  const result = await generateAcademicProfileDraft({ userId: req.user.sub, author });
+  res.json({ data: result });
+}));
+
+router.delete('/profile', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  await academicService.resetAcademicProfile(req.user.sub);
+  res.sendStatus(204);
+}));
+
+router.get('/academic/pdf', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  const opportunity = req.query.opportunityId ? await researchService.getOpportunity(String(req.query.opportunityId)) : null;
+  const { snapshot } = await researchService.academicCv(req.user.sub, opportunity);
+  res.type('application/pdf').send(await renderAtsCvPdfBuffer(academicPdfData(snapshot)));
+}));
+
+router.get('/opportunities/:id/preview', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  const opportunity = await researchService.getOpportunity(req.params.id);
+  res.json({ data: await researchService.academicCv(req.user.sub, opportunity) });
+}));
 
 router.get('/academic/search', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
-  res.json({ data: await academicService.searchAuthors(req.query.name, req.query.orcid) });
+  const authors = await academicService.searchAuthors(req.query.name, req.query.orcid);
+  res.json({ data: authors.map(author => ({ ...author, draft: authorDraft(author) })) });
 }));
 
 router.get('/academic/works', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
@@ -67,7 +101,7 @@ router.get('/saved', requireAuth, requireRole('candidate'), asyncHandler(async (
 
 router.post('/opportunities/:id/apply', requireAuth, requireRole('candidate'), requireVerifiedEmail, asyncHandler(async (req, res) => {
   const input = researchApplicationSchema.parse(req.body ?? {});
-  res.status(201).json({ data: await researchService.applyToOpportunity(req.user.sub, req.params.id, input.note) });
+  res.status(201).json({ data: await researchService.applyToOpportunity(req.user.sub, req.params.id, input.note, req.body.revision) });
 }));
 
 router.get('/applications', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
