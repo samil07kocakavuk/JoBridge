@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { getProfile, listApplications, listJobs } from '../api';
@@ -9,6 +9,9 @@ import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
 import GoogleAuthButton from '../components/GoogleAuthButton.vue';
+import SmartJobSearchBar from '../components/SmartJobSearchBar.vue';
+import LandingWorkflowDiagram from '../components/LandingWorkflowDiagram.vue';
+import LandingPlatformMockup from '../components/LandingPlatformMockup.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -17,102 +20,143 @@ const loading = ref(false);
 const profile = ref(null);
 const applications = ref([]);
 const jobs = ref([]);
+const statementSectionRef = ref(null);
+const statementVisible = ref(false);
 
 const platformPillars = [
   {
     key: 'matching',
     tab: 'Akıllı Eşleşme',
-    badge: 'Eşleşme Motoru',
-    title: 'Her başvuru için şeffaf, ölçülebilir uyum puanı',
+    badge: 'Eşleşme & Sıralama',
+    title: 'Başvurmadan önce /10 uyum puanını ve eksiklerini gör',
     description:
-      'JoBridge; açık pozisyonları tek standartta normalize eder. Adayın yetkinlikleri, özgeçmiş metni ve deneyimi ağırlıklandırılarak 100 üzerinden net bir puan üretilir.',
-    highlights: [
-      'Yetkinlik, metin ve deneyim bazlı 3 katmanlı puanlama',
-      'Başvuru öncesi gerçekçi uygunluk ve sıralama görünürlüğü',
-      'İşveren havuzunda adayları en yüksek uyumdan başlayarak listeleme'
-    ],
-    metrics: [
-      { label: 'Yetkinlik Örtüşmesi', value: '94%', tone: 'success' },
-      { label: 'Deneyim Uyumu', value: '88%', tone: 'info' },
-      { label: 'Genel Eşleşme', value: '92 / 100', tone: 'success' }
-    ]
+      'Profilindeki yetkinlik, özet ve deneyim bilgileri açık ilanlarla karşılaştırılır. Eksik yetkinliklerin kırmızı etiketle ayrılır; başvurduğunda tüm adaylar arasında kaçıncı sırada olduğunu görürsün.',
+    schemaFlow: ['Profil Verisi', '10 Üzerinden Analiz', 'Eksikler & Sıralama'],
+    ctaLabel: 'Açık ilanları incele',
+    ctaTo: '/jobs'
   },
   {
     key: 'cv',
-    tab: 'CV & Gap Analizi',
-    badge: 'Aday Stüdyosu',
-    title: 'Özgeçmişinizi hedef pozisyona göre güçlendirin',
+    tab: 'Profil & ATS CV',
+    badge: 'Arka Plan CV Motoru',
+    title: 'Her ilan için ayrı CV hazırlama; profilin arka planda halletsin',
     description:
-      'PDF veya DOCX formatındaki CV’nizi saniyeler içinde yapılandırılmış profile dönüştürün. Hedeflediğiniz ilana göre eksik kalan yetkinlikleri Gap Raporu ile tespit edin ve AI adaptasyon önerilerini uygulayın.',
-    highlights: [
-      'Otomatik PDF / DOCX ayrıştırma ve canlı CV önizleme',
-      'İlana özel eksik yetkinlik (Gap) raporu ve gelişim önerileri',
-      'Tek tıkla ilana uyarlanmış özet ve teknik beceri düzenleme'
-    ],
-    metrics: [
-      { label: 'Ayrıştırma Süresi', value: '< 3 sn', tone: 'info' },
-      { label: 'Tespit Edilen Eksik', value: '2 Alan', tone: 'warning' },
-      { label: 'Skor Artışı', value: '+14 Puan', tone: 'success' }
-    ]
+      'PDF CV’ni içe aktar veya profil kartlarını doldur. Profilin güncellendikçe ATS uyumlu PDF CV’n arka planda hazırlanır; başvuruda otomatik oluşur, profilinden tek tıkla önizleyip indirebilirsin.',
+    schemaFlow: ['PDF / Profil Girişi', 'Tek Merkez Profil', 'İlana Özel ATS PDF'],
+    ctaLabel: 'Profil oluştur',
+    ctaTo: { name: 'login', query: { mode: 'register' } }
   },
   {
     key: 'hiring',
-    tab: 'İşe Alım & Meet',
-    badge: 'İşveren Akışı',
-    title: 'Aday değerlendirmeden mülakata kesintisiz süreç',
+    tab: 'İşveren Havuzu & Meet',
+    badge: 'İşveren Paneli',
+    title: 'Doğru adayı uyum sırasıyla gör, tek tıkla görüşmeye geç',
     description:
-      'Başvuran adayların teknik test sonuçlarını, uyum karnelerini ve mesaj geçmişini tek ekranda inceleyin. Kısa listeye aldığınız adaylarla doğrudan Google Meet görüşmesi planlayın.',
-    highlights: [
-      'Otomatik teknik doğrulama testleri ve detaylı aday karnesi',
-      'Gerçek zamanlı aday-işveren mesajlaşması ve bildirimler',
-      'Google Meet entegrasyonuyla tek tıkla takvim ve bağlantı oluşturma'
-    ],
-    metrics: [
-      { label: 'Değerlendirme Hızı', value: '3.2x', tone: 'success' },
-      { label: 'Kısa Liste Kalitesi', value: '%91', tone: 'success' },
-      { label: 'Mülakat Planlama', value: 'Tek Tık', tone: 'info' }
-    ]
+      'İlan metninden yetkinlik ve çalışma modeli otomatik önerilir. Başvurular uyum skoruna göre sıralanır; teknik test gönderebilir, adaylarla mesajlaşabilir ve Google Meet linki oluşturabilirsin.',
+    schemaFlow: ['Hızlı İlan Açma', 'Skora Göre Sıralı Havuz', 'Teknik Test & Meet'],
+    ctaLabel: 'Ücretsiz ilan aç',
+    ctaTo: '/employer-start'
+  },
+  {
+    key: 'academy',
+    tab: 'JoBot & Akademi',
+    badge: 'Asistan & Araştırma',
+    title: 'Doğal dilden işlem yap, akademik fırsatları aynı yerden keşfet',
+    description:
+      'JoBot asistanı ile onaylı planlar üzerinden hızlıca ilan açabilir veya sürecini yönetebilirsin. İlanlar ekranındaki Akademi sekmesinden burs ve araştırma kadrolarını da takip edebilirsin.',
+    schemaFlow: ['İş / Akademi Filtresi', 'JoBot Doğal Dil', 'Onaylı Hızlı Aksiyon'],
+    ctaLabel: 'Fırsatlara göz at',
+    ctaTo: { name: 'jobs', query: { scope: 'academy' } }
   }
 ];
 
 const activePillarKey = ref('matching');
 const openFaqIndex = ref(0);
 const showAllCategories = ref(false);
+const categoriesViewportRef = ref(null);
+const categoriesPillsRef = ref(null);
+let categoriesAnimTimer = null;
 const legalOpen = ref(false);
 const legalDoc = ref('kvkk');
-const heroSearch = reactive({ q: '', city: '' });
 
-function submitHeroSearch() {
-  const query = {};
-  if (heroSearch.q.trim()) query.q = heroSearch.q.trim();
-  if (heroSearch.city.trim()) query.city = heroSearch.city.trim();
-  router.push({ name: 'jobs', query });
+function onHeroSearch(query) {
+  const clean = String(query ?? '').trim();
+  router.push(clean ? { name: 'jobs', query: { q: clean } } : { name: 'jobs' });
 }
 
 const jobCategories = [
-  'Mühendislik',
-  'Frontend Geliştirme',
   'Backend & Node.js',
-  'Veri Bilimi & AI',
-  'Ürün Yönetimi',
-  'UI / UX Tasarım',
-  'DevOps & Bulut',
+  'Frontend Geliştirme',
   'Staj & Yeni Mezun',
+  'Akademik Araştırma',
+  'Veri Bilimi & AI',
+  'DevOps & Bulut',
+  'Ürün Yönetimi',
+  'Freelance & Proje',
+  'UI / UX Tasarım',
   'Mobil Geliştirme',
   'Siber Güvenlik',
   'Kalite Güvence (QA)',
   'İş Geliştirme',
   'Finans & Analiz',
-  'İnsan Kaynakları',
   'Pazarlama & Büyüme',
   'Proje Yönetimi'
 ];
 
-const visibleCategories = computed(() =>
-  showAllCategories.value ? jobCategories : jobCategories.slice(0, 8)
-);
+function computeCollapsedCategoriesHeight() {
+  const pillsEl = categoriesPillsRef.value;
+  if (!pillsEl) return null;
+  const items = pillsEl.querySelectorAll('.landing__category-pill');
+  const cutoff = items[7] || items[items.length - 1];
+  if (!cutoff) return null;
+  return Math.ceil(cutoff.offsetTop + cutoff.offsetHeight + 6);
+}
+
+function syncCollapsedCategoriesHeight() {
+  const viewportEl = categoriesViewportRef.value;
+  if (!viewportEl || showAllCategories.value) return;
+  const h = computeCollapsedCategoriesHeight();
+  if (h) viewportEl.style.height = `${h}px`;
+}
+
+function toggleCategories() {
+  const viewportEl = categoriesViewportRef.value;
+  const pillsEl = categoriesPillsRef.value;
+  if (!viewportEl || !pillsEl) {
+    showAllCategories.value = !showAllCategories.value;
+    return;
+  }
+
+  if (categoriesAnimTimer) {
+    window.clearTimeout(categoriesAnimTimer);
+    categoriesAnimTimer = null;
+  }
+
+  const startHeight = viewportEl.getBoundingClientRect().height;
+  viewportEl.style.height = `${startHeight}px`;
+  showAllCategories.value = !showAllCategories.value;
+
+  nextTick(() => {
+    const targetHeight = showAllCategories.value
+      ? Math.ceil(pillsEl.scrollHeight + 4)
+      : (computeCollapsedCategoriesHeight() ?? Math.ceil(pillsEl.scrollHeight));
+    void viewportEl.offsetHeight;
+    viewportEl.style.height = `${targetHeight}px`;
+    if (showAllCategories.value) {
+      categoriesAnimTimer = window.setTimeout(() => {
+        if (showAllCategories.value && categoriesViewportRef.value) {
+          categoriesViewportRef.value.style.height = '';
+        }
+      }, 340);
+    }
+  });
+}
 
 function selectCategory(category) {
+  if (category === 'Akademik Araştırma') {
+    router.push({ name: 'jobs', query: { scope: 'academy' } });
+    return;
+  }
   router.push({ name: 'jobs', query: { q: category } });
 }
 
@@ -124,71 +168,81 @@ const activePillar = computed(
   () => platformPillars.find((item) => item.key === activePillarKey.value) ?? platformPillars[0]
 );
 
-const statementFeatures = [
-  'Yetkinlik bazlı uyum skoru',
-  'PDF ve DOCX CV ayrıştırma',
-  'İlana özel AI CV adaptasyonu',
-  'Eksik yetkinlik (Gap) analizi',
-  'Tek tıkla Google Meet mülakatı',
-  'Teknik doğrulama testleri'
-];
-
 const audienceCards = [
   {
+    key: 'candidates',
     role: 'Adaylar',
-    headline: 'Kariyerinizi şansa değil, net verilere dayandırın',
-    description:
-      'Birden fazla CV versiyonunu tek yerden yönetin, başvurduğunuz her ilanda neden güçlü olduğunuzu veya hangi yetkinliği tamamlamanız gerektiğini önceden görün.',
-    benefits: [
-      'Aktif CV ile tüm ilanlarda anlık uyum skoru',
-      'İlana göre AI destekli özgeçmiş iyileştirme',
-      'Başvuru, teknik test ve mülakat takibi'
-    ]
+    headline: 'Profilini kur, doğru ilana nokta atışı başvur.',
+    tags: ['/10 Uyum', 'Otomatik ATS CV'],
+    action: 'Açık ilanları gör',
+    to: '/jobs'
   },
   {
+    key: 'students',
+    role: 'Öğrenciler & Stajyerler',
+    headline: 'Staj, yarı zamanlı ve proje rollerinde öne çık.',
+    tags: ['Staj & Part-Time', 'Teknik Test'],
+    action: 'Staj & proje keşfet',
+    to: { name: 'jobs', query: { q: 'Staj' } }
+  },
+  {
+    key: 'employers',
     role: 'İşverenler',
-    headline: 'Yüzlerce başvuru arasında doğru adayı ilk bakışta seçin',
-    description:
-      'İlanlarınızı dakikalar içinde yayınlayın; gelen adayları rastgele sırayla değil, pozisyon gereksinimlerine göre hesaplanmış uyum skoruyla değerlendirin.',
-    benefits: [
-      'Skora göre sıralı, filtrelenebilir aday havuzu',
-      'Aday karnesi üzerinden güçlü/eksik yön analizi',
-      'AI asistan ile doğal dilden hızlı ilan oluşturma'
-    ]
+    headline: 'Dakikalar içinde ilan aç, uyumlu adayı ilk sırada gör.',
+    tags: ['Skorlu Havuz', 'Google Meet'],
+    action: 'Ücretsiz ilan aç',
+    to: '/employer-start'
   },
   {
-    role: 'İK & Mülakat Ekipleri',
-    headline: 'Tüm değerlendirme ve görüşme trafiğini tek merkezde toplayın',
-    description:
-      'Dağınık e-postalar ve harici tablolar yerine teknik testleri, aday mesajlaşmalarını ve Google Meet görüşme bağlantılarını tek bir iş akışında birleştirin.',
-    benefits: [
-      'Google Meet ve Calendar ile otomatik mülakat linki',
-      'Pozisyona özel teknik doğrulama testleri',
-      'Ekip içi durum takibi ve analitik raporlama'
-    ]
+    key: 'researchers',
+    role: 'Akademisyenler & Araştırmacılar',
+    headline: 'Burs, laboratuvar ve akademik ilanlara tek yerden ulaş.',
+    tags: ['Akademi Kapsamı', 'Araştırma'],
+    action: 'Akademiyi incele',
+    to: { name: 'jobs', query: { scope: 'academy' } }
   }
 ];
 
 const faqItems = [
   {
-    question: 'JoBridge nasıl çalışır?',
+    question: 'JoBridge tam olarak nasıl çalışır?',
     answer:
-      'Adaylar PDF/DOCX özgeçmişlerini yükleyip saniyeler içinde profil oluşturur; sistem açık pozisyonları analiz ederek en uyumlu fırsatları sıralar. İşverenler ise gelen başvuruları uyum skoruna göre inceleyip tek merkezden ilerler.'
+      'Adaylar profilini oluşturur veya PDF özgeçmişini içe aktarır; açık iş, staj ve akademi ilanlarını keşfeder. İşverenler ise şirket profilini dakikalar içinde kurup ilan açar ve adayları 10 üzerinden hesaplanan uyum puanına göre değerlendirir.'
   },
   {
-    question: 'AI Eşleşme ve uyum skoru nasıl hesaplanır?',
+    question: 'Her başvuru için ayrı ayrı CV hazırlamam gerekiyor mu?',
     answer:
-      'Her ilan için yetkinlik örtüşmesi, metin benzerliği ve deneyim uyumu ayrı ayrı ölçülür. 100 üzerinden net bir uyum skorunun yanında eksik yetkinlikleri gösteren bir Gap Raporu ve AI CV adaptasyon önerileri sunulur.'
+      'Hayır. Profil ekranına girdiğin deneyim, eğitim, yetkinlik, proje, sertifika ve dil bilgileri arka planda kullanılır. Başvuru yaptığında ilana özel ATS uyumlu PDF CV’n otomatik hazırlanır; istersen profilinden önizleyip indirebilirsin.'
   },
   {
-    question: 'JoBridge kimler için uygundur?',
+    question: 'Uyum skoru (/10) ve başvuru sıralamam nasıl belirlenir?',
     answer:
-      'Doğru pozisyona odaklanmak isteyen adaylar, nitelikli aday havuzunu hızlıca filtrelemek isteyen işverenler ve teknik test ile mülakat takvimini tek akışta yönetmek isteyen İK ekipleri için tasarlanmıştır.'
+      'Profilindeki yetkinlikler, özet ve iş deneyimin ilan gereksinimleriyle karşılaştırılarak 10 üzerinden şeffaf bir puan üretilir. Başvuru öncesinde eksik yetkinliklerini görür, başvuru sonrasında ise tüm adaylar arasında kaçıncı sırada olduğunu takip edebilirsin.'
   },
   {
-    question: 'Google Meet ve teknik değerlendirme süreci nasıl işler?',
+    question: 'Henüz hesabım ve profilim yokken ilanlara bakabilir miyim?',
     answer:
-      'İşverenler Google Meet entegrasyonuyla doğrudan uygulama içinden mülakat planlayabilir ve adaylara otomatik görüşme bağlantısı iletebilir. Ayrıca pozisyona özel teknik doğrulama testleri de aynı akışta takip edilir.'
+      'Evet. Kayıt olmadan da tüm iş, staj ve araştırma ilanlarını arayabilir, filtreleyebilir ve detaylarını inceleyebilirsin. Kişisel uyum skorun, başvuru sıralaman ve otomatik ATS CV özellikleri ise ücretsiz profilini oluşturduğunda devreye girer.'
+  },
+  {
+    question: 'İşverenler için ilan açmak ve aday bulmak ne kadar kolay?',
+    answer:
+      'Şirket profili oluşturduktan sonra ilan açıklamanı yazman yeterli; sistem aranan yetkinlikleri, çalışma şeklini ve modeli otomatik önerir. Dilersen JoBot asistanına doğal dille ilan taslağı hazırlatabilir, gelen adayları skora göre sıralayıp güçlü/eksik yönlerini görebilirsin.'
+  },
+  {
+    question: 'Akademik ve araştırma fırsatlarına nasıl ulaşabilirim?',
+    answer:
+      'İlanlar sayfasının sol üstündeki İş İlanları / Akademi filtresini seçerek burs, laboratuvar, yüksek lisans, doktora ve öğretim/araştırma kadrolarını aynı arayüzde arayabilir ve başvurabilirsin.'
+  },
+  {
+    question: 'Mülakatlar, teknik testler ve mesajlaşma nerede yönetilir?',
+    answer:
+      'Harici araçlara gerek kalmadan tüm iletişim JoBridge içinde gerçekleşir. İşverenler başvuru üzerinden pozisyona özel teknik doğrulama testi gönderebilir, adaylarla anlık mesajlaşabilir ve tek tıkla Google Meet görüşmesi planlayabilir.'
+  },
+  {
+    question: 'JoBridge’i kullanmak ücretli mi?',
+    answer:
+      'Hayır. Adaylar için profil oluşturma, PDF ayrıştırma, uyum analizi, ATS CV önizleme/indirme ve başvuru; işverenler için ise şirket profili kurma ve ilan yayınlama tamamen ücretsizdir.'
   }
 ];
 
@@ -199,14 +253,23 @@ function toggleFaq(index) {
 let revealObserver = null;
 
 function setupRevealObserver() {
-  if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+  if (typeof window === 'undefined') return;
+  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const elements = document.querySelectorAll('.landing__reveal');
+  if (prefersReduced || !('IntersectionObserver' in window)) {
+    for (const el of elements) el.classList.add('is-visible');
+    statementVisible.value = true;
+    return;
+  }
   if (!elements.length) return;
   revealObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-visible');
+          if (entry.target === statementSectionRef.value) {
+            statementVisible.value = true;
+          }
           revealObserver?.unobserve(entry.target);
         }
       }
@@ -268,6 +331,9 @@ async function loadEmployer() {
 onMounted(async () => {
   if (!auth.isAuthenticated) {
     setupRevealObserver();
+    await nextTick();
+    syncCollapsedCategoriesHeight();
+    window.addEventListener('resize', syncCollapsedCategoriesHeight);
     return;
   }
   loading.value = true;
@@ -280,6 +346,13 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', syncCollapsedCategoriesHeight);
+  }
+  if (categoriesAnimTimer) {
+    window.clearTimeout(categoriesAnimTimer);
+    categoriesAnimTimer = null;
+  }
   if (revealObserver) {
     revealObserver.disconnect();
     revealObserver = null;
@@ -298,7 +371,7 @@ onBeforeUnmount(() => {
         <div class="landing__nav-actions">
           <ThemeToggle />
           <router-link to="/login" class="btn btn--ghost">Giriş yap</router-link>
-          <router-link to="/login" class="btn btn--primary">Hemen başla</router-link>
+          <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--primary">Hemen başla</router-link>
         </div>
       </div>
     </header>
@@ -308,43 +381,15 @@ onBeforeUnmount(() => {
       <div class="landing__hero-inner">
         <div class="landing__hero-center">
           <h1 class="landing__title" style="margin-top: 0">
-            Yeteneğini keşfet.<br />
-            Doğru ekiple eşleş.<br />
-            Kariyerine yön ver.
+            İş, staj ve akademi için<br />
+            yeteneği doğru fırsatla<br />
+            buluşturan akıllı köprü.
           </h1>
           <p class="landing__desc">
-            Özgeçmişinizi yapılandırın, canlı ilanlarla yetkinlik bazlı eşleşin ve
-            başvurudan Google Meet mülakatına kadar tüm süreci tek merkezden yönetin.
+            Profil oluşturmadan ilan keşfine, ilana özel ATS CV’den Google Meet mülakatına kadar tüm kariyer ve işe alım adımlarında baştan sona yanında.
           </p>
 
-          <form class="landing__hero-search" role="search" @submit.prevent="submitHeroSearch">
-            <label class="landing__hero-search-field">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
-              <input
-                v-model="heroSearch.q"
-                type="search"
-                aria-label="Pozisyon, yetkinlik veya şirket"
-                placeholder="Pozisyon, yetkinlik veya şirket"
-              />
-            </label>
-            <span class="landing__hero-search-sep" aria-hidden="true"></span>
-            <label class="landing__hero-search-field landing__hero-search-field--city">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-              <input
-                v-model="heroSearch.city"
-                type="text"
-                aria-label="Şehir veya Uzaktan"
-                placeholder="Şehir veya Uzaktan"
-              />
-            </label>
-            <button type="submit" class="landing__hero-search-btn">İlan Ara</button>
-          </form>
+          <SmartJobSearchBar variant="hero" @search="onHeroSearch" />
 
           <div class="landing__cta">
             <GoogleAuthButton variant="hero" role="candidate" />
@@ -356,48 +401,46 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section class="landing__statement-band">
-      <div class="landing__statement-inner">
-        <p class="landing__statement-lead">
-          “Doğru yeteneği doğru fırsatla buluşturmak için tasarlanmış akıllı bir platform.”
-        </p>
-        <ul class="landing__check-grid">
-          <li v-for="feature in statementFeatures" :key="feature" class="landing__check-item">
-            <span class="landing__check-icon" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-            </span>
-            <span>{{ feature }}</span>
-          </li>
-        </ul>
-      </div>
+    <section ref="statementSectionRef" class="landing__statement-band landing__reveal">
+      <LandingWorkflowDiagram :visible="statementVisible" />
     </section>
 
     <section class="landing__categories landing__reveal">
       <div class="landing__categories-inner">
         <div class="landing__categories-copy">
-          <h2>Sana uygun işi veya stajı bul</h2>
+          <h2>Tam zamanlıdan staja, uzaktandan akademiye — sana uygun fırsatı bul</h2>
           <p class="muted">
-            İlgilendiğin alanı seçerek aktif ilanları ve uyum skorlarını keşfet.
+            Tam zamanlı, yarı zamanlı, staj, proje veya araştırma ilanlarını şimdi seçip incele; hesabını açıp profilini doldurduğunda sana özel uyum puanın otomatik hesaplansın.
           </p>
         </div>
 
         <div class="landing__categories-wrap">
-          <div class="landing__category-pills">
-            <button
-              v-for="cat in visibleCategories"
-              :key="cat"
-              type="button"
-              class="landing__category-pill"
-              @click="selectCategory(cat)"
-            >
-              {{ cat }}
-            </button>
+          <div
+            ref="categoriesViewportRef"
+            class="landing__category-viewport"
+            :class="{ 'is-expanded': showAllCategories }"
+          >
+            <div ref="categoriesPillsRef" class="landing__category-pills">
+              <button
+                v-for="(cat, idx) in jobCategories"
+                :key="cat"
+                type="button"
+                class="landing__category-pill"
+                :class="{ 'is-extra': idx >= 8, 'is-shown': showAllCategories }"
+                :style="idx >= 8 ? { '--pill-delay': `${(idx - 8) * 20}ms` } : undefined"
+                :tabindex="idx < 8 || showAllCategories ? 0 : -1"
+                :aria-hidden="idx >= 8 && !showAllCategories ? 'true' : undefined"
+                @click="selectCategory(cat)"
+              >
+                {{ cat }}
+              </button>
+            </div>
           </div>
           <button
             type="button"
             class="landing__show-all"
             :aria-expanded="showAllCategories"
-            @click="showAllCategories = !showAllCategories"
+            @click="toggleCategories"
           >
             {{ showAllCategories ? 'Daha az göster' : 'Tümünü göster' }}
           </button>
@@ -405,17 +448,68 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section class="landing__employer-strip landing__reveal">
-      <div class="landing__employer-strip-inner">
-        <h2>İlanınızı doğru yeteneklere ulaştırın</h2>
-        <router-link to="/employer-start" class="btn btn--primary">Ücretsiz İlan Aç</router-link>
+    <section class="landing__employer-band landing__reveal">
+      <div class="landing__employer-grid">
+        <div class="landing__employer-copy">
+          <span class="landing__employer-kicker">İşveren misin?</span>
+          <h2>Doğru adayı bulmak yüzlerce CV elemekten ibaret olmasın.</h2>
+          <p>
+            Şirket profilini dakikalar içinde kur; ilan metnini yazdığında sistem gereken yetkinlikleri ve çalışma modelini otomatik önersin. Başvurular geldikçe adayları uyum skoruna göre sıralayıp doğrudan önüne getiririz.
+          </p>
+          <div class="landing__employer-actions">
+            <router-link to="/employer-start" class="btn btn--primary">Ücretsiz İlan Aç</router-link>
+            <a href="#platform" class="btn btn--ghost">Nasıl çalıştığını gör</a>
+          </div>
+        </div>
+
+        <div class="landing__employer-card" aria-label="İşveren işe alım özeti">
+          <div class="landing__emp-block">
+            <div class="landing__emp-block-head">
+              <strong>Akıllı İlan Çıkarımı</strong>
+              <span class="landing__emp-badge">JoBot</span>
+            </div>
+            <p class="landing__emp-sub">“Backend Node.js ekibimize hibrit takım arkadaşı arıyoruz.”</p>
+            <div class="landing__emp-chips">
+              <span>Node.js</span>
+              <span>PostgreSQL</span>
+              <span>Hibrit</span>
+              <span>Tam zamanlı</span>
+            </div>
+          </div>
+
+          <div class="landing__emp-block">
+            <div class="landing__emp-block-head">
+              <strong>Uyum Sıralı Aday Havuzu</strong>
+              <span class="landing__emp-count">Otomatik Sıralı</span>
+            </div>
+            <div class="landing__emp-ranks">
+              <div class="landing__emp-rank-row">
+                <span class="landing__emp-rank-num">#1</span>
+                <span class="landing__emp-rank-name">Selin K.</span>
+                <span class="landing__emp-bar"><i style="width: 96%"></i></span>
+                <strong>9.6</strong>
+              </div>
+              <div class="landing__emp-rank-row">
+                <span class="landing__emp-rank-num">#2</span>
+                <span class="landing__emp-rank-name">Mert A.</span>
+                <span class="landing__emp-bar"><i style="width: 89%"></i></span>
+                <strong>8.9</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="landing__emp-foot">
+            <span class="landing__emp-pill-ok">✓ Teknik Test Hazır</span>
+            <span class="landing__emp-pill-meet">Google Meet Bağlantısı</span>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="platform" class="landing__platform landing__reveal">
       <div class="landing__platform-head">
-        <p class="eyebrow">JoBridge Platform Mimarisi</p>
-        <h2>Kariyer ve işe alım süreçleri için uçtan uca altyapı</h2>
+        <p class="eyebrow">JoBridge Nasıl Çalışır?</p>
+        <h2>Profil, uyum analizi ve işe alım tek merkezde</h2>
       </div>
 
       <div class="landing__pillar-tabs" role="tablist" aria-label="Platform modülleri">
@@ -433,56 +527,96 @@ onBeforeUnmount(() => {
 
       <div class="landing__pillar-panel">
         <div class="landing__pillar-copy">
-          <span class="pill pill--info">{{ activePillar.badge }}</span>
-          <h3>{{ activePillar.title }}</h3>
-          <p>{{ activePillar.description }}</p>
-          <ul class="landing__pillar-list">
-            <li v-for="point in activePillar.highlights" :key="point">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-              <span>{{ point }}</span>
-            </li>
-          </ul>
+          <Transition name="pillar-copy-swap" mode="out-in">
+            <div :key="activePillar.key" class="landing__pillar-copy-inner">
+              <span class="landing__pillar-kicker">{{ activePillar.badge }}</span>
+              <h3>{{ activePillar.title }}</h3>
+              <p>{{ activePillar.description }}</p>
+              <div class="landing__pillar-flow" aria-label="Süreç akışı">
+                <template v-for="(node, idx) in activePillar.schemaFlow" :key="node">
+                  <span class="landing__pillar-node">{{ node }}</span>
+                  <svg
+                    v-if="idx < activePillar.schemaFlow.length - 1"
+                    class="landing__pillar-arrow"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </template>
+              </div>
+              <router-link :to="activePillar.ctaTo" class="text-link small landing__pillar-action">
+                {{ activePillar.ctaLabel }}
+              </router-link>
+            </div>
+          </Transition>
         </div>
 
-        <div class="landing__pillar-board">
-          <div class="landing__pillar-board-head">
-            <span>Canlı Sistem Özeti</span>
-            <span class="pill pill--success">Aktif Modül</span>
-          </div>
-          <div class="landing__pillar-metrics">
-            <div v-for="metric in activePillar.metrics" :key="metric.label" class="landing__pillar-metric">
-              <span class="muted small">{{ metric.label }}</span>
-              <strong class="mono">{{ metric.value }}</strong>
-            </div>
-          </div>
-          <div class="landing__pillar-footer">
-            <span class="small muted">Güncel açık pozisyonlar</span>
-            <router-link to="/login" class="text-link small">Platforma git</router-link>
-          </div>
-        </div>
+        <LandingPlatformMockup :active-key="activePillarKey" />
       </div>
     </section>
 
     <section id="roller" class="landing__personas landing__reveal">
       <div class="landing__personas-head">
         <h2>
-          Modern kariyer yolculuğundaki
-          <span>adaylar, işverenler ve İK ekipleri</span> için.
+          Adaylardan işverenlere,
+          <span>öğrencilerden akademisyenlere her rol için.</span>
         </h2>
       </div>
 
       <div class="landing__audience-grid">
-        <article v-for="card in audienceCards" :key="card.role" class="landing__audience-card">
-          <span class="pill pill--info">{{ card.role }}</span>
-          <h3>{{ card.headline }}</h3>
-          <p class="landing__audience-desc">{{ card.description }}</p>
-          <ul class="landing__audience-list">
-            <li v-for="benefit in card.benefits" :key="benefit">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-              <span>{{ benefit }}</span>
-            </li>
-          </ul>
-        </article>
+        <router-link
+          v-for="card in audienceCards"
+          :key="card.role"
+          :to="card.to"
+          class="landing__audience-card"
+          :class="`landing__audience-card--${card.key}`"
+        >
+          <span class="landing__audience-icon" aria-hidden="true">
+            <svg v-if="card.key === 'candidates'" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <svg v-else-if="card.key === 'students'" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+              <path d="M6 12v5c3 3 9 3 12 0v-5" />
+            </svg>
+            <svg v-else-if="card.key === 'employers'" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+            </svg>
+            <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 2v7.31" />
+              <path d="M14 9.3V1.99" />
+              <path d="M8.5 2h7" />
+              <path d="M14 9.3a6.5 6.5 0 1 1-4 0" />
+            </svg>
+          </span>
+          <div class="landing__audience-body">
+            <h3>{{ card.role }}</h3>
+            <p class="landing__audience-desc">{{ card.headline }}</p>
+            <div class="landing__audience-foot">
+              <div class="landing__audience-tags">
+                <span v-for="tag in card.tags" :key="tag" class="landing__audience-tag">{{ tag }}</span>
+              </div>
+              <span class="landing__audience-go">
+                <span>{{ card.action }}</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </span>
+            </div>
+          </div>
+        </router-link>
       </div>
     </section>
 
@@ -497,6 +631,7 @@ onBeforeUnmount(() => {
           :key="item.question"
           class="landing__faq-item"
           :class="{ 'is-open': openFaqIndex === index }"
+          :style="{ '--faq-delay': `${index * 55}ms` }"
         >
           <button
             type="button"
@@ -507,8 +642,12 @@ onBeforeUnmount(() => {
             <span>{{ item.question }}</span>
             <span class="landing__faq-icon" aria-hidden="true">{{ openFaqIndex === index ? '−' : '+' }}</span>
           </button>
-          <div v-if="openFaqIndex === index" class="landing__faq-a">
-            <p>{{ item.answer }}</p>
+          <div class="landing__faq-answer-wrap">
+            <div class="landing__faq-answer-inner">
+              <div class="landing__faq-a">
+                <p>{{ item.answer }}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -518,17 +657,17 @@ onBeforeUnmount(() => {
       <div class="landing__closing-grid">
         <div class="landing__closing-card landing__closing-card--left" aria-hidden="true">
           <span class="landing__float-label">Aday Profili</span>
-          <strong>%94 Eşleşme</strong>
+          <strong>9.4 / 10 Uyum</strong>
           <p>Vue 3 · TypeScript · Node.js</p>
         </div>
 
         <div class="landing__closing-inner">
-          <span class="landing__hero-badge">JoBridge</span>
           <h2>Kariyer köprünü kurmaya hazır mısın?</h2>
-          <p>Ücretsiz hesap oluşturun ve saniyeler içinde ilk eşleşmenizi görün.</p>
+          <p>Ücretsiz hesap oluştur, profilini tamamla ve saniyeler içinde ilk eşleşmeni gör.</p>
           <div class="landing__cta">
-            <router-link to="/login" class="btn btn--hero-light">Hemen başla</router-link>
-            <router-link to="/login" class="btn btn--hero-glass">Giriş yap</router-link>
+            <router-link :to="{ name: 'login', query: { mode: 'register' } }" class="btn btn--hero-light">
+              Hemen başla
+            </router-link>
           </div>
         </div>
 

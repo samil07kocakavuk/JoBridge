@@ -22,14 +22,17 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useLocale } from '../composables/useLocale';
+import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { useUnitSystem } from '../composables/useUnitSystem';
 import { useViewedJobs } from '../composables/useViewedJobs';
+import { useJobSearchHistory } from '../composables/useJobSearchHistory';
 import { formatRelativeDate, useDateFormat } from '../composables/useDateFormat';
 import { coordsForCity, distanceKm } from '../utils/geo';
 import EmptyState from '../components/EmptyState.vue';
 import MatchGauge from '../components/MatchGauge.vue';
 import SkillList from '../components/SkillList.vue';
 import PublicHeader from '../components/PublicHeader.vue';
+import SmartJobSearchBar from '../components/SmartJobSearchBar.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -38,6 +41,7 @@ const { t, locale } = useLocale();
 const { formatDate: formatPrefDate } = useDateFormat();
 const { formatDistanceKm } = useUnitSystem();
 const { markJobViewed, isJobViewed } = useViewedJobs();
+const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const listingScope = ref(route.query.scope === 'academy' ? 'academy' : 'jobs');
 const isAcademyScope = computed(() => listingScope.value === 'academy');
@@ -65,54 +69,8 @@ const dbViewedJobIds = ref(new Set());
 const cvGeneratedJobIds = ref(new Set());
 const savingJobId = ref('');
 
-const SEARCH_HISTORY_KEY = 'jobridge-job-search-history';
-function loadSearchHistory() {
-  try {
-    const raw = window.localStorage.getItem(SEARCH_HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
-  } catch {
-    return [];
-  }
-}
-const searchHistory = ref(loadSearchHistory());
-const searchFocus = ref(false);
-const searchCapsuleRef = ref(null);
+const { searchHistory, saveSearchHistory } = useJobSearchHistory();
 const committedQuery = ref(String(route.query.q ?? '').trim());
-
-function saveSearchHistory(query) {
-  const clean = String(query ?? '').trim();
-  if (!clean) return;
-  const next = [clean, ...searchHistory.value.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
-  searchHistory.value = next;
-  try {
-    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors.
-  }
-}
-
-function removeSearchHistoryItem(query) {
-  const next = searchHistory.value.filter((q) => q !== query);
-  searchHistory.value = next;
-  try {
-    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors.
-  }
-}
-
-const filteredSearchHistory = computed(() => {
-  const q = filters.q.trim().toLocaleLowerCase('tr-TR');
-  if (!q) return searchHistory.value;
-  return searchHistory.value.filter((item) => item.toLocaleLowerCase('tr-TR').includes(q));
-});
-
-function applySearchSuggestion(query) {
-  filters.q = query;
-  searchFocus.value = false;
-  runSearch();
-}
 
 const selectedMatch = ref(null);
 const matchLoading = ref(false);
@@ -1067,12 +1025,14 @@ async function copyJobLink(job) {
   }
 }
 
-function messageEmployer(job) {
+async function messageEmployer(job) {
   if (!job?.id) return;
   if (!auth.isAuthenticated) {
     router.push({ name: 'login', query: { redirect: route.fullPath } });
     return;
   }
+  if (verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Mesaj göndermek'))) return;
   const existing = applicationFor(job.id);
   router.push({
     name: 'messages',
@@ -1160,7 +1120,8 @@ async function copyAcademyLink(item) {
 }
 
 async function applyAcademyItem(item) {
-  if (!item?.id || item.applicationStatus) return;
+  if (!item?.id || item.applicationStatus || applyingResearchId.value || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('Akademik ilana başvurmak'))) return;
   applyingResearchId.value = item.id;
   try {
     await applyResearchOpportunity(item.id, researchNote.value.trim());
@@ -1169,7 +1130,9 @@ async function applyAcademyItem(item) {
     researchNote.value = '';
     ElMessage.success('Akademik fırsata başvurun alındı');
   } catch (error) {
-    ElMessage.error(error.message);
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error.message);
+    }
   } finally {
     applyingResearchId.value = '';
   }
@@ -1235,7 +1198,6 @@ async function loadRecommended({ silent = false } = {}) {
 }
 
 function runSearch() {
-  searchFocus.value = false;
   committedQuery.value = filters.q.trim();
   if (committedQuery.value) saveSearchHistory(committedQuery.value);
   if (isAcademyScope.value) {
@@ -1328,9 +1290,6 @@ async function selectSort(key) {
 }
 
 function handleSortOutside(event) {
-  if (searchFocus.value && searchCapsuleRef.value && !searchCapsuleRef.value.contains(event.target)) {
-    searchFocus.value = false;
-  }
   if (sortMenuOpen.value && sortMenuRef.value && !sortMenuRef.value.contains(event.target)) {
     sortMenuOpen.value = false;
   }
@@ -1355,6 +1314,8 @@ function handleSortKeydown(event) {
 }
 
 async function apply(job) {
+  if (!job?.id || applyingId.value || applicationFor(job.id) || verifyPromptOpen.value) return;
+  if (!(await ensureVerifiedEmail('İlana başvurmak'))) return;
   applyingId.value = job.id;
   try {
     const application = await applyToJob(job.id);
@@ -1373,7 +1334,9 @@ async function apply(job) {
     }
     ElMessage.success('Başvurunuz alındı ve bu ilana özel CV’niz otomatik oluşturuldu');
   } catch (error) {
-    if (error.payload?.error?.code === 'CV_REQUIRED') {
+    if (error?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+      // Verification modal is triggered automatically by client.js
+    } else if (error.payload?.error?.code === 'CV_REQUIRED') {
       ElMessage.warning('Başvuru yapabilmek için önce profilinizde CV bilgilerinizi oluşturun');
     } else {
       ElMessage.error(error.message);
@@ -1455,71 +1418,21 @@ onBeforeUnmount(() => {
   <div :class="{ 'public-shell': !auth.isAuthenticated }">
     <PublicHeader v-if="!auth.isAuthenticated" :redirect="route.fullPath" />
     <div class="page page--jobs" :class="{ 'public-shell__main': !auth.isAuthenticated }">
-    <div ref="searchCapsuleRef" class="search-capsule-wrap">
-      <form class="search-capsule search-capsule--single" role="search" @submit.prevent="runSearch">
-        <label class="search-capsule__field">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <input
-            v-model="filters.q"
-            class="search-capsule__input"
-            type="search"
-            :aria-label="
-              isAcademyScope
-                ? 'Başlık, alan, kurum, laboratuvar, ülke veya burs ara'
-                : 'Pozisyon, şirket, şehir, yetkinlik, maaş veya çalışma şekli ara'
-            "
-            :placeholder="
-              isAcademyScope
-                ? 'Başlık, alan, kurum, laboratuvar, ülke veya burs ara…'
-                : 'Pozisyon, şirket, şehir, yetkinlik, maaş veya çalışma şekli ara…'
-            "
-            @focus="searchFocus = true"
-          />
-        </label>
-
-        <button type="submit" class="btn btn--primary search-capsule__submit" :disabled="loading">
-          İlan Ara
-        </button>
-      </form>
-
-      <Transition name="jf-pop">
-        <div
-          v-if="searchFocus && filteredSearchHistory.length"
-          v-sliding-menu="{ selector: '.search-history-row', radius: '10px' }"
-          class="search-history-popover"
-          @mousedown.prevent
-        >
-          <div class="search-history-popover__head">
-            <span class="small muted">Son aramalar</span>
-          </div>
-          <div
-            v-for="item in filteredSearchHistory"
-            :key="item"
-            class="search-history-row"
-            @click="applySearchSuggestion(item)"
-          >
-            <span class="search-history-row__text">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15 14" />
-              </svg>
-              <span>{{ item }}</span>
-            </span>
-            <button
-              type="button"
-              class="search-history-row__del"
-              aria-label="Arama geçmişinden kaldır"
-              @click.stop="removeSearchHistoryItem(item)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      </Transition>
-    </div>
+      <SmartJobSearchBar
+        v-model="filters.q"
+        :disabled="loading"
+        :aria-label="
+          isAcademyScope
+            ? 'Başlık, alan, kurum, laboratuvar, ülke veya burs ara'
+            : 'Pozisyon, şirket, şehir, yetkinlik, maaş veya çalışma şekli ara'
+        "
+        :placeholder="
+          isAcademyScope
+            ? 'Başlık, alan, kurum, laboratuvar, ülke veya burs ara…'
+            : 'Pozisyon, şirket, şehir, yetkinlik, maaş veya çalışma şekli ara…'
+        "
+        @search="runSearch"
+      />
 
     <div class="jobs-toolbar">
       <div ref="filterBarRef" class="jobs-chips" role="tablist" aria-label="Filtre başlıkları">
@@ -3340,67 +3253,5 @@ onBeforeUnmount(() => {
 
 .btn--icon-only.is-saved {
   color: var(--accent);
-}
-
-.search-capsule-wrap {
-  position: relative;
-}
-
-.search-history-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 75;
-  padding: 6px;
-  border-radius: var(--radius-surface);
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-
-.search-history-popover__head {
-  padding: 4px 10px 6px;
-}
-
-.search-history-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-control-sm);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-
-.search-history-row:hover {
-  background: var(--surface-2);
-}
-
-.search-history-popover.sliding-menu-host > .search-history-row:hover {
-  background: transparent;
-}
-
-.search-history-row__text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
-  color: var(--ink);
-}
-
-.search-history-row__del {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  padding: 0 4px;
-}
-
-.search-history-row__del:hover {
-  color: var(--ink);
 }
 </style>
