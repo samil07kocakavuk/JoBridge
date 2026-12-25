@@ -153,6 +153,8 @@ const breakdownTooltip = computed(() => {
   const base = `Uyum skoru: ${targetOutOfTen.value} / 10`;
   if (!props.components) return base;
   const parts = [];
+  if (props.components.academic !== undefined && props.components.academic !== null) parts.push(`Akademik ${props.components.academic}`);
+  if (props.components.professional !== undefined && props.components.professional !== null) parts.push(`Mesleki ${props.components.professional}`);
   if (props.components.skills !== undefined) parts.push(`Yetkinlik ${props.components.skills}`);
   if (props.components.text !== undefined) parts.push(`Metin ${props.components.text}`);
   if (props.components.experience !== undefined) parts.push(`Deneyim ${props.components.experience}`);

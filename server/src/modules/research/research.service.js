@@ -73,23 +73,46 @@ async function enrichForCandidate(rows, candidateId) {
   if (!candidateId || !rows.length) return rows.map((row) => rowToOpportunity(row));
   const ids = rows.map((row) => row.id);
   const placeholders = ids.map(() => '?').join(', ');
-  const [saved] = await pool.execute(
-    `SELECT opportunity_id FROM saved_research_opportunities WHERE candidate_id = ? AND opportunity_id IN (${placeholders})`,
-    [candidateId, ...ids]
+  const [savedRes, appsRes, academicProfile, works, career] = await Promise.all([
+    pool.execute(
+      `SELECT opportunity_id FROM saved_research_opportunities WHERE candidate_id = ? AND opportunity_id IN (${placeholders})`,
+      [candidateId, ...ids]
+    ),
+    pool.execute(
+      `SELECT opportunity_id, status FROM research_applications WHERE candidate_id = ? AND opportunity_id IN (${placeholders})`,
+      [candidateId, ...ids]
+    ),
+    getProfile(candidateId).catch(() => ({})),
+    listWorks(candidateId).catch(() => []),
+    profileService.getProfile(candidateId).catch(() => null)
+  ]);
+  const savedSet = new Set(savedRes[0].map((item) => item.opportunity_id));
+  const applicationMap = new Map(appsRes[0].map((item) => [item.opportunity_id, item.status]));
+  const hasProfileData = Boolean(
+    works.length ||
+    Object.entries(academicProfile ?? {}).some(([key, value]) => key !== 'updatedAt' && typeof value === 'string' && value.trim()) ||
+    career?.summary ||
+    career?.skills?.length ||
+    career?.experiences?.length ||
+    career?.educations?.length
   );
-  const [applications] = await pool.execute(
-    `SELECT opportunity_id, status FROM research_applications WHERE candidate_id = ? AND opportunity_id IN (${placeholders})`,
-    [candidateId, ...ids]
-  );
-  const savedSet = new Set(saved.map((item) => item.opportunity_id));
-  const applicationMap = new Map(applications.map((item) => [item.opportunity_id, item.status]));
-  return rows.map((row) =>
-    rowToOpportunity({
+  return rows.map((row) => {
+    const item = rowToOpportunity({
       ...row,
       saved: savedSet.has(row.id),
       application_status: applicationMap.get(row.id) ?? null
-    })
-  );
+    });
+    if (hasProfileData) {
+      try {
+        item.match = combinedProfile(academicProfile ?? {}, works, career ?? {}, item).match ?? null;
+      } catch {
+        item.match = null;
+      }
+    } else {
+      item.match = null;
+    }
+    return item;
+  });
 }
 
 export async function listOpportunities({ q, field, country, type, remote, limit = 40 } = {}, candidateId = null) {

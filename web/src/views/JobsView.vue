@@ -505,7 +505,15 @@ const filteredAcademyItems = computed(() => {
 
 const sortedAcademyItems = computed(() => {
   const list = [...filteredAcademyItems.value];
-  if (researchSortKey.value === 'institution') {
+  if (researchSortKey.value === 'match') {
+    list.sort((a, b) => {
+      const diff = (b.match?.score ?? -1) - (a.match?.score ?? -1);
+      if (diff !== 0) return diff;
+      const da = a.deadline ? new Date(a.deadline).getTime() : Infinity;
+      const db = b.deadline ? new Date(b.deadline).getTime() : Infinity;
+      return da - db;
+    });
+  } else if (researchSortKey.value === 'institution') {
     list.sort((a, b) =>
       String(a.institution?.name ?? '').localeCompare(String(b.institution?.name ?? ''), 'tr') ||
       String(a.title ?? '').localeCompare(String(b.title ?? ''), 'tr')
@@ -667,11 +675,15 @@ function closeInlineSearch(key) {
 
 const sortOptions = computed(() => {
   if (isAcademyScope.value) {
-    return [
+    const options = [
       { key: 'deadline', label: 'Son başvuru en yakın' },
       { key: 'newest', label: 'En yeni' },
       { key: 'institution', label: 'Kurum (A-Z)' }
     ];
+    if (auth.isCandidate) {
+      options.unshift({ key: 'match', label: t('sort.match') });
+    }
+    return options;
   }
   const options = [
     { key: 'newest', label: t('sort.newest') },
@@ -1972,6 +1984,10 @@ onBeforeUnmount(() => {
                 <p class="job-card__meta">{{ academyLocationText(item) }}</p>
               </div>
             </div>
+
+            <span v-if="auth.isCandidate && item.match" class="job-card__score">
+              <span class="job-card__score-num" :style="scoreNumberStyle(item.match.score)">{{ formatScoreOutOfTen(item.match.score) }}</span><span class="job-card__score-suffix">/10 uyum</span>
+            </span>
           </div>
 
           <div class="skills" style="margin-top: 10px">
@@ -2180,6 +2196,16 @@ onBeforeUnmount(() => {
                   </label>
                 </div>
               </div>
+
+              <MatchGauge
+                v-if="auth.isCandidate && selectedAcademyItem.match"
+                :score="selectedAcademyItem.match.score"
+                :job-id="selectedAcademyItem.id"
+                :components="{
+                  academic: selectedAcademyItem.match.academic,
+                  professional: selectedAcademyItem.match.professional
+                }"
+              />
             </div>
           </div>
 
