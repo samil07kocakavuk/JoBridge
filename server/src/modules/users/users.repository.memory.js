@@ -5,6 +5,7 @@ function toPublicUser(user) {
   return {
     ...publicUser,
     isActive: user.isActive !== false,
+    isAcademic: Boolean(user.isAcademic),
     emailVerified: Boolean(user.emailVerified),
     legalAcceptedAt: user.legalAcceptedAt ?? null,
     marketingOptIn: Boolean(user.marketingOptIn),
@@ -90,6 +91,14 @@ async function linkGoogleAccount(id) {
 }
 
 export const usersRepository = {
+  async updateAcademicMode(id, isAcademic) {
+    const user = store.get(id);
+    if (!user) return null;
+    user.isAcademic = Boolean(isAcademic);
+    user.updatedAt = new Date().toISOString();
+    return toPublicUser(user);
+  },
+
   async deleteAccount(id) {
     store.delete(id);
   },

@@ -1,5 +1,5 @@
 import { pool } from '../../db.js';
-import { parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
+import { decodeUploadFilename, parseJson, toIso, toSqlDate } from '../../lib/formatters.js';
 
 function rowToCv(row) {
   return {
@@ -14,7 +14,7 @@ function rowToCv(row) {
     skills: parseJson(row.skills, []),
     file: row.file_path
       ? {
-          originalName: row.file_original_name,
+          originalName: decodeUploadFilename(row.file_original_name),
           storedName: row.file_stored_name,
           path: row.file_path,
           mimeType: row.file_mime_type,

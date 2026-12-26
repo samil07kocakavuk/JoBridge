@@ -549,6 +549,7 @@ test('interactive endpoints require verified email while personal endpoints rema
   });
   t.after(() => srv.close());
 
+  users.get('cand-1').isAcademic = true;
   const candToken = issueAuthToken(users.get('cand-1'));
   const empToken = issueAuthToken(users.get('emp-1'));
   const adminToken = issueAuthToken(users.get('admin-1'));
@@ -569,7 +570,7 @@ test('interactive endpoints require verified email while personal endpoints rema
     ['POST', `/api/conversations/${sampleId}/messages`, candToken, { body: 'Merhaba' }],
     ['DELETE', `/api/conversations/${sampleId}/messages/${sampleId}`, candToken],
     ['POST', `/api/research/opportunities/${sampleId}/apply`, candToken, { note: 'Niyet' }],
-    ['POST', '/api/research/employer/opportunities', empToken, { title: 'Araştırma' }],
+    ['POST', '/api/research/employer/opportunities', candToken, { title: 'Araştırma' }],
     ['POST', '/api/meet/create', empToken, { title: 'Mülakat' }],
     ['PATCH', `/api/meet/interviews/${sampleId}/join-status`, empToken, { joinStatus: 'approved' }],
     ['POST', '/api/ai/jobs', empToken, { prompt: 'Backend geliştirici ilanı aç' }],

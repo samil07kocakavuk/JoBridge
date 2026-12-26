@@ -42,6 +42,7 @@ function toPublicUser(row) {
     role: row.role,
     name: row.name,
     isActive: row.is_active !== 0,
+    isAcademic: Boolean(row.is_academic),
     emailVerified: Boolean(row.email_verified_at),
     legalAcceptedAt: toIso(row.legal_accepted_at),
     marketingOptIn: Boolean(row.marketing_opt_in),
@@ -273,6 +274,16 @@ async function markEmailVerified(id) {
   return findById(id);
 }
 
+async function updateAcademicMode(id, isAcademic) {
+  const timestamp = toSqlDate(new Date().toISOString());
+  const [result] = await pool.execute(
+    'UPDATE users SET is_academic = ?, updated_at = ? WHERE id = ?',
+    [isAcademic ? 1 : 0, timestamp, id]
+  );
+  if (!result.affectedRows) return null;
+  return findById(id);
+}
+
 export const usersRepository = {
   createWithPassword,
   deleteAccount,
@@ -280,6 +291,7 @@ export const usersRepository = {
   findByEmailWithPassword,
   linkGoogleAccount,
   markEmailVerified,
+  updateAcademicMode,
   updateName,
   updatePassword
 };

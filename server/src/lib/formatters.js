@@ -54,3 +54,20 @@ export function stripHtml(value) {
     .replace(/\s+([,.;:!?])/g, '$1')
     .trim();
 }
+
+/**
+ * Fixes UTF-8 filenames mojibaked as latin1 by multipart/form-data (multer).
+ * Example: "Ä°smail_Ã–zgeÃ§miÅŸ.pdf" -> "İsmail_Özgeçmiş.pdf".
+ */
+export function decodeUploadFilename(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return '';
+  if (!/[\u00C2-\u00F4][\u0080-\u00BF]/.test(value)) return value;
+  try {
+    const decoded = Buffer.from(value, 'latin1').toString('utf8');
+    if (decoded.includes('\uFFFD')) return value;
+    return decoded;
+  } catch {
+    return value;
+  }
+}

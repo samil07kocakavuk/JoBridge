@@ -33,6 +33,8 @@ const importMimeTypes = new Set([
   'text/plain'
 ]);
 
+import { decodeUploadFilename } from '../../lib/formatters.js';
+
 export const cvImportUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
@@ -50,7 +52,7 @@ export async function describeFile(file) {
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
 
   return {
-    originalName: file.originalname,
+    originalName: decodeUploadFilename(file.originalname),
     storedName: file.filename,
     path: path.relative(serverRoot, file.path).replaceAll('\\', '/'),
     mimeType: file.mimetype,

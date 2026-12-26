@@ -7,6 +7,7 @@ import { hasFirstAndLastName, normalizeFullName } from '../../lib/names.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { usersRepository } from '../users/users.repository.js';
 import { findOrCreateEmployerCompanyId } from '../companies/companies.service.js';
+import { getActiveMembership, listUserCompanies } from '../companies/workspaces.service.js';
 import { issueVerificationCode, verifyEmailCode } from './email-verification.service.js';
 import { issuePasswordResetCode, resetPasswordWithCode } from './password-reset.service.js';
 import {
@@ -72,12 +73,13 @@ const loginSchema = z.object({
 const DUMMY_PASSWORD_HASH =
   '$2a$12$hZy1TS8aGDfIc20XkIqYN.gbnlGbKlDefS.VAWB1MvZW1W8SBxXRy';
 
-function publicUser(user, role = user.role) {
-  return {
+function publicUser(user, role = user.role, workspace = null) {
+  const result = {
     id: user.id,
     email: user.email,
     role,
     name: user.name,
+    isAcademic: Boolean(user.isAcademic),
     emailVerified: Boolean(user.emailVerified),
     legalAcceptedAt: user.legalAcceptedAt ?? null,
     marketingOptIn: Boolean(user.marketingOptIn),
@@ -85,6 +87,14 @@ function publicUser(user, role = user.role) {
     authProvider: user.authProvider || 'password',
     hasPassword: Boolean(user.hasPassword ?? user.passwordHash)
   };
+  if (workspace) {
+    result.workspace = workspace.workspace ?? role;
+    result.activeCompanyId = workspace.activeCompanyId ?? null;
+    result.activeCompanyName = workspace.activeCompanyName ?? null;
+    result.activeCompanyRole = workspace.activeCompanyRole ?? null;
+    if (workspace.workspaceRevoked) result.workspaceRevoked = true;
+  }
+  return result;
 }
 
 function issueToken(user, options) {
@@ -211,16 +221,46 @@ router.post('/login', async (req, res, next) => {
 
 router.post('/workspace', requireAuth, async (req, res, next) => {
   try {
-    const { role } = z.object({ role: z.enum(['candidate', 'employer']) }).parse(req.body);
+    const { role, companyId } = z.object({
+      role: z.enum(['candidate', 'employer']),
+      companyId: z.coerce.number().int().positive().optional().nullable()
+    }).parse(req.body ?? {});
     const user = await usersRepository.findById(req.user.sub);
     const roles = ['candidate', 'employer'];
-    if (!user || user.isActive === false || !roles.includes(user.role) || !roles.includes(req.user.role)) {
-      throw new AppError('FORBIDDEN', 'Profil geçişi yapılamadı', 403);
+    if (!user || user.isActive === false || !roles.includes(user.role)) {
+      throw new AppError('WORKSPACE_FORBIDDEN', 'İşveren alanına erişimin yok', 403);
     }
-    if (role === 'employer') await findOrCreateEmployerCompanyId(user.id);
     const rememberMe = req.user.exp - req.user.iat > 12 * 3600;
-    const token = issueToken({ ...user, role }, { rememberMe });
-    res.json({ data: { token, user: publicUser(user, role), rememberMe } });
+    const companies = await listUserCompanies(user.id);
+
+    if (role === 'candidate') {
+      const ws = { workspace: 'candidate', activeCompanyId: null, activeCompanyName: null, activeCompanyRole: null };
+      const token = issueToken({ ...user, role: 'candidate' }, { rememberMe, ...ws });
+      res.json({ data: { token, user: publicUser(user, 'candidate', ws), workspaces: { candidate: true, companies }, rememberMe } });
+      return;
+    }
+
+    let membership = null;
+    if (companyId) {
+      membership = await getActiveMembership(user.id, companyId);
+    } else if (companies.length) {
+      membership = companies[0];
+    }
+    if (!membership) {
+      throw new AppError(
+        'WORKSPACE_FORBIDDEN',
+        'İşveren alanına erişimin yok. Önce bir kurum oluştur veya davet kabul et.',
+        403
+      );
+    }
+    const ws = {
+      workspace: 'employer',
+      activeCompanyId: membership.companyId,
+      activeCompanyName: membership.name,
+      activeCompanyRole: membership.role
+    };
+    const token = issueToken({ ...user, role: 'employer' }, { rememberMe, ...ws });
+    res.json({ data: { token, user: publicUser(user, 'employer', ws), workspaces: { candidate: true, companies }, rememberMe } });
   } catch (error) {
     next(error);
   }
@@ -235,7 +275,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
     if (user.isActive === false) {
       throw new AppError('ACCOUNT_DISABLED', 'Hesap yönetici tarafından kapatıldı', 403);
     }
-    res.json({ data: publicUser(user, req.user.role) });
+    res.json({ data: publicUser(user, req.user.role, req.user) });
   } catch (error) {
     next(error);
   }
@@ -251,13 +291,29 @@ router.patch('/me', requireAuth, async (req, res, next) => {
         .refine((value) => value.length >= 2 && hasFirstAndLastName(value), {
           message: 'Lütfen adınızı ve soyadınızı doğru yazdığınızdan emin olun'
         })
+        .optional(),
+      isAcademic: z.boolean().optional()
+    }).refine((data) => data.name !== undefined || data.isAcademic !== undefined, {
+      message: 'Güncellenecek en az bir alan gerekli'
     });
     const input = schema.parse(req.body ?? {});
-    const updated = await usersRepository.updateName(req.user.sub, input.name);
-    if (!updated) {
-      throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+    let updated = null;
+    if (input.name !== undefined) {
+      updated = await usersRepository.updateName(req.user.sub, input.name);
+      if (!updated) {
+        throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+      }
     }
-    res.json({ data: publicUser(updated, req.user.role) });
+    if (input.isAcademic !== undefined) {
+      if (req.user.role !== 'candidate') {
+        throw new AppError('FORBIDDEN', 'Akademik hesap yalnızca aday hesaplarında açılabilir', 403);
+      }
+      updated = await usersRepository.updateAcademicMode(req.user.sub, input.isAcademic);
+      if (!updated) {
+        throw new AppError('UNAUTHENTICATED', 'Oturum kullanıcısı bulunamadı', 401);
+      }
+    }
+    res.json({ data: publicUser(updated, req.user.role, req.user) });
   } catch (error) {
     next(error);
   }

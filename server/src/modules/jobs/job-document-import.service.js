@@ -2,6 +2,7 @@ import { AppError } from '../../lib/errors.js';
 import { extractSkills, normalizeSkill } from '../../lib/skills.js';
 import { extractCvTextFromBuffer } from '../cv/cv.parser.js';
 import { generateJson, isGeminiConfigured } from '../../integrations/gemini/client.js';
+import { decodeUploadFilename } from '../../lib/formatters.js';
 
 const MAX_AI_TEXT = 50_000;
 
@@ -355,6 +356,6 @@ export async function parseJobFromDocument(file) {
 
   return parseJobFromText(text, {
     format: extracted.format,
-    filename: file.originalname || ''
+    filename: decodeUploadFilename(file.originalname)
   });
 }

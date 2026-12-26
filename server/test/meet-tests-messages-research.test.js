@@ -661,7 +661,8 @@ test('PATCH and DELETE /api/research/employer/opportunities/:id enforce ownershi
   const owner = {
     id: 'emp-res-owner',
     email: 'owner@test.local',
-    role: 'employer',
+    role: 'candidate',
+    isAcademic: true,
     name: 'Owner',
     isActive: true,
     emailVerified: true
@@ -669,8 +670,18 @@ test('PATCH and DELETE /api/research/employer/opportunities/:id enforce ownershi
   const other = {
     id: 'emp-res-other',
     email: 'other@test.local',
-    role: 'employer',
+    role: 'candidate',
+    isAcademic: true,
     name: 'Other',
+    isActive: true,
+    emailVerified: true
+  };
+  const employer = {
+    id: 'emp-res-normal',
+    email: 'employer@test.local',
+    role: 'employer',
+    isAcademic: false,
+    name: 'Employer',
     isActive: true,
     emailVerified: true
   };
@@ -678,6 +689,7 @@ test('PATCH and DELETE /api/research/employer/opportunities/:id enforce ownershi
   t.mock.method(usersRepository, 'findById', async (id) => {
     if (id === owner.id) return { ...owner };
     if (id === other.id) return { ...other };
+    if (id === employer.id) return { ...employer };
     return null;
   });
 
@@ -743,6 +755,14 @@ test('PATCH and DELETE /api/research/employer/opportunities/:id enforce ownershi
 
   const ownerToken = issueAuthToken(owner);
   const otherToken = issueAuthToken(other);
+  const employerToken = issueAuthToken(employer);
+
+  const employerBlocked = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
+    method: 'PATCH',
+    token: employerToken,
+    body: { status: 'closed' }
+  });
+  assert.equal(employerBlocked.status, 403);
 
   const forbiddenPatch = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
     method: 'PATCH',

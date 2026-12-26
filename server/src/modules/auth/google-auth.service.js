@@ -85,14 +85,19 @@ export function resolveSafeRedirect(redirect) {
   return sanitizeReturnPath(redirect, '');
 }
 
-export function issueAuthToken(user, { rememberMe = true } = {}) {
+export function issueAuthToken(user, { rememberMe = true, workspace, activeCompanyId, activeCompanyName, activeCompanyRole } = {}) {
+  const claims = {
+    sub: user.id,
+    email: user.email,
+    role: user.role,
+    name: user.name
+  };
+  if (workspace) claims.workspace = workspace;
+  if (activeCompanyId) claims.activeCompanyId = activeCompanyId;
+  if (activeCompanyName) claims.activeCompanyName = activeCompanyName;
+  if (activeCompanyRole) claims.activeCompanyRole = activeCompanyRole;
   return jwt.sign(
-    {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name
-    },
+    claims,
     config.jwtSecret,
     { expiresIn: rememberMe ? '30d' : '12h' }
   );

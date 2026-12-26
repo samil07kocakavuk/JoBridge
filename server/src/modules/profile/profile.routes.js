@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { AppError } from '../../lib/errors.js';
+import { decodeUploadFilename } from '../../lib/formatters.js';
 import {
   certificateSchema,
   drivePhotoSchema,
@@ -457,7 +458,7 @@ router.post(
           const buffer = fs.readFileSync(absPath);
           fileObj = {
             buffer,
-            originalname: cvRecord.file.originalName || 'cv.pdf',
+            originalname: decodeUploadFilename(cvRecord.file.originalName || 'cv.pdf'),
             mimetype: cvRecord.file.mimeType || 'application/pdf'
           };
         }
@@ -469,7 +470,7 @@ router.post(
         processedCount += 1;
         importedSummaries.push({
           cvId: cvRecord.id,
-          name: cvRecord.file?.originalName || cvRecord.title,
+          name: decodeUploadFilename(cvRecord.file?.originalName || cvRecord.title),
           source: parsed.meta?.source || 'heuristic'
         });
       } catch (err) {

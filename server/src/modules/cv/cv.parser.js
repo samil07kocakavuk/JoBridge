@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PDFParse } from 'pdf-parse';
 import mammoth from 'mammoth';
 import { AppError } from '../../lib/errors.js';
+import { decodeUploadFilename } from '../../lib/formatters.js';
 
 const MAX_TEXT_LENGTH = 100_000;
 
@@ -43,7 +44,7 @@ export async function extractPdfText(filePath) {
 }
 
 export async function extractCvTextFromBuffer(file) {
-  const filename = String(file?.originalname ?? '');
+  const filename = decodeUploadFilename(file?.originalname);
   const ext = path.extname(filename).toLowerCase();
   const mime = String(file?.mimetype ?? '').toLowerCase();
   const buffer = file?.buffer;

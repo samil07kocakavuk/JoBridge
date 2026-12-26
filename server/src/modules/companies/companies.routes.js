@@ -5,10 +5,67 @@ import { asyncHandler } from '../../lib/async-handler.js';
 import { AppError } from '../../lib/errors.js';
 import { companyUpdateSchema } from './companies.schemas.js';
 import * as companiesService from './companies.service.js';
+import * as workspacesService from './workspaces.service.js';
 import { companyLogoUpload, removeLogoFile } from './companies.storage.js';
 
 const router = Router();
 router.use(requireAuth);
+
+router.get(
+  '/workspaces',
+  asyncHandler(async (req, res) => {
+    const companies = await workspacesService.listUserCompanies(req.user.sub);
+    res.json({
+      data: {
+        activeWorkspace: req.user.workspace ?? req.user.role,
+        activeCompanyId: req.user.activeCompanyId ?? null,
+        activeCompanyRole: req.user.activeCompanyRole ?? null,
+        candidate: ['candidate', 'employer'].includes(req.user.role),
+        companies
+      }
+    });
+  })
+);
+
+router.post(
+  '/workspaces',
+  asyncHandler(async (req, res) => {
+    const workspace = await workspacesService.createCompanyWorkspace(req.user.sub, req.body ?? {});
+    res.status(201).json({ data: workspace });
+  })
+);
+
+router.post(
+  '/invites/accept',
+  asyncHandler(async (req, res) => {
+    const workspace = await workspacesService.acceptCompanyInvite(req.user.sub, req.user.email, req.body?.token);
+    res.json({ data: workspace });
+  })
+);
+
+router.get(
+  '/:companyId/members',
+  asyncHandler(async (req, res) => {
+    const members = await workspacesService.listCompanyMembers(req.user.sub, req.params.companyId);
+    res.json({ data: members });
+  })
+);
+
+router.post(
+  '/:companyId/invites',
+  asyncHandler(async (req, res) => {
+    const invite = await workspacesService.createCompanyInvite(req.user.sub, req.params.companyId, req.body ?? {});
+    res.status(201).json({ data: invite });
+  })
+);
+
+router.delete(
+  '/:companyId/members/:userId',
+  asyncHandler(async (req, res) => {
+    const result = await workspacesService.revokeCompanyMember(req.user.sub, req.params.companyId, req.params.userId);
+    res.json({ data: result });
+  })
+);
 
 router.get(
   '/mine',
