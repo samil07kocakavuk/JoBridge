@@ -30,6 +30,29 @@ async function enrichContext(user, context = {}) {
     conversationId: context.conversationId ?? null
   };
 
+  if (enriched.conversationId) {
+    try {
+      const [messages, conversations] = await Promise.all([
+        messagesService.listMessages(user.sub, enriched.conversationId),
+        messagesService.listConversations(user.sub).catch(() => [])
+      ]);
+      enriched.conversation = messages.slice(-10).map((item) => ({
+        sender: item.senderId === user.sub ? 'self' : 'other',
+        body: String(item.body ?? '').slice(0, 1000)
+      }));
+      const conv = (Array.isArray(conversations) ? conversations : []).find(
+        (item) => item.id === enriched.conversationId
+      );
+      if (conv) {
+        if (!enriched.applicationId && conv.applicationId) enriched.applicationId = conv.applicationId;
+        if (!enriched.jobId && conv.jobId) enriched.jobId = conv.jobId;
+      }
+    } catch (error) {
+      // Conversation context is optional; the page context remains authoritative.
+      console.warn('[assistant] conversation context load failed:', error?.code || error?.message || error);
+    }
+  }
+
   if (user.role === 'employer' && enriched.jobId) {
     try {
       const job = await jobsService.getJob(enriched.jobId);
@@ -47,6 +70,21 @@ async function enrichContext(user, context = {}) {
       if (error.code === 'JOB_FORBIDDEN' || error.code === 'JOB_NOT_FOUND') {
         enriched.contextWarning = error.message || 'İlan bağlamına erişilemedi';
       }
+    }
+  } else if (user.role === 'employer') {
+    try {
+      const jobs = await jobsService.listJobs({});
+      enriched.employerJobs = (Array.isArray(jobs) ? jobs : [])
+        .filter((item) => item.employerId === user.sub)
+        .slice(0, 15)
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          city: item.city,
+          status: item.status
+        }));
+    } catch (error) {
+      console.warn('[assistant] employer jobs context load failed:', error?.code || error?.message || error);
     }
   }
 
@@ -77,19 +115,6 @@ async function enrichContext(user, context = {}) {
       console.warn('[assistant] candidate context enrichment failed:', error?.code || error?.message || error);
       enriched.profile = null;
       enriched.applications = [];
-    }
-  }
-
-  if (enriched.conversationId) {
-    try {
-      const messages = await messagesService.listMessages(user.sub, enriched.conversationId);
-      enriched.conversation = messages.slice(-10).map((item) => ({
-        sender: item.senderId === user.sub ? 'self' : 'other',
-        body: String(item.body ?? '').slice(0, 1000)
-      }));
-    } catch (error) {
-      // Conversation context is optional; the page context remains authoritative.
-      console.warn('[assistant] conversation context load failed:', error?.code || error?.message || error);
     }
   }
 
@@ -124,8 +149,31 @@ function toAssistantData(tool, result, args) {
   if (tool === 'get_gap_report') return { type: 'gap_report', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
-  if (tool === 'list_employer_research') return { type: 'employer_research', ...result };
-  if (tool === 'list_employer_research_applications') return { type: 'employer_research_applications', ...result };
+  if (tool === 'list_employer_research' || tool === 'my_research_posts') {
+    return {
+      type: 'employer_research',
+      opportunities: Array.isArray(result) ? result : (result.opportunities ?? [])
+    };
+  }
+  if (tool === 'list_employer_research_applications' || tool === 'research_applicants') {
+    const raw = Array.isArray(result) ? result : (result.applications ?? []);
+    return {
+      type: 'employer_research_applications',
+      applications: raw.map((row) => ({
+        id: row.id,
+        opportunityId: row.opportunityId,
+        title: row.title,
+        applicantName: row.applicantName ?? row.name ?? 'Aday',
+        note: row.note ?? ''
+      }))
+    };
+  }
+  if (tool === 'research_applications') {
+    return {
+      type: 'research_applications',
+      applications: Array.isArray(result) ? result : (result.applications ?? [])
+    };
+  }
   if (tool === 'search_authors') return { type: 'academic_authors', authors: Array.isArray(result) ? result : [] };
   if (tool === 'preview_works') return { type: 'academic_works', works: Array.isArray(result) ? result : [] };
   if (tool === 'get_academic_profile') return { type: 'academic_profile', profile: result };
@@ -157,7 +205,7 @@ export function isEmptyReadData(data) {
     return (data.jobs?.length ?? 0) === 0;
   }
   if (data.type === 'applicants') return (data.candidates?.length ?? 0) === 0;
-  if (data.type === 'applications' || data.type === 'employer_research_applications') {
+  if (data.type === 'applications' || data.type === 'employer_research_applications' || data.type === 'research_applications') {
     return (data.applications?.length ?? 0) === 0;
   }
   if (data.type === 'interviews') return (data.interviews?.length ?? 0) === 0;
@@ -251,6 +299,12 @@ export function summarizeCompletedRead(data) {
     return count
       ? `Akademik ilanlarına gelen ${count} başvuru var, aşağıya bıraktım.`
       : 'Akademik ilanlarına henüz başvuru gelmemiş.';
+  }
+  if (data.type === 'research_applications') {
+    const count = data.applications?.length ?? 0;
+    return count
+      ? `Toplam ${count} akademik başvurun var, aşağıda görebilirsin.`
+      : 'Henüz bir akademik ilana başvurun bulunmuyor.';
   }
   if (data.type === 'academic_authors') {
     const count = data.authors?.length ?? 0;
@@ -350,7 +404,9 @@ export async function assistantReply(user, { message, context = {}, history = []
       const { result } = await runTool(user, step, enriched);
       readResults.push({ step: publicStep(step), result });
       const mapped = toAssistantData(step.tool, result, step.args);
-      if (mapped) data = mapped;
+      if (mapped && (mapped.type !== 'navigation' || !data)) {
+        data = mapped;
+      }
       if (step.tool === 'search_authors' && mapped) {
         const authors = mapped.authors ?? [];
         if (!authors.length) {

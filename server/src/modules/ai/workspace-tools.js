@@ -65,14 +65,39 @@ export const workspaceTools = {
       const updated = await usersRepository.updateAcademicMode(user.sub, args.enabled);
       return { isAcademic: Boolean(updated?.isAcademic) };
     }),
-  research_applications: read(candidate, 'Akademik başvurularımı listele.', empty, ({ user }) => research.listApplications(user.sub)),
-  research_applicants: read(candidate, 'Akademik ilanlarıma başvuranların paylaştığı geçmişi göster (Akademik Hesap).', empty, ({ user }) => {
-    assertAcademicPublisher(user);
-    return research.employerApplications(user.sub);
+  research_applications: read(candidate, 'Akademik başvurularımı listele.', empty, async ({ user }) => {
+    const applications = await research.listApplications(user.sub);
+    return { applications: (Array.isArray(applications) ? applications : []).slice(0, 30) };
   }),
-  my_research_posts: read(candidate, 'Açtığım akademik ilanları listele (Akademik Hesap).', empty, ({ user }) => {
+  research_applicants: read(candidate, 'Akademik ilanlarıma başvuranların paylaştığı geçmişi göster (Akademik Hesap).', empty, async ({ user }) => {
     assertAcademicPublisher(user);
-    return research.listEmployerOpportunities(user.sub);
+    const rows = await research.employerApplications(user.sub);
+    return {
+      applications: (Array.isArray(rows) ? rows : []).slice(0, 30).map((row) => ({
+        id: row.id,
+        opportunityId: row.opportunityId,
+        title: row.title,
+        applicantName: row.applicantName ?? row.name ?? 'Aday',
+        note: row.note ?? ''
+      }))
+    };
+  }),
+  my_research_posts: read(candidate, 'Açtığım akademik ilanları listele (Akademik Hesap).', empty, async ({ user }) => {
+    assertAcademicPublisher(user);
+    const opportunities = await research.listEmployerOpportunities(user.sub);
+    return {
+      opportunities: (Array.isArray(opportunities) ? opportunities : []).slice(0, 30).map((item) => ({
+        id: item.id,
+        title: item.title,
+        type: item.type,
+        field: item.field,
+        country: item.country,
+        city: item.city,
+        remote: item.remote,
+        status: item.status || 'open',
+        deadline: item.deadline
+      }))
+    };
   }),
   create_research: action(candidate, 'Akademik ilan yayınla (Akademik Hesap). description en az 20 karakter, remote boolean, deadline YYYY-MM-DD.', researchOpportunitySchema, ({ user, args }) => {
     assertAcademicPublisher(user);

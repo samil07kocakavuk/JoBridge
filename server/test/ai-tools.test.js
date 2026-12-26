@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   getToolCatalog,
   isSideEffectTool,
+  runTool,
   validateToolStep
 } from '../src/modules/ai/tools.js';
+import { config } from '../src/config.js';
+import { generateJson } from '../src/integrations/gemini/client.js';
 import {
   buildFallbackSuggestions,
   inferSuggestionTone,
@@ -408,4 +411,67 @@ test('isEmptyReadData and summarizeCompletedRead return friendly direct empty me
   assert.match(summarizeCompletedRead({ type: 'records', emptyKind: 'admin_users', items: [] }), /kullanıcı bulunamadı/i);
 
   assert.doesNotMatch(summarizeCompletedRead({ type: 'employer_jobs', jobs: [] }), /listelendi|0 ilan/i);
+
+  assert.equal(isEmptyReadData({ type: 'research_applications', applications: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'research_applications', applications: [] }), /akademik ilana başvurun/i);
+});
+
+test('fallback suggestions keep employer context for trash, company_profile, and academic rejections', () => {
+  const trashChips = buildFallbackSuggestions({
+    reply: 'Çöp kutun şu an boş.',
+    role: 'employer',
+    data: { type: 'applications', emptyKind: 'trash', applications: [] }
+  }).map((item) => item.label);
+  assert.ok(trashChips.includes('İlanlarımı göster'));
+  assert.equal(trashChips.some((label) => /uygun ilanları bul/i.test(label)), false);
+
+  const companyChips = buildFallbackSuggestions({
+    reply: 'Şirket profili özetini aşağıya bıraktım.',
+    role: 'employer',
+    data: { type: 'company_profile', company: { name: 'JoBridge', completeness: 80 } }
+  }).map((item) => item.label);
+  assert.ok(companyChips.includes('İlanlarımı göster'));
+  assert.equal(companyChips.some((label) => /Profilimi güçlendir/i.test(label)), false);
+});
+
+test('navigate routes job_new to /jobs/new and blocks academic_new for non-academic employers', async () => {
+  const jobNew = await runTool(employer, { tool: 'navigate', args: { page: 'job_new' } });
+  assert.equal(jobNew.result.path, '/jobs/new');
+
+  await assert.rejects(
+    () => runTool(employer, { tool: 'navigate', args: { page: 'academic_new' } }),
+    (error) => error.code === 'FORBIDDEN'
+  );
+});
+
+test('Gemini generateJson retries invalid JSON responses before succeeding', async (t) => {
+  const prevGemini = { ...config.gemini };
+  config.gemini.apiKey = 'test-gemini-key';
+  config.gemini.model = 'gemini-test-primary';
+  config.gemini.fallbackModel = 'gemini-test-fallback';
+  t.after(() => Object.assign(config.gemini, prevGemini));
+
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    attempts += 1;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          candidates: [
+            {
+              content: {
+                parts: [{ text: attempts === 1 ? 'not-valid-json' : '{"reply":"Hazır","steps":[]}' }]
+              }
+            }
+          ]
+        };
+      }
+    };
+  });
+
+  const result = await generateJson({ systemInstruction: 'sys', userPrompt: 'usr' });
+  assert.deepEqual(result, { reply: 'Hazır', steps: [] });
+  assert.equal(attempts, 2);
 });

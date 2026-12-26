@@ -79,6 +79,16 @@ Kurallar: kullanıcının verdiği somut başlık, şehir, maaş, çalışma tip
     maxOutputTokens: 2500
   });
 
+  const title = clean(parsed.title, 200);
+  const description = cleanLong(parsed.description, 10000) ?? '';
+  if (!title && !description) {
+    throw new AppError(
+      'AI_DRAFT_NEEDS_DETAILS',
+      'İlan taslağı hazırlayabilmem için pozisyon adını, şehri ve temel nitelikleri paylaşır mısın?',
+      422
+    );
+  }
+
   let employerCompany = null;
   try {
     employerCompany = await getMyCompany(employerId);
@@ -87,12 +97,12 @@ Kurallar: kullanıcının verdiği somut başlık, şehir, maaş, çalışma tip
     console.warn('[ai] getMyCompany failed during job draft:', error?.code || error?.message || error);
   }
   const draft = {
-    title: clean(parsed.title, 200) || 'Yeni İlan',
+    title: title || 'Yeni İlan',
     company: clean(parsed.company, 200) || employerCompany?.name?.trim() || 'Şirketim',
     city: clean(parsed.city, 100) ?? '',
     salary: clean(parsed.salary, 100) ?? '',
     employmentType: clean(parsed.employmentType, 100) || 'Tam zamanlı',
-    description: cleanLong(parsed.description, 10000) ?? '',
+    description,
     skills: cleanSkills(parsed.skills),
     status: parsed.status === 'closed' ? 'closed' : 'open'
   };

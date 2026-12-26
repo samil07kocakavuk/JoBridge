@@ -171,8 +171,12 @@ export function buildFallbackSuggestions({
     return normalizeSuggestions(yesNoSuggestionsForText(text));
   }
 
+  const admin = role === 'admin';
   const type = data?.type;
   if (type === 'jobs') {
+    if (data.emptyKind === 'admin_jobs' || admin) {
+      return normalizeSuggestions(['Platform özetini göster', 'Kullanıcıları listele', 'Başvuruları listele']);
+    }
     const count = data.jobs?.length ?? 0;
     return normalizeSuggestions(
       count <= 1
@@ -196,13 +200,24 @@ export function buildFallbackSuggestions({
   }
   if (type === 'employer_research') {
     return normalizeSuggestions(
-      data.opportunities?.length
-        ? ['Akademik başvurularımı göster', 'Akademik ilan aç', 'İlanlarımı göster']
-        : ['Akademik ilan aç', 'İlanlarımı göster']
+      employer
+        ? (data.opportunities?.length
+            ? ['Akademik başvurularımı göster', 'İlanlarımı göster']
+            : ['İlanlarımı göster', 'Yeni ilan taslağı hazırla'])
+        : (data.opportunities?.length
+            ? ['Akademik ilanlarıma gelen başvuruları göster', 'Akademik profilimi göster', 'Araştırma fırsatlarını göster']
+            : ['Akademik profilimi göster', 'Araştırma fırsatlarını göster'])
     );
   }
   if (type === 'employer_research_applications') {
-    return normalizeSuggestions(['Akademik ilanlarımı göster', 'Akademik ilan aç', 'İlanlarımı göster']);
+    return normalizeSuggestions(
+      employer
+        ? ['Akademik ilanlarımı göster', 'İlanlarımı göster']
+        : ['Açtığım akademik ilanları göster', 'Akademik profilimi göster']
+    );
+  }
+  if (type === 'research_applications') {
+    return normalizeSuggestions(['Araştırma fırsatlarını göster', 'Akademik profilimi göster']);
   }
   if (type === 'applicants') {
     return normalizeSuggestions(
@@ -235,7 +250,16 @@ export function buildFallbackSuggestions({
     return normalizeSuggestions(['Akademik profilimi göster', 'Araştırma fırsatlarını göster']);
   }
   if (type === 'applications') {
+    if (data.emptyKind === 'trash' || employer) {
+      return normalizeSuggestions(['İlanlarımı göster', 'Mülakatlarımı göster', 'Mesajlarımı göster']);
+    }
+    if (data.emptyKind === 'admin_applications' || admin) {
+      return normalizeSuggestions(['Platform özetini göster', 'İlanları listele', 'Kullanıcıları listele']);
+    }
     return normalizeSuggestions(['Mülakatı olan başvurularımı göster', 'Bana uygun ilanları bul']);
+  }
+  if (type === 'company_profile') {
+    return normalizeSuggestions(['İlanlarımı göster', 'Google Meet durumumu göster', 'Mülakatlarımı göster']);
   }
   if (type === 'profile') {
     return normalizeSuggestions(['Profilimi güçlendir', 'Profilime uygun ilanları bul']);
@@ -252,6 +276,23 @@ export function buildFallbackSuggestions({
   if (type === 'conversations') {
     return normalizeSuggestions(['Mesaj metni yaz', employer ? 'Mülakatlarımı göster' : 'Başvurularımı özetle']);
   }
+  if (type === 'notifications') {
+    return normalizeSuggestions(
+      (data.unreadCount ?? 0) > 0
+        ? ['Tüm bildirimleri okundu işaretle', employer ? 'İlanlarımı göster' : 'Başvurularımı özetle']
+        : [employer ? 'İlanlarımı göster' : 'Başvurularımı özetle', 'Mesajlarımı göster']
+    );
+  }
+  if (type === 'meet_status' || type === 'test_summary') {
+    return normalizeSuggestions(
+      employer
+        ? ['İlanlarımı göster', 'Mülakatlarımı göster', 'Mesajlarımı göster']
+        : ['Başvurularımı özetle', 'Mülakatlarımı göster']
+    );
+  }
+  if (type === 'admin_overview' || admin) {
+    return normalizeSuggestions(['Platform özetini göster', 'Kullanıcıları listele', 'İlanları listele', 'Başvuruları listele']);
+  }
   if (type === 'plan_result') {
     const failed = (data.results ?? []).some((item) => !item.ok);
     return normalizeSuggestions(
@@ -266,26 +307,37 @@ export function buildFallbackSuggestions({
   if (/tarih|saat|zaman/.test(text)) {
     return normalizeSuggestions(['Yarın 14:00', 'Cuma 10:00', { label: 'Vazgeç', tone: 'negative' }]);
   }
+  if (/akademik/.test(text) && employer) {
+    return normalizeSuggestions(['İlanlarımı göster', 'İstanbul’da yazılım ilanı taslağı yaz', 'Mesajlarımı göster']);
+  }
   if (/ilan/.test(text)) {
     return normalizeSuggestions(
       employer
-        ? ['İlanlarımı göster', 'İlan metni taslağı yaz']
+        ? ['İlanlarımı göster', 'İstanbul’da yazılım ilanı taslağı yaz']
         : ['Bana uygun ilanları bul', 'Profilimi göster']
     );
   }
   if (/profil|\bcv\b/.test(text)) {
-    return normalizeSuggestions(['Profilimi göster', 'Profilimi güçlendir']);
+    return normalizeSuggestions(
+      employer
+        ? ['Şirket profilimi göster', 'İlanlarımı göster']
+        : ['Profilimi göster', 'Profilimi güçlendir']
+    );
   }
   if (/mesaj/.test(text)) {
     return normalizeSuggestions(['Mesajı daha resmi yap', 'Mesajı daha kısa yap']);
   }
   if (/basvuru/.test(text)) {
-    return normalizeSuggestions(['Başvurularımı özetle', 'Mülakatlarımı göster']);
+    return normalizeSuggestions(
+      employer
+        ? ['İlanlarımı göster', 'Çöp kutusundaki başvuruları göster', 'Mülakatlarımı göster']
+        : ['Başvurularımı özetle', 'Mülakatlarımı göster']
+    );
   }
 
   return normalizeSuggestions(
     employer
-      ? ['İlanlarımı göster', 'Bana ilan metni yaz', 'Mesajlarımı göster']
+      ? ['İlanlarımı göster', 'Mesajlarımı göster', 'Mülakatlarımı göster']
       : ['Profilimi göster', 'Bana uygun ilanları bul', 'Başvurularımı özetle']
   );
 }

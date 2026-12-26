@@ -157,15 +157,25 @@ const TOOLS = {
     roles: ['candidate', 'employer'],
     sideEffect: false,
     description: 'İlgili sayfaya gitmek için bağlantı göster.',
-    parameters: { page: 'profile | jobs | academic | academic_new | messages | applications | settings' },
-    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'academic_new', 'messages', 'applications', 'settings']) }),
+    parameters: { page: 'profile | jobs | job_new | academic | academic_new | messages | applications | settings' },
+    schema: z.object({ page: z.enum(['profile', 'jobs', 'job_new', 'academic', 'academic_new', 'messages', 'applications', 'settings']) }),
     run: async ({ user, args }) => {
       const employer = user.role === 'employer';
+      if (args.page === 'academic_new' && user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+        throw new AppError(
+          'FORBIDDEN',
+          employer
+            ? 'Akademik ilan işlemleri yalnızca Akademik Hesaplar için kullanılabilir. İş ilanı açmak için Yeni İlan (/jobs/new) sayfasını kullanabilirsin.'
+            : 'Akademik ilan açmak için önce Ayarlar sayfasından Akademik Hesabı etkinleştirmelisin.',
+          403
+        );
+      }
       const links = {
         profile: employer ? '/employer/profile' : '/profile',
         jobs: employer ? '/employer/jobs' : '/jobs',
-        academic: employer ? '/employer/jobs' : '/profile',
-        academic_new: employer ? '/employer/jobs/new' : (user.isAcademic ? '/research/new' : '/account'),
+        job_new: employer ? '/jobs/new' : '/jobs',
+        academic: employer ? '/jobs?scope=academy' : '/profile?panel=academic',
+        academic_new: employer ? '/employer/research/new' : '/research/new',
         messages: '/messages',
         applications: employer ? '/employer/applications' : '/applications',
         settings: '/account'
@@ -380,7 +390,7 @@ const TOOLS = {
     parameters: {},
     schema: emptyArgs,
     run: async ({ user }) => {
-      if (user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+      if (user.role !== 'admin' && !user.isAcademic) {
         throw new AppError('FORBIDDEN', 'Akademik ilan işlemleri yalnızca Akademik Hesaplar için kullanılabilir.', 403);
       }
       const opportunities = await researchService.listEmployerOpportunities(user.sub);
@@ -408,7 +418,7 @@ const TOOLS = {
     parameters: {},
     schema: emptyArgs,
     run: async ({ user }) => {
-      if (user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+      if (user.role !== 'admin' && !user.isAcademic) {
         throw new AppError('FORBIDDEN', 'Akademik başvuru işlemleri yalnızca Akademik Hesaplar için kullanılabilir.', 403);
       }
       const rows = await researchService.employerApplications(user.sub);

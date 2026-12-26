@@ -51,9 +51,12 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
   let response = null;
   let networkFailure = null;
 
+  let lastInvalidJson = false;
+
   outer: for (const model of models) {
     const url = `${config.gemini.baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      lastInvalidJson = false;
       try {
         response = await fetch(url, {
           method: 'POST',
@@ -73,12 +76,34 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
         continue outer;
       }
 
-      if (response.ok) break outer;
+      if (response.ok) {
+        const payload = await response.json().catch(() => null);
+        const blockReason = payload?.promptFeedback?.blockReason;
+        if (blockReason) {
+          throw new AppError('GEMINI_BLOCKED', `Gemini metni işlemedi (${blockReason})`, 422);
+        }
+        const text = (payload?.candidates?.[0]?.content?.parts ?? [])
+          .map((part) => part?.text ?? '')
+          .join('');
+        const parsed = parseJsonResponse(text);
+        if (parsed) return parsed;
+        lastInvalidJson = true;
+        if (attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
+          continue;
+        }
+        continue outer;
+      }
+
       if (![429, 500, 502, 503, 504].includes(response.status)) break outer;
       if (attempt < 3) {
         await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
       }
     }
+  }
+
+  if (lastInvalidJson) {
+    throw new AppError('GEMINI_INVALID_JSON', 'Gemini geçerli JSON döndürmedi', 502);
   }
 
   if (!response) {
@@ -89,28 +114,12 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
   }
 
   const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const status = response.status === 429 ? 429 : response.status === 403 ? 403 : 502;
-    const code = response.status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_API_ERROR';
-    const baseMessage =
-      response.status === 429
-        ? 'Gemini kota sınırına ulaşıldı, biraz sonra tekrar deneyin'
-        : 'Gemini isteği başarısız oldu';
-    const apiMessage = payload?.error?.message ? `: ${payload.error.message}` : '';
-    throw new AppError(code, `${baseMessage}${apiMessage}`, status);
-  }
-
-  const blockReason = payload?.promptFeedback?.blockReason;
-  if (blockReason) {
-    throw new AppError('GEMINI_BLOCKED', `Gemini metni işlemedi (${blockReason})`, 422);
-  }
-
-  const text = (payload?.candidates?.[0]?.content?.parts ?? [])
-    .map((part) => part?.text ?? '')
-    .join('');
-  const parsed = parseJsonResponse(text);
-  if (!parsed) {
-    throw new AppError('GEMINI_INVALID_JSON', 'Gemini geçerli JSON döndürmedi', 502);
-  }
-  return parsed;
+  const status = response.status === 429 ? 429 : response.status === 403 ? 403 : 502;
+  const code = response.status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_API_ERROR';
+  const baseMessage =
+    response.status === 429
+      ? 'Gemini kota sınırına ulaşıldı, biraz sonra tekrar deneyin'
+      : 'Gemini isteği başarısız oldu';
+  const apiMessage = payload?.error?.message ? `: ${payload.error.message}` : '';
+  throw new AppError(code, `${baseMessage}${apiMessage}`, status);
 }
