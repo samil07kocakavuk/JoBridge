@@ -304,3 +304,44 @@ test('P1 batch 1: application trash, saved items, and company profile tools enfo
     (error) => error.code === 'AI_TOOL_FORBIDDEN'
   );
 });
+
+test('P1 batch 2: notifications, block/unblock, and academic update/delete tools enforce roles and schemas', () => {
+  const empNames = getToolCatalog('employer', employer).map((tool) => tool.name);
+  const candNames = getToolCatalog('candidate', candidate).map((tool) => tool.name);
+
+  for (const name of ['list_notifications', 'mark_notification_read', 'mark_all_notifications_read']) {
+    assert.ok(empNames.includes(name), `employer missing ${name}`);
+    assert.ok(candNames.includes(name), `candidate missing ${name}`);
+  }
+  assert.equal(isSideEffectTool('list_notifications'), false);
+  assert.equal(isSideEffectTool('mark_notification_read'), true);
+  assert.equal(isSideEffectTool('mark_all_notifications_read'), true);
+
+  for (const name of ['block_candidate', 'unblock_candidate']) {
+    assert.ok(empNames.includes(name), `employer missing ${name}`);
+    assert.equal(candNames.includes(name), false, `candidate should not have ${name}`);
+    assert.equal(isSideEffectTool(name), true);
+  }
+
+  for (const name of ['update_research', 'delete_research']) {
+    assert.ok(candNames.includes(name), `candidate missing ${name}`);
+    assert.equal(empNames.includes(name), false, `employer should not have ${name}`);
+    assert.equal(isSideEffectTool(name), true);
+  }
+
+  const updateRes = validateToolStep(candidate, {
+    tool: 'update_research',
+    args: { opportunityId: '55555555-5555-4555-8555-555555555555', status: 'closed' },
+    label: 'Akademik ilanı kapat'
+  });
+  assert.equal(updateRes.args.status, 'closed');
+
+  assert.throws(
+    () => validateToolStep(candidate, { tool: 'block_candidate', args: { conversationId: '66666666-6666-4666-8666-666666666666' } }),
+    (error) => error.code === 'AI_TOOL_FORBIDDEN'
+  );
+  assert.throws(
+    () => validateToolStep(employer, { tool: 'delete_research', args: { opportunityId: '55555555-5555-4555-8555-555555555555' } }),
+    (error) => error.code === 'AI_TOOL_FORBIDDEN'
+  );
+});

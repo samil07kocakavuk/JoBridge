@@ -171,6 +171,7 @@ function suggestionsForMessage(message) {
     'applications',
     'profile',
     'company_profile',
+    'notifications',
     'gap_report',
     'interviews',
     'conversations',
@@ -1068,6 +1069,22 @@ onBeforeUnmount(() => {
                 {{ [message.data.company?.industry, message.data.company?.city, message.data.company?.companySize].filter(Boolean).join(' · ') || 'Şirket profil detaylarını görüntüle' }}
               </small>
             </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'notifications'" class="assistant__list">
+            <p v-if="!message.data.notifications?.length" class="small muted">Yeni bildirim yok.</p>
+            <component
+              :is="note.link ? 'router-link' : 'div'"
+              v-for="note in (message.data.notifications || []).slice(0, 6)"
+              :key="note.id"
+              :to="note.link || undefined"
+              class="assistant__row"
+              @click="note.link && (open = false)"
+            >
+              <span>{{ note.title }}</span>
+              <span v-if="!note.readAt" class="mono small">Yeni</span>
+              <small v-if="note.body">{{ note.body }}</small>
+            </component>
           </div>
 
           <div v-if="message.data?.type === 'academic_authors'" class="assistant__list">

@@ -8,6 +8,7 @@ import * as jobsService from '../jobs/jobs.service.js';
 import * as jobActivitiesService from '../jobs/job-activities.service.js';
 import * as companiesService from '../companies/companies.service.js';
 import { companyUpdateSchema } from '../companies/companies.schemas.js';
+import * as notificationsService from '../notifications/notifications.service.js';
 import * as meetService from '../meet/meet.service.js';
 import * as researchService from '../research/research.service.js';
 import * as aiService from './ai.service.js';
@@ -102,6 +103,18 @@ const applicationIdArgs = z.object({
 
 const opportunityIdArgs = z.object({
   opportunityId: uuid
+}).strict();
+
+const conversationIdArgs = z.object({
+  conversationId: uuid
+}).strict();
+
+const notificationIdArgs = z.object({
+  notificationId: uuid
+}).strict();
+
+const listNotificationsArgs = z.object({
+  unreadOnly: z.boolean().optional().default(false)
 }).strict();
 
 const toIso = (value, field) => {
@@ -768,6 +781,70 @@ const TOOLS = {
     run: async ({ user, args }) => ({
       company: await companiesService.updateMyCompany(user.sub, args)
     })
+  },
+
+  list_notifications: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Kullanıcının bildirimlerini ve okunmamış bildirim sayısını listeler.',
+    parameters: { unreadOnly: 'boolean?' },
+    schema: listNotificationsArgs,
+    run: async ({ user, args }) => {
+      const [notifications, unreadCount] = await Promise.all([
+        notificationsService.listNotifications(user.sub, { unreadOnly: args.unreadOnly }),
+        notificationsService.unreadNotificationCount(user.sub)
+      ]);
+      return {
+        unreadCount: Number(unreadCount || 0),
+        notifications: (Array.isArray(notifications) ? notifications : []).slice(0, 20).map((item) => ({
+          id: item.id,
+          type: item.type,
+          title: item.title,
+          body: item.body ?? '',
+          link: item.link ?? null,
+          readAt: item.readAt ?? item.read_at ?? null,
+          createdAt: item.createdAt ?? item.created_at ?? null
+        }))
+      };
+    }
+  },
+
+  mark_notification_read: {
+    roles: ['candidate', 'employer'],
+    sideEffect: true,
+    description: 'Bir bildirimi okundu olarak işaretler. Kullanıcı onayı gerekir.',
+    parameters: { notificationId: 'uuid' },
+    schema: notificationIdArgs,
+    run: async ({ user, args }) => ({
+      notification: await notificationsService.markNotificationRead(user.sub, args.notificationId)
+    })
+  },
+
+  mark_all_notifications_read: {
+    roles: ['candidate', 'employer'],
+    sideEffect: true,
+    description: 'Tüm okunmamış bildirimleri okundu olarak işaretler. Kullanıcı onayı gerekir.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => notificationsService.markAllNotificationsRead(user.sub)
+  },
+
+  block_candidate: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Reddedilmiş bir adayı mesajlaşma konuşması üzerinden engeller. Kullanıcı onayı gerekir.',
+    parameters: { conversationId: 'uuid' },
+    schema: conversationIdArgs,
+    run: async ({ user, args }) => messagesService.blockConversationCandidate(user, args.conversationId)
+  },
+
+  unblock_candidate: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Mesajlaşma konuşması üzerinden engellenmiş adayın engelini kaldırır. Kullanıcı onayı gerekir.',
+    parameters: { conversationId: 'uuid' },
+    schema: conversationIdArgs,
+    run: async ({ user, args }) => messagesService.unblockConversationCandidate(user, args.conversationId)
   },
 
   apply_to_job: {

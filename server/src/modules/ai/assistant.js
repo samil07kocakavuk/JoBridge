@@ -111,6 +111,7 @@ function toAssistantData(tool, result, args) {
   if (tool === 'list_saved_jobs') return { type: 'jobs', ...result };
   if (tool === 'list_saved_research') return { type: 'research', ...result };
   if (tool === 'get_company_profile') return { type: 'company_profile', ...result };
+  if (tool === 'list_notifications') return { type: 'notifications', ...result };
   if (tool === 'navigate') return { type: 'navigation', path: result.path };
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
@@ -185,6 +186,13 @@ function summarizeCompletedRead(data) {
     const name = data.company?.name || 'Şirketiniz';
     const pct = typeof data.company?.completeness === 'number' ? ` (doluluk %${data.company.completeness})` : '';
     return `${name} şirket profili özetini${pct} aşağıda paylaştım.`;
+  }
+  if (data.type === 'notifications') {
+    const count = data.notifications?.length ?? 0;
+    const unread = Number(data.unreadCount || 0);
+    return count
+      ? `Toplam ${count} bildirim listelendi (${unread} okunmamış).`
+      : 'Şu an gösterilecek bildiriminiz bulunmuyor.';
   }
   if (data.type === 'gap_report') {
     const score = Number.isFinite(Number(data.score)) ? `%${Math.round(Number(data.score))}` : '-';

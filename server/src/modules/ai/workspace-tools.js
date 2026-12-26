@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
 import * as academic from '../research/academic.service.js';
 import * as research from '../research/research.service.js';
-import { researchOpportunitySchema, researchProfileSchema, researchApplicationSchema } from '../research/research.schemas.js';
+import {
+  researchOpportunitySchema,
+  researchOpportunityUpdateSchema,
+  researchProfileSchema,
+  researchApplicationSchema
+} from '../research/research.schemas.js';
 import { profileUpdateSchema } from '../profile/profile.schemas.js';
 import { profileService } from '../profile/profile.service.js';
 import { jobListQuerySchema, jobUpdateSchema } from '../jobs/jobs.schemas.js';
@@ -72,6 +77,14 @@ export const workspaceTools = {
   create_research: action(candidate, 'Akademik ilan yayınla (Akademik Hesap). description en az 20 karakter, remote boolean, deadline YYYY-MM-DD.', researchOpportunitySchema, ({ user, args }) => {
     assertAcademicPublisher(user);
     return research.createOpportunity(user.sub, args);
+  }),
+  update_research: action(candidate, 'Akademik ilanımı güncelle veya kapat/aç (Akademik Hesap). status open veya closed.', researchOpportunityUpdateSchema.extend({ opportunityId: z.string().uuid() }), ({ user, args: { opportunityId, ...patch } }) => {
+    assertAcademicPublisher(user);
+    return research.updateOpportunity(user.sub, opportunityId, patch);
+  }),
+  delete_research: action(candidate, 'Akademik ilanımı sil (Akademik Hesap).', z.object({ opportunityId: z.string().uuid() }), ({ user, args }) => {
+    assertAcademicPublisher(user);
+    return research.deleteOpportunity(user.sub, args.opportunityId);
   }),
   update_job: action(employer, 'İlanımı düzenle. status open veya closed, skills dizi.', jobUpdateSchema.extend({ jobId }),
     ({ user, args: { jobId, ...patch } }) => jobs.updateJob(user.sub, jobId, patch)),
