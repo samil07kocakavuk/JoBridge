@@ -35,8 +35,8 @@ async function toggleAcademicAccount() {
     auth.setUser(updated);
     ElMessage.success(
       next
-        ? 'Akademik hesap etkinleştirildi. Akademik bölümler profil sayfana eklendi.'
-        : 'Standart aday hesabına dönüldü. Kayıtlı akademik bilgilerin korundu.'
+        ? 'Akademik hesap etkinleştirildi.'
+        : 'Standart hesaba dönüldü.'
     );
   } catch (error) {
     ElMessage.error(error?.message || 'Hesap türü güncellenemedi.');

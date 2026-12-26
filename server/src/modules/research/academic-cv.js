@@ -69,7 +69,19 @@ function degree(value) {
 }
 export function combinedProfile(profile, works, career, opportunity) {
   const cv = buildAtsCvFromProfile(career);
-  const snapshot = { ...profile, name: cv.name, works };
+  const firstEdu = career?.educations?.[0] ?? null;
+  const careerLanguages = Array.isArray(career?.languages)
+    ? career.languages.map((item) => (typeof item === 'string' ? item : item?.language)).filter(Boolean).join(', ')
+    : '';
+  const mergedProfile = {
+    ...profile,
+    degreeLevel: profile?.degreeLevel || firstEdu?.degree || '',
+    institution: profile?.institution || firstEdu?.school || '',
+    department: profile?.department || firstEdu?.fieldOfStudy || '',
+    languages: profile?.languages || careerLanguages || '',
+    biography: profile?.biography || career?.summary || ''
+  };
+  const snapshot = { ...mergedProfile, name: cv.name, works };
   if (!opportunity) return snapshot;
   const { title, field, description, degreeLevel, language } = opportunity;
   const target = [title, field, description].filter(Boolean).join(' ');
@@ -77,12 +89,12 @@ export function combinedProfile(profile, works, career, opportunity) {
   const relevant = text => overlaps(text, targetTerms);
   const experiences = cv.experiences.filter(e => relevant(`${e.role} ${e.description}`));
   const skills = cv.skills.filter(relevant);
-  const research = [profile.field, profile.researchInterests, profile.methods, profile.biography, profile.publications, ...works.map(w => w.title)].join(' ');
+  const research = [mergedProfile.field, mergedProfile.researchInterests, mergedProfile.methods, mergedProfile.biography, mergedProfile.publications, ...works.map(w => w.title)].join(' ');
   const match = computeMatch({ skills, experiences, summary: research }, { title, description, snippet: field });
   const criteria = [];
   if (field) criteria.push({ label: 'Araştırma alanı', met: overlaps(research, terms(field)) });
-  if (degreeLevel) criteria.push({ label: `Derece: ${degreeLevel}`, met: Boolean(profile.degreeLevel) && degree(degreeLevel).includes(degree(profile.degreeLevel)) });
-  if (language) criteria.push({ label: `Dil: ${language}`, met: overlaps(profile.languages, terms(language)) });
+  if (degreeLevel) criteria.push({ label: `Derece: ${degreeLevel}`, met: Boolean(mergedProfile.degreeLevel) && degree(degreeLevel).includes(degree(mergedProfile.degreeLevel)) });
+  if (language) criteria.push({ label: `Dil: ${language}`, met: overlaps(mergedProfile.languages, terms(language)) });
   const academic = criteria.length ? Math.round(100 * criteria.filter(c => c.met).length / criteria.length) : null;
   const technical = match.matchedSkills.length + match.missingSkills.length ? match.components.skills : null;
   const professional = computeMatch({ skills, experiences }, { title, description, snippet: field });

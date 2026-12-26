@@ -2441,13 +2441,6 @@ onBeforeUnmount(() => {
                       >
                         {{ cvPreviewOpen ? 'Önizlemeyi Kapat' : 'CV Görüntüle' }}
                       </button>
-                      <router-link
-                        v-if="academic"
-                        to="/research/new"
-                        class="btn btn--sm btn--accent"
-                      >
-                        Akademik ilan aç
-                      </router-link>
                       <button
                         v-if="editingCard !== 'identity'"
                         type="button"

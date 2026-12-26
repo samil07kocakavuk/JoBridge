@@ -9,6 +9,7 @@ import hi from 'element-plus/es/locale/lang/hi';
 import es from 'element-plus/es/locale/lang/es';
 import fr from 'element-plus/es/locale/lang/fr';
 import { useAuthStore } from './stores/auth';
+import { shouldAllowAuthenticatedLoginRoute } from './router/loginGuard';
 import { TOKEN_KEY, USER_KEY } from './api/client';
 import {
   getMyCompany,
@@ -137,9 +138,7 @@ const navItems = computed(() => {
         'job-edit',
         'job-applicants',
         'research',
-        'research-detail',
-        'research-new',
-        'research-edit'
+        'research-detail'
       ]
     });
   } else {
@@ -157,6 +156,14 @@ const navItems = computed(() => {
         'research-profile'
       ]
     });
+    if (auth.isCandidate && auth.isAcademic) {
+      items.push({
+        to: '/research/new',
+        icon: 'plus',
+        label: 'Akademik İlan Aç',
+        names: ['research-new', 'research-edit']
+      });
+    }
   }
 
   if (auth.isCandidate) {
@@ -520,7 +527,9 @@ onMounted(async () => {
   if (auth.isAuthenticated) startRealtime();
   await Promise.all([refreshUnread(), refreshProfileAvatar()]);
   unreadTimer = window.setInterval(refreshUnread, 30000);
-  await verifySession();
+  if (typeof window === 'undefined' || !window.location.hash.includes('google_token=')) {
+    await verifySession();
+  }
 });
 
 watch(
@@ -559,8 +568,8 @@ onBeforeUnmount(() => {
 
 <template>
   <el-config-provider :locale="elementLocale">
-    <div v-if="!auth.isAuthenticated" class="public">
-      <router-view v-if="!route.meta.requiresAuth && !loggingOut" />
+    <div v-if="!auth.isAuthenticated || shouldAllowAuthenticatedLoginRoute(route)" class="public">
+      <router-view v-if="(!route.meta.requiresAuth || route.name === 'login') && !loggingOut" />
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
@@ -643,6 +652,7 @@ onBeforeUnmount(() => {
               <svg v-else-if="item.icon === 'chart'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><rect class="icon-fill" x="7" y="13" width="3" height="5" rx="1" /><rect class="icon-fill" x="12" y="8" width="3" height="10" rx="1" /><rect class="icon-fill" x="17" y="4" width="3" height="14" rx="1" /></svg>
               <svg v-else-if="item.icon === 'video'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-fill" x="2" y="6" width="14" height="12" rx="2" /><path class="icon-fill" d="m16 10 6-3v10l-6-3z" /></svg>
               <svg v-else-if="item.icon === 'shield'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-fill" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+              <svg v-else-if="item.icon === 'plus'" class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
               <span class="sidebar__link-text">{{ item.label }}</span>
             </router-link>
           </nav>

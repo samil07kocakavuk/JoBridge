@@ -194,7 +194,7 @@ async function submit() {
         officialUrl: form.officialUrl || ''
       });
       ElMessage.success('Akademik fırsat güncellendi');
-      router.push({ name: 'employer-jobs', query: { scope: 'academy' } });
+      router.push({ name: 'jobs', query: { scope: 'academy' } });
     } else {
       const item = await createResearchOpportunity({
         ...form,
@@ -221,7 +221,7 @@ onMounted(loadInitial);
     <PageHeader :title="isEdit ? 'Akademik İlanı Düzenle' : undefined">
       <template #actions>
         <router-link
-          :to="{ name: 'employer-jobs', query: { scope: 'academy' } }"
+          :to="{ name: 'jobs', query: { scope: 'academy' } }"
           class="btn btn--ghost"
         >
           {{ t('ui.firsatlara_don_18u5') }}
@@ -239,7 +239,7 @@ onMounted(loadInitial);
       title="Akademik ilan yüklenemedi."
       :text="loadError"
     >
-      <router-link :to="{ name: 'employer-jobs', query: { scope: 'academy' } }" class="btn btn--primary">
+      <router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="btn btn--primary">
         Akademik ilanlara dön
       </router-link>
     </EmptyState>
