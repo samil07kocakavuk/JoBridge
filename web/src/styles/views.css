@@ -1,6 +1,6 @@
 /* =========================================================
    View-specific layouts: Landing, Login, Dashboards, Jobs,
-   CV Editor, Messages, Notifications, Analytics, Admin, Meet
+   CV Editor, Messages, Notifications, Admin, Meet
    ========================================================= */
 
 /* Landing Page (Video-inspired architectural flow, Crisp Cobalt & Slate) */
@@ -1951,13 +1951,15 @@
   margin-bottom: 16px;
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  flex-wrap: nowrap;
   gap: 10px 16px;
 }
 
 .jobs-chips {
   display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -2001,9 +2003,21 @@
 
 .jobs-toolbar__sources {
   display: flex;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .jobs-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .jobs-toolbar__sources {
+    flex-wrap: wrap;
+  }
 }
 
 .page--jobs {
@@ -3806,7 +3820,7 @@ html.dark .match-gauge {
   color: var(--muted);
 }
 
-/* Admin Tabs & Analytics */
+/* Admin Tabs */
 .admin-tabs {
   position: relative;
   display: inline-flex;

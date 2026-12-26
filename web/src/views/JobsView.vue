@@ -72,7 +72,7 @@ const dbViewedJobIds = ref(new Set());
 const cvGeneratedJobIds = ref(new Set());
 const savingJobId = ref('');
 
-const { searchHistory, saveSearchHistory } = useJobSearchHistory();
+const { saveSearchHistory } = useJobSearchHistory();
 const committedQuery = ref(String(route.query.q ?? '').trim());
 
 const selectedMatch = ref(null);
@@ -150,7 +150,6 @@ const sortKey = ref('newest');
 const sortMenuOpen = ref(false);
 const sortMenuRef = ref(null);
 const filterBarRef = ref(null);
-const filtersModalOpen = ref(false);
 const activeFilterCategory = ref('');
 const menuPill = reactive({
   visible: false,
@@ -308,21 +307,6 @@ const companyOptions = computed(() => {
     .map(([name]) => name);
 });
 
-const suggestedSkillTags = computed(() => {
-  const counts = new Map();
-  for (const job of jobs.value) {
-    for (const skill of job.skills ?? []) {
-      const s = String(skill || '').trim();
-      if (!s) continue;
-      counts.set(s, (counts.get(s) || 0) + 1);
-    }
-  }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([skill]) => skill);
-});
-
 function matchesExperienceLevel(job, level) {
   const hay = `${job.title ?? ''} ${job.description ?? ''}`.toLowerCase();
   if (level === 'entry') {
@@ -364,19 +348,6 @@ function toggleArrayFilter(arr, value) {
   else arr.push(value);
 }
 
-function toggleSuggestedSkill(skill) {
-  const current = filters.q.trim();
-  const lower = current.toLocaleLowerCase('tr-TR');
-  const skillLower = skill.toLocaleLowerCase('tr-TR');
-  if (lower === skillLower) {
-    filters.q = '';
-  } else if (lower.includes(skillLower)) {
-    filters.q = current.replace(new RegExp(skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '').replace(/\s+/g, ' ').trim();
-  } else {
-    filters.q = current ? `${current} ${skill}` : skill;
-  }
-}
-
 const filteredJobs = computed(() => {
   const now = Date.now();
   const maxAgeMs =
@@ -392,8 +363,7 @@ const filteredJobs = computed(() => {
     if (activityFilters.value.length) {
       const matchesActivity = activityFilters.value.some((key) => {
         if (key === 'saved') return isSaved(job.id);
-        if (key === 'viewed') return isViewed(job.id);
-        if (key === 'cv') return cvGeneratedJobIds.value.has(job.id);
+        if (key === 'applied') return applicationsByJob.value.has(job.id);
         return false;
       });
       if (!matchesActivity) return false;
@@ -546,7 +516,7 @@ const selectedAcademyItem = computed(
 
 const savedAcademyCount = computed(() => researchItems.value.filter((item) => item.saved).length);
 
-const activeModalFilterCount = computed(() => {
+const activeFilterCount = computed(() => {
   if (isAcademyScope.value) {
     let count = 0;
     count += researchFilters.fields.length;
@@ -599,17 +569,17 @@ const filterCategoryHeadings = computed(() => {
 
 const filterButtonWidths = reactive({});
 const FILTER_OPEN_WIDTHS = {
-  scope: 146,
-  date: 158,
-  workplace: 162,
-  experience: 176,
-  employment: 172,
-  city: 170,
-  company: 170,
-  field: 188,
-  country: 168,
-  researchType: 188,
-  researchWorkplace: 162
+  scope: 124,
+  date: 150,
+  workplace: 154,
+  experience: 204,
+  employment: 170,
+  city: 200,
+  company: 210,
+  field: 212,
+  country: 178,
+  researchType: 204,
+  researchWorkplace: 160
 };
 
 let filterMeasureTimer = null;
@@ -643,10 +613,10 @@ function toggleFilterCategory(key, event) {
     const isCity = key === 'city';
     if (isCity) {
       citySearchOpen.value = !citySearchOpen.value;
-      if (!filters.company.trim()) companySearchOpen.value = false;
+      companySearchOpen.value = false;
     } else {
       companySearchOpen.value = !companySearchOpen.value;
-      if (!filters.city.trim()) citySearchOpen.value = false;
+      citySearchOpen.value = false;
     }
     if ((isCity && citySearchOpen.value) || (!isCity && companySearchOpen.value)) {
       nextTick(() => focusInlineSearch(key));
@@ -658,8 +628,8 @@ function toggleFilterCategory(key, event) {
   if (btn && measureKey && !filterButtonWidths[measureKey]) {
     filterButtonWidths[measureKey] = Math.ceil(btn.getBoundingClientRect().width) + 2;
   }
-  if (!filters.city.trim()) citySearchOpen.value = false;
-  if (!filters.company.trim()) companySearchOpen.value = false;
+  citySearchOpen.value = false;
+  companySearchOpen.value = false;
   activeFilterCategory.value = activeFilterCategory.value === key ? '' : key;
 }
 
@@ -684,6 +654,14 @@ function focusInlineSearch(key) {
   } else if (key === 'company' && companySearchOpen.value) {
     const el = Array.isArray(companyInputRef.value) ? companyInputRef.value[0] : companyInputRef.value;
     el?.focus();
+  }
+}
+
+function commitInlineSearch(key) {
+  if (key === 'city') {
+    citySearchOpen.value = false;
+  } else if (key === 'company') {
+    companySearchOpen.value = false;
   }
 }
 
@@ -801,7 +779,7 @@ const hasActiveFilters = computed(() => {
   }
   return (
     Boolean(filters.q.trim() || filters.city.trim() || filters.company.trim()) ||
-    activeModalFilterCount.value > 0 ||
+    activeFilterCount.value > 0 ||
     activityFilters.value.length > 0 ||
     quickFilter.value !== 'all'
   );
@@ -1376,10 +1354,10 @@ function handleSortOutside(event) {
   if (activeFilterCategory.value && filterBarRef.value && !filterBarRef.value.contains(event.target)) {
     activeFilterCategory.value = '';
   }
-  if (citySearchOpen.value && !filters.city.trim() && filterBarRef.value && !filterBarRef.value.contains(event.target)) {
+  if (citySearchOpen.value && filterBarRef.value && !filterBarRef.value.contains(event.target)) {
     citySearchOpen.value = false;
   }
-  if (companySearchOpen.value && !filters.company.trim() && filterBarRef.value && !filterBarRef.value.contains(event.target)) {
+  if (companySearchOpen.value && filterBarRef.value && !filterBarRef.value.contains(event.target)) {
     companySearchOpen.value = false;
   }
 }
@@ -1388,8 +1366,8 @@ function handleSortKeydown(event) {
   if (event.key === 'Escape') {
     if (sortMenuOpen.value) sortMenuOpen.value = false;
     if (activeFilterCategory.value) activeFilterCategory.value = '';
-    if (citySearchOpen.value && !filters.city.trim()) citySearchOpen.value = false;
-    if (companySearchOpen.value && !filters.company.trim()) companySearchOpen.value = false;
+    if (citySearchOpen.value) citySearchOpen.value = false;
+    if (companySearchOpen.value) companySearchOpen.value = false;
   }
 }
 
@@ -1556,6 +1534,7 @@ onBeforeUnmount(() => {
               class="jf-city-inline__input"
               placeholder="Şehir ara…"
               aria-label="Şehir ara"
+              @keydown.enter.prevent="commitInlineSearch('city')"
               @keydown.esc="closeInlineSearch('city')"
             />
             <button
@@ -1588,6 +1567,7 @@ onBeforeUnmount(() => {
               class="jf-city-inline__input"
               placeholder="Şirket ara…"
               aria-label="Şirket ara"
+              @keydown.enter.prevent="commitInlineSearch('company')"
               @keydown.esc="closeInlineSearch('company')"
             />
             <button
@@ -1633,10 +1613,25 @@ onBeforeUnmount(() => {
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
+            <svg
+              v-else
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
           </button>
 
           <Transition name="jf-morph">
-            <div v-if="activeFilterCategory === cat.key" class="jf-popover jf-popover--morph" @mousedown.stop @click.stop @mouseleave="resetMenuPill">
+            <div v-if="activeFilterCategory === cat.key" :data-filter-popover="cat.key" class="jf-popover jf-popover--morph" @mousedown.stop @click.stop @mouseleave="resetMenuPill">
               <div class="jf-popover__divider"></div>
 
               <div v-if="cat.key === 'scope'" class="jf-popover__list sliding-menu" role="radiogroup" :aria-label="t('ui.ilan_turu_1c1c')">
@@ -1902,29 +1897,17 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="jobs-chip jobs-chip--icon"
-            :class="{ 'is-active': activityFilters.includes('viewed') }"
-            :aria-pressed="activityFilters.includes('viewed')"
-            title="Görüntülenenler"
-            aria-label="Görüntülenenler"
-            @click="toggleArrayFilter(activityFilters, 'viewed')"
+            :class="{ 'is-active': activityFilters.includes('applied') }"
+            :aria-pressed="activityFilters.includes('applied')"
+            title="Başvurulanlar"
+            aria-label="Başvurulanlar"
+            @click="toggleArrayFilter(activityFilters, 'applied')"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-              <circle cx="12" cy="12" r="3" />
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
-            <span class="jobs-chip__count">{{ dbViewedJobIds.size }}</span>
-          </button>
-          <button
-            type="button"
-            class="jobs-chip jobs-chip--icon"
-            :class="{ 'is-active': activityFilters.includes('cv') }"
-            :aria-pressed="activityFilters.includes('cv')"
-            title="CV Oluşturulanlar"
-            aria-label="CV Oluşturulanlar"
-            @click="toggleArrayFilter(activityFilters, 'cv')"
-          >
-            <span class="mono" style="font-weight: 700; font-size: 0.76rem">CV</span>
-            <span class="jobs-chip__count">{{ cvGeneratedJobIds.size }}</span>
+            <span class="jobs-chip__count">{{ applicationsByJob.size }}</span>
           </button>
         </template>
       </div>
@@ -1944,20 +1927,6 @@ onBeforeUnmount(() => {
             <span>Tümünü temizle</span>
           </button>
         </Transition>
-        <button
-          type="button"
-          class="jobs-chip"
-          :class="{ 'is-active': activeModalFilterCount > 0 }"
-          @click="filtersModalOpen = true"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" x2="20" y1="6" y2="6" />
-            <line x1="7" x2="17" y1="12" y2="12" />
-            <line x1="10" x2="14" y1="18" y2="18" />
-          </svg>
-          <span>Tüm Filtreler</span>
-          <span v-if="activeModalFilterCount > 0" class="jobs-chip__count">{{ activeModalFilterCount }}</span>
-        </button>
         <template v-if="isAcademyScope && auth.isCandidate">
           <router-link to="/research/applications" class="jobs-chip">{{ t('ui.basvurularim_10vk') }}</router-link>
           <router-link to="/research/profile" class="jobs-chip">{{ t('ui.arastirma_profilim_1elo') }}</router-link>
@@ -2634,329 +2603,6 @@ onBeforeUnmount(() => {
     </div>
     </div>
 
-    <el-dialog
-      v-model="filtersModalOpen"
-      title="İlan filtreleri"
-      width="min(520px, 94vw)"
-      align-center
-    >
-      <div class="jobs-filter-modal">
-        <div class="jf-section">
-          <h4 class="jf-section__title">{{ t('ui.ilan_turu_1c1c') }}</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid" role="radiogroup" :aria-label="t('ui.ilan_turu_1c1c')">
-            <label class="jf-choice">
-              <input type="radio" name="jobs-scope-modal" :checked="!isAcademyScope" @change="selectListingScope('jobs')" />
-              <span>{{ t('ui.is_ilanlari_18ph') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input type="radio" name="jobs-scope-modal" :checked="isAcademyScope" @change="selectListingScope('academy')" />
-              <span>{{ t('ui.akademi_bt7a') }}</span>
-            </label>
-          </div>
-        </div>
-
-        <template v-if="isAcademyScope">
-          <div v-if="auth.isCandidate" class="jf-section">
-            <h4 class="jf-section__title">Aktivite</h4>
-            <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-              <label class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.savedOnly"
-                  @change="researchFilters.savedOnly = !researchFilters.savedOnly"
-                />
-                <span>Kaydedilenler</span>
-              </label>
-            </div>
-          </div>
-
-          <div v-if="researchMeta.fields?.length" class="jf-section">
-            <h4 class="jf-section__title">{{ t('ui.alan_17sm') }}</h4>
-            <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-              <label v-for="field in researchMeta.fields" :key="field" class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.fields.includes(field)"
-                  @change="toggleArrayFilter(researchFilters.fields, field)"
-                />
-                <span>{{ field }}</span>
-              </label>
-            </div>
-          </div>
-
-          <div v-if="researchMeta.countries?.length" class="jf-section">
-            <h4 class="jf-section__title">{{ t('ui.ulke_3yru') }}</h4>
-            <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-              <label v-for="country in researchMeta.countries" :key="country" class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.countries.includes(country)"
-                  @change="toggleArrayFilter(researchFilters.countries, country)"
-                />
-                <span>{{ country }}</span>
-              </label>
-            </div>
-          </div>
-
-          <div v-if="researchMeta.types?.length" class="jf-section">
-            <h4 class="jf-section__title">{{ t('ui.tur_1wei') }}</h4>
-            <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-              <label v-for="rtype in researchMeta.types" :key="rtype" class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.types.includes(rtype)"
-                  @change="toggleArrayFilter(researchFilters.types, rtype)"
-                />
-                <span>{{ rtype }}</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="jf-section">
-            <h4 class="jf-section__title">Çalışma modeli</h4>
-            <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-              <label class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.workplaceTypes.includes('on_site')"
-                  @change="toggleArrayFilter(researchFilters.workplaceTypes, 'on_site')"
-                />
-                <span>{{ t('ui.is_yerinde_4o2j') }}</span>
-              </label>
-              <label class="jf-choice">
-                <input
-                  type="checkbox"
-                  :checked="researchFilters.workplaceTypes.includes('remote')"
-                  @change="toggleArrayFilter(researchFilters.workplaceTypes, 'remote')"
-                />
-                <span>{{ t('ui.uzaktan_schv') }}</span>
-              </label>
-            </div>
-          </div>
-        </template>
-
-        <template v-else>
-        <div v-if="auth.isCandidate" class="jf-section">
-          <h4 class="jf-section__title">Aktivite</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="activityFilters.includes('saved')"
-                @change="toggleArrayFilter(activityFilters, 'saved')"
-              />
-              <span>Kaydedilenler</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="activityFilters.includes('viewed')"
-                @change="toggleArrayFilter(activityFilters, 'viewed')"
-              />
-              <span>Görüntülenenler</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="activityFilters.includes('cv')"
-                @change="toggleArrayFilter(activityFilters, 'cv')"
-              />
-              <span>CV Oluşturulanlar</span>
-            </label>
-          </div>
-        </div>
-
-        <div v-if="searchHistory.length || suggestedSkillTags.length" class="jf-section">
-          <h4 class="jf-section__title">{{ searchHistory.length ? 'Son aramalarına göre önerilenler' : 'Aramana göre önerilenler' }}</h4>
-          <div class="jf-pills">
-            <button
-              v-for="item in (searchHistory.length ? searchHistory : suggestedSkillTags)"
-              :key="item"
-              type="button"
-              class="jobs-chip"
-              :class="{ 'is-active': filters.q.toLocaleLowerCase('tr-TR').includes(item.toLocaleLowerCase('tr-TR')) }"
-              @click="toggleSuggestedSkill(item)"
-            >
-              {{ item }}
-            </button>
-          </div>
-        </div>
-
-        <div class="jf-section">
-          <h4 class="jf-section__title">Yayınlanma tarihi</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid" role="radiogroup" aria-label="Yayınlanma tarihi">
-            <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="all" />
-              <span>Tüm tarihler</span>
-            </label>
-            <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="30d" />
-              <span>Son 30 gün</span>
-            </label>
-            <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="7d" />
-              <span>Son 7 gün</span>
-            </label>
-            <label class="jf-choice">
-              <input v-model="filters.dateRange" type="radio" name="jobs-date-modal" value="24h" />
-              <span>Son 24 saat</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="jf-section">
-          <h4 class="jf-section__title">Çalışma modeli</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.workplaceTypes.includes('hybrid')"
-                @change="toggleArrayFilter(filters.workplaceTypes, 'hybrid')"
-              />
-              <span>{{ t('ui.hibrit_zqs6') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.workplaceTypes.includes('on_site')"
-                @change="toggleArrayFilter(filters.workplaceTypes, 'on_site')"
-              />
-              <span>{{ t('ui.is_yerinde_4o2j') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.workplaceTypes.includes('remote')"
-                @change="toggleArrayFilter(filters.workplaceTypes, 'remote')"
-              />
-              <span>{{ t('ui.uzaktan_schv') }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="jf-section">
-          <h4 class="jf-section__title">Deneyim seviyesi</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.experienceLevels.includes('entry')"
-                @change="toggleArrayFilter(filters.experienceLevels, 'entry')"
-              />
-              <span>Giriş / Junior</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.experienceLevels.includes('mid')"
-                @change="toggleArrayFilter(filters.experienceLevels, 'mid')"
-              />
-              <span>Orta / Uzman</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.experienceLevels.includes('senior')"
-                @change="toggleArrayFilter(filters.experienceLevels, 'senior')"
-              />
-              <span>Kıdemli / Senior</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.experienceLevels.includes('manager')"
-                @change="toggleArrayFilter(filters.experienceLevels, 'manager')"
-              />
-              <span>Yönetici / Lead</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="jf-section">
-          <h4 class="jf-section__title">Çalışma şekli</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.employmentTypes.includes('full_time')"
-                @change="toggleArrayFilter(filters.employmentTypes, 'full_time')"
-              />
-              <span>{{ t('ui.tam_zamanli_taki') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.employmentTypes.includes('part_time')"
-                @change="toggleArrayFilter(filters.employmentTypes, 'part_time')"
-              />
-              <span>{{ t('ui.yari_zamanli_rj38') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.employmentTypes.includes('contract')"
-                @change="toggleArrayFilter(filters.employmentTypes, 'contract')"
-              />
-              <span>{{ t('ui.sozlesmeli_hq36') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.employmentTypes.includes('internship')"
-                @change="toggleArrayFilter(filters.employmentTypes, 'internship')"
-              />
-              <span>{{ t('ui.staj_1jgb') }}</span>
-            </label>
-            <label class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.employmentTypes.includes('freelance')"
-                @change="toggleArrayFilter(filters.employmentTypes, 'freelance')"
-              />
-              <span>{{ t('ui.freelance_q5uy') }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div v-if="cityOptions.length" class="jf-section">
-          <h4 class="jf-section__title">Şehir</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label v-for="city in cityOptions.slice(0, 8)" :key="city" class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.cities.includes(city)"
-                @change="toggleArrayFilter(filters.cities, city)"
-              />
-              <span>{{ city }}</span>
-            </label>
-          </div>
-        </div>
-
-        <div v-if="companyOptions.length" class="jf-section">
-          <h4 class="jf-section__title">{{ t('ui.sirket_pbd2') }}</h4>
-          <div v-sliding-menu="{ selector: '.jf-choice', radius: '10px' }" class="jf-grid">
-            <label v-for="company in companyOptions" :key="company" class="jf-choice">
-              <input
-                type="checkbox"
-                :checked="filters.companies.includes(company)"
-                @change="toggleArrayFilter(filters.companies, company)"
-              />
-              <span>{{ company }}</span>
-            </label>
-          </div>
-        </div>
-        </template>
-      </div>
-
-      <template #footer>
-        <div class="jf-footer">
-          <button type="button" class="btn btn--ghost" @click="clearFilters">Sıfırla</button>
-          <button type="button" class="btn btn--primary" @click="filtersModalOpen = false">
-            Sonuçları göster ({{ isAcademyScope ? sortedAcademyItems.length : sortedJobs.length }})
-          </button>
-        </div>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -3004,12 +2650,19 @@ onBeforeUnmount(() => {
   gap: 6px;
   height: 33px;
   width: 100%;
-  padding: 0 6px 0 10px;
+  padding: 0 7px 0 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--muted);
   box-shadow: var(--shadow-sm);
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+
+.jf-city-inline:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .jf-city-inline__input {
@@ -3084,7 +2737,26 @@ onBeforeUnmount(() => {
   transition:
     max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 240ms ease;
-  max-height: 220px;
+  max-height: 360px;
+}
+
+.jf-popover[data-filter-popover='scope'] .jf-popover__list {
+  padding: 4px;
+  gap: 1px;
+}
+
+.jf-popover[data-filter-popover='scope'] .jf-choice {
+  padding: 6px 8px;
+  font-size: 0.8rem;
+}
+
+.jf-popover[data-filter-popover='experience'] .jf-popover__list {
+  padding: 8px;
+  gap: 4px;
+}
+
+.jf-popover[data-filter-popover='experience'] .jf-choice {
+  padding: 9px 10px;
 }
 
 .jf-morph-enter-active .jf-popover__list,
