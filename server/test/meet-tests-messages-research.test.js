@@ -657,6 +657,122 @@ test('GET /api/research/opportunities?q[]=x returns 400 and applyToOpportunity r
   );
 });
 
+test('PATCH and DELETE /api/research/employer/opportunities/:id enforce ownership and update/delete cleanly', async (t) => {
+  const owner = {
+    id: 'emp-res-owner',
+    email: 'owner@test.local',
+    role: 'employer',
+    name: 'Owner',
+    isActive: true,
+    emailVerified: true
+  };
+  const other = {
+    id: 'emp-res-other',
+    email: 'other@test.local',
+    role: 'employer',
+    name: 'Other',
+    isActive: true,
+    emailVerified: true
+  };
+
+  t.mock.method(usersRepository, 'findById', async (id) => {
+    if (id === owner.id) return { ...owner };
+    if (id === other.id) return { ...other };
+    return null;
+  });
+
+  const existingRow = {
+    id: 'opp-edit-1',
+    institution_id: 'inst-edit-1',
+    lab_id: null,
+    created_by: owner.id,
+    title: 'Initial Title',
+    type: 'Research Assistant',
+    field: 'AI',
+    country: 'Türkiye',
+    city: 'İstanbul',
+    remote: 0,
+    description: 'Uzun akademik ilan açıklaması en az 20 karakter.',
+    degree_level: 'Lisans',
+    language: 'İngilizce',
+    funding: '',
+    deadline: null,
+    official_url: '',
+    source: 'internal',
+    verified: 0,
+    status: 'open',
+    institution_name: 'İTÜ',
+    institution_country: 'Türkiye',
+    institution_city: 'İstanbul',
+    institution_website: '',
+    institution_about: '',
+    institution_verified: 0,
+    created_at: new Date('2026-12-20T10:00:00.000Z')
+  };
+
+  const executedQueries = [];
+  t.mock.method(pool, 'execute', async (sql) => {
+    const q = String(sql);
+    if (q.includes('SELECT * FROM research_opportunities WHERE id = ?')) {
+      return [[{ ...existingRow }]];
+    }
+    if (q.includes('SELECT id, created_by FROM research_opportunities WHERE id = ?')) {
+      return [[{ id: existingRow.id, created_by: existingRow.created_by }]];
+    }
+    if (q.includes('FROM research_opportunities ro')) {
+      return [[{ ...existingRow, status: 'closed' }]];
+    }
+    return [[], []];
+  });
+
+  t.mock.method(pool, 'getConnection', async () => ({
+    beginTransaction: async () => {},
+    execute: async (sql, params = []) => {
+      executedQueries.push({ sql: String(sql), params });
+      return [{ affectedRows: 1 }];
+    },
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {}
+  }));
+
+  const srv = await startTestApp((app) => {
+    app.use('/api/research', researchRoutes);
+  });
+  t.after(() => srv.close());
+
+  const ownerToken = issueAuthToken(owner);
+  const otherToken = issueAuthToken(other);
+
+  const forbiddenPatch = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
+    method: 'PATCH',
+    token: otherToken,
+    body: { status: 'closed' }
+  });
+  assert.equal(forbiddenPatch.status, 403);
+
+  const okPatch = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
+    method: 'PATCH',
+    token: ownerToken,
+    body: { status: 'closed' }
+  });
+  assert.equal(okPatch.status, 200);
+  assert.equal(okPatch.json?.data?.status, 'closed');
+
+  const forbiddenDelete = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
+    method: 'DELETE',
+    token: otherToken
+  });
+  assert.equal(forbiddenDelete.status, 403);
+
+  const okDelete = await requestJson(srv.baseUrl, '/api/research/employer/opportunities/opp-edit-1', {
+    method: 'DELETE',
+    token: ownerToken
+  });
+  assert.equal(okDelete.status, 204);
+  assert.ok(executedQueries.some((q) => q.sql.includes('DELETE FROM research_opportunities WHERE id = ?')));
+});
+
 test('Gemini generateJson uses a fresh AbortSignal per retry attempt', async (t) => {
   const prevGemini = { ...config.gemini };
   config.gemini.apiKey = 'test-gemini-key';

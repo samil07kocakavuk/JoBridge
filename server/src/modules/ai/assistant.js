@@ -5,7 +5,7 @@ import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import * as messagesService from '../messages/messages.service.js';
 import { planAssistant } from './planner.js';
-import { buildFallbackSuggestions, normalizeSuggestions } from './suggestions.js';
+import { buildFallbackSuggestions, isYesNoQuestion, normalizeSuggestions } from './suggestions.js';
 import { academicCv, getOpportunity } from '../research/research.service.js';
 import { runTool, validateToolStep } from './tools.js';
 import { claimPlan, completePlan, createPlan, failPlan, getPlan, updatePlanSteps, cancelPlan } from './ai.plan.repository.js';
@@ -111,6 +111,8 @@ function toAssistantData(tool, result, args) {
   if (tool === 'get_my_profile') return { type: 'profile', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
+  if (tool === 'list_employer_research') return { type: 'employer_research', ...result };
+  if (tool === 'list_employer_research_applications') return { type: 'employer_research_applications', ...result };
   if (tool === 'search_authors') return { type: 'academic_authors', authors: Array.isArray(result) ? result : [] };
   if (tool === 'preview_works') return { type: 'academic_works', works: Array.isArray(result) ? result : [] };
   if (tool === 'get_academic_profile') return { type: 'academic_profile', profile: result };
@@ -134,6 +136,46 @@ function publicError(error) {
     code: error.code ?? 'AI_TOOL_FAILED',
     message: error.message ?? 'Araç çalıştırılamadı'
   };
+}
+
+function summarizeCompletedRead(data) {
+  if (!data?.type) return 'İstediğiniz bilgileri aşağıda listeledim.';
+  if (data.type === 'employer_jobs') {
+    const count = data.jobs?.length ?? 0;
+    return count ? `Toplam ${count} ilanınızı aşağıda özetledim.` : 'Henüz yayınladığınız bir ilan bulunmuyor.';
+  }
+  if (data.type === 'jobs_search' || data.type === 'jobs') {
+    const count = data.jobs?.length ?? 0;
+    return count ? `Toplam ${count} uygun ilanı aşağıda listeledim.` : 'Aramanıza uyan açık ilan bulunamadı.';
+  }
+  if (data.type === 'applicants') {
+    const count = data.candidates?.length ?? 0;
+    return count ? `Toplam ${count} adayı aşağıda sıraladım.` : 'Bu ilanda henüz başvuran aday bulunmuyor.';
+  }
+  if (data.type === 'applications') {
+    const count = data.applications?.length ?? 0;
+    return count ? `Toplam ${count} başvurunuzu aşağıda özetledim.` : 'Henüz aktif başvurunuz bulunmuyor.';
+  }
+  if (data.type === 'interviews') {
+    const count = data.interviews?.length ?? 0;
+    return count ? `Toplam ${count} mülakatınızı aşağıda listeledim.` : 'Planlanmış mülakat bulunmuyor.';
+  }
+  if (data.type === 'conversations') {
+    const count = data.conversations?.length ?? 0;
+    return count ? `Toplam ${count} mesaj konuşmanızı aşağıda listeledim.` : 'Henüz mesaj konuşmanız bulunmuyor.';
+  }
+  if (data.type === 'employer_research') {
+    const count = data.opportunities?.length ?? 0;
+    return count ? `Toplam ${count} akademik ilanınızı aşağıda listeledim.` : 'Henüz açtığınız bir akademik ilan bulunmuyor.';
+  }
+  if (data.type === 'employer_research_applications') {
+    const count = data.applications?.length ?? 0;
+    return count ? `Toplam ${count} akademik başvuruyu aşağıda listeledim.` : 'Akademik ilanlarınıza henüz başvuru gelmemiş.';
+  }
+  if (data.type === 'profile') {
+    return 'Profil özetinizi aşağıda paylaştım.';
+  }
+  return 'İstediğiniz bilgileri aşağıda listeledim.';
 }
 
 export async function assistantReply(user, { message, context = {}, history = [] } = {}) {
@@ -230,10 +272,12 @@ export async function assistantReply(user, { message, context = {}, history = []
   }
 
   if (!writeSteps.length) {
-    const finalReply = overrideReply ?? planned.reply;
+    const hasReadData = readResults.length > 0 && Boolean(data);
+    const llmAskedRedundantQuestion = hasReadData && !overrideReply && isYesNoQuestion(planned.reply);
+    const finalReply = overrideReply ?? (llmAskedRedundantQuestion ? summarizeCompletedRead(data) : planned.reply);
     const suggestions = overrideSuggestions?.length
       ? overrideSuggestions
-      : planned.suggestions?.length
+      : !llmAskedRedundantQuestion && planned.suggestions?.length
         ? normalizeSuggestions(planned.suggestions)
         : buildFallbackSuggestions({ reply: finalReply, role: user.role, data });
     return {

@@ -389,6 +389,156 @@ export async function listEmployerOpportunities(employerId) {
   return rows.map((row) => rowToOpportunity(row));
 }
 
+export async function updateOpportunity(employerId, id, input, { isAdmin = false } = {}) {
+  const [rows] = await pool.execute(
+    'SELECT * FROM research_opportunities WHERE id = ? LIMIT 1',
+    [id]
+  );
+  const existing = rows[0];
+  if (!existing) {
+    throw new AppError('RESEARCH_NOT_FOUND', 'Akademik fırsat bulunamadı', 404);
+  }
+  if (!isAdmin && existing.created_by !== employerId) {
+    throw new AppError('FORBIDDEN', 'Bu akademik ilanı düzenleme yetkiniz yok', 403);
+  }
+
+  const connection = await pool.getConnection();
+  const timestamp = nowSql();
+  try {
+    await connection.beginTransaction();
+
+    let institutionId = existing.institution_id;
+    const instSets = [];
+    const instVals = [];
+    if (input.institutionName !== undefined) { instSets.push('name = ?'); instVals.push(input.institutionName); }
+    if (input.institutionCountry !== undefined) { instSets.push('country = ?'); instVals.push(input.institutionCountry); }
+    if (input.institutionCity !== undefined) { instSets.push('city = ?'); instVals.push(input.institutionCity || null); }
+    if (input.institutionWebsite !== undefined) { instSets.push('website = ?'); instVals.push(input.institutionWebsite || null); }
+    if (input.institutionAbout !== undefined) { instSets.push('about = ?'); instVals.push(input.institutionAbout || null); }
+    if (instSets.length) {
+      instSets.push('updated_at = ?');
+      instVals.push(timestamp, institutionId);
+      await connection.execute(`UPDATE research_institutions SET ${instSets.join(', ')} WHERE id = ?`, instVals);
+    }
+
+    let labId = existing.lab_id;
+    if (input.labName !== undefined) {
+      const cleanLabName = String(input.labName || '').trim();
+      if (!cleanLabName) {
+        labId = null;
+      } else if (labId) {
+        await connection.execute(
+          `UPDATE research_labs
+           SET name = ?, field = ?, pi_name = ?, website = ?, about = ?, updated_at = ?
+           WHERE id = ?`,
+          [
+            cleanLabName,
+            input.labField !== undefined ? (input.labField || null) : null,
+            input.labPiName !== undefined ? (input.labPiName || null) : null,
+            input.labWebsite !== undefined ? (input.labWebsite || null) : null,
+            input.labAbout !== undefined ? (input.labAbout || null) : null,
+            timestamp,
+            labId
+          ]
+        );
+      } else {
+        const [labs] = await connection.execute(
+          'SELECT id FROM research_labs WHERE institution_id = ? AND name = ? LIMIT 1',
+          [institutionId, cleanLabName]
+        );
+        labId = labs[0]?.id;
+        if (!labId) {
+          labId = crypto.randomUUID();
+          await connection.execute(
+            `INSERT INTO research_labs
+             (id, institution_id, name, field, pi_name, website, about, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              labId,
+              institutionId,
+              cleanLabName,
+              input.labField || null,
+              input.labPiName || null,
+              input.labWebsite || null,
+              input.labAbout || null,
+              timestamp,
+              timestamp
+            ]
+          );
+        }
+      }
+    } else if (labId && (input.labField !== undefined || input.labPiName !== undefined || input.labWebsite !== undefined || input.labAbout !== undefined)) {
+      const labSets = [];
+      const labVals = [];
+      if (input.labField !== undefined) { labSets.push('field = ?'); labVals.push(input.labField || null); }
+      if (input.labPiName !== undefined) { labSets.push('pi_name = ?'); labVals.push(input.labPiName || null); }
+      if (input.labWebsite !== undefined) { labSets.push('website = ?'); labVals.push(input.labWebsite || null); }
+      if (input.labAbout !== undefined) { labSets.push('about = ?'); labVals.push(input.labAbout || null); }
+      if (labSets.length) {
+        labSets.push('updated_at = ?');
+        labVals.push(timestamp, labId);
+        await connection.execute(`UPDATE research_labs SET ${labSets.join(', ')} WHERE id = ?`, labVals);
+      }
+    }
+
+    const oppSets = ['lab_id = ?'];
+    const oppVals = [labId];
+    if (input.title !== undefined) { oppSets.push('title = ?'); oppVals.push(input.title); }
+    if (input.type !== undefined) { oppSets.push('type = ?'); oppVals.push(input.type); }
+    if (input.field !== undefined) { oppSets.push('field = ?'); oppVals.push(input.field); }
+    if (input.institutionCountry !== undefined) { oppSets.push('country = ?'); oppVals.push(input.institutionCountry); }
+    if (input.institutionCity !== undefined) { oppSets.push('city = ?'); oppVals.push(input.institutionCity || null); }
+    if (input.remote !== undefined) { oppSets.push('remote = ?'); oppVals.push(input.remote ? 1 : 0); }
+    if (input.description !== undefined) { oppSets.push('description = ?'); oppVals.push(input.description); }
+    if (input.degreeLevel !== undefined) { oppSets.push('degree_level = ?'); oppVals.push(input.degreeLevel || null); }
+    if (input.language !== undefined) { oppSets.push('language = ?'); oppVals.push(input.language || null); }
+    if (input.funding !== undefined) { oppSets.push('funding = ?'); oppVals.push(input.funding || null); }
+    if (input.deadline !== undefined) { oppSets.push('deadline = ?'); oppVals.push(input.deadline || null); }
+    if (input.officialUrl !== undefined) { oppSets.push('official_url = ?'); oppVals.push(input.officialUrl || null); }
+    if (input.status !== undefined) { oppSets.push('status = ?'); oppVals.push(input.status); }
+
+    oppSets.push('updated_at = ?');
+    oppVals.push(timestamp, id);
+    await connection.execute(`UPDATE research_opportunities SET ${oppSets.join(', ')} WHERE id = ?`, oppVals);
+
+    await connection.commit();
+    return getOpportunity(id);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function deleteOpportunity(employerId, id, { isAdmin = false } = {}) {
+  const [rows] = await pool.execute(
+    'SELECT id, created_by FROM research_opportunities WHERE id = ? LIMIT 1',
+    [id]
+  );
+  const existing = rows[0];
+  if (!existing) {
+    throw new AppError('RESEARCH_NOT_FOUND', 'Akademik fırsat bulunamadı', 404);
+  }
+  if (!isAdmin && existing.created_by !== employerId) {
+    throw new AppError('FORBIDDEN', 'Bu akademik ilanı silme yetkiniz yok', 403);
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute('DELETE FROM saved_research_opportunities WHERE opportunity_id = ?', [id]);
+    await connection.execute('DELETE FROM research_applications WHERE opportunity_id = ?', [id]);
+    await connection.execute('DELETE FROM research_opportunities WHERE id = ?', [id]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function employerApplications(employerId) {
   const [rows] = await pool.execute(
     `SELECT a.id, a.note, a.academic_snapshot AS profile, u.name, o.title, o.id AS opportunityId

@@ -9,6 +9,7 @@ import {
   researchApplicationSchema,
   researchOpportunityQuerySchema,
   researchOpportunitySchema,
+  researchOpportunityUpdateSchema,
   researchProfileSchema
 } from './research.schemas.js';
 import * as researchService from './research.service.js';
@@ -130,6 +131,22 @@ router.get('/employer/opportunities', requireAuth, requireRole('employer', 'admi
 router.post('/employer/opportunities', requireAuth, requireRole('employer', 'admin'), requireVerifiedEmail, asyncHandler(async (req, res) => {
   const input = researchOpportunitySchema.parse(req.body ?? {});
   res.status(201).json({ data: await researchService.createOpportunity(req.user.sub, input) });
+}));
+
+router.patch('/employer/opportunities/:id', requireAuth, requireRole('employer', 'admin'), requireVerifiedEmail, asyncHandler(async (req, res) => {
+  const input = researchOpportunityUpdateSchema.parse(req.body ?? {});
+  res.json({
+    data: await researchService.updateOpportunity(req.user.sub, req.params.id, input, {
+      isAdmin: req.user.role === 'admin'
+    })
+  });
+}));
+
+router.delete('/employer/opportunities/:id', requireAuth, requireRole('employer', 'admin'), requireVerifiedEmail, asyncHandler(async (req, res) => {
+  await researchService.deleteOpportunity(req.user.sub, req.params.id, {
+    isAdmin: req.user.role === 'admin'
+  });
+  res.sendStatus(204);
 }));
 
 export default router;

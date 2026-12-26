@@ -121,26 +121,39 @@ const navItems = computed(() => {
       names: ['candidate-home', 'employer-home', 'home']
     });
   }
-  items.push({
-    to: auth.isEmployer ? '/employer/jobs' : '/jobs',
-    icon: 'briefcase',
-    label: auth.isEmployer ? t('nav.myJobs') : t('nav.jobs'),
-    names: [
-      'jobs',
-      'employer-jobs',
-      'employer-job-detail',
-      'job-detail',
-      'job-new',
-      'job-edit',
-      'job-gap',
-      'job-applicants',
-      'research',
-      'research-detail',
-      'research-applications',
-      'research-profile',
-      'research-new'
-    ]
-  });
+  if (auth.isEmployer) {
+    items.push({
+      to: '/employer/jobs',
+      icon: 'briefcase',
+      label: t('nav.myJobs'),
+      names: [
+        'employer-jobs',
+        'employer-job-detail',
+        'job-new',
+        'job-edit',
+        'job-applicants',
+        'research',
+        'research-detail',
+        'research-new',
+        'research-edit'
+      ]
+    });
+  } else {
+    items.push({
+      to: '/jobs',
+      icon: 'briefcase',
+      label: t('nav.jobs'),
+      names: [
+        'jobs',
+        'job-detail',
+        'job-gap',
+        'research',
+        'research-detail',
+        'research-applications',
+        'research-profile'
+      ]
+    });
+  }
 
   if (auth.isCandidate) {
     items.push(
@@ -153,14 +166,12 @@ const navItems = computed(() => {
     items.push(
       { to: '/employer/applications', icon: 'layers', label: t('nav.applications'), names: ['employer-applications', 'applicant-detail'] },
       { to: '/messages', icon: 'message', label: t('nav.messages'), names: ['messages'] },
-      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
       { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
   }
 
   if (auth.isAdmin) {
     items.push(
-      { to: '/analytics', icon: 'chart', label: t('nav.analytics'), names: ['analytics'] },
       { to: '/admin', icon: 'shield', label: t('nav.admin'), names: ['admin'] },
       { to: '/meet', icon: 'video', label: t('nav.meet'), names: ['meet'] }
     );
@@ -420,8 +431,7 @@ async function handleStorageChange(event) {
     (meta.candidate && !auth.isCandidate) ||
     (meta.employer && !auth.isEmployer) ||
     (meta.admin && !auth.isAdmin) ||
-    (meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin)) ||
-    (meta.analytics && !(auth.isEmployer || auth.isAdmin));
+    (meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin));
 
   if (result.roleChanged || roleMismatch) {
     redirectForCurrentRole();

@@ -111,16 +111,17 @@ const TOOLS = {
     roles: ['candidate', 'employer'],
     sideEffect: false,
     description: 'İlgili sayfaya gitmek için bağlantı göster.',
-    parameters: { page: 'profile | jobs | academic | messages | applications' },
-    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'messages', 'applications']) }),
+    parameters: { page: 'profile | jobs | academic | academic_new | messages | applications' },
+    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'academic_new', 'messages', 'applications']) }),
     run: async ({ user, args }) => {
       const employer = user.role === 'employer';
       const links = {
         profile: employer ? '/employer/profile' : '/profile',
-        jobs: '/jobs',
-        academic: employer ? '/employer/research/new' : '/profile?panel=academic',
+        jobs: employer ? '/employer/jobs' : '/jobs',
+        academic: employer ? '/employer/jobs?scope=academy' : '/profile?panel=academic',
+        academic_new: employer ? '/employer/research/new' : '/jobs?scope=academy',
         messages: '/messages',
-        applications: employer ? '/employer/jobs' : '/applications'
+        applications: employer ? '/employer/applications' : '/applications'
       };
       return { path: links[args.page] };
     }
@@ -312,6 +313,50 @@ const TOOLS = {
     run: async ({ user, args }) => {
       const opportunities = await researchService.listOpportunities(args, user.role === 'candidate' ? user.sub : null);
       return { opportunities: opportunities.slice(0, 20) };
+    }
+  },
+
+  list_employer_research: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin kendi açtığı akademik araştırma ilanlarını listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const opportunities = await researchService.listEmployerOpportunities(user.sub);
+      return {
+        opportunities: opportunities.slice(0, 30).map((item) => ({
+          id: item.id,
+          title: item.title,
+          type: item.type,
+          field: item.field,
+          country: item.country,
+          city: item.city,
+          remote: item.remote,
+          status: item.status || 'open',
+          deadline: item.deadline
+        }))
+      };
+    }
+  },
+
+  list_employer_research_applications: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin akademik ilanlarına gelen başvuruları listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const rows = await researchService.employerApplications(user.sub);
+      return {
+        applications: rows.slice(0, 30).map((row) => ({
+          id: row.id,
+          opportunityId: row.opportunityId,
+          title: row.title,
+          applicantName: row.name,
+          note: row.note ?? ''
+        }))
+      };
     }
   },
 
