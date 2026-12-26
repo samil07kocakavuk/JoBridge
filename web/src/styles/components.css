@@ -473,6 +473,7 @@ textarea.input {
 .skill {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -539,16 +540,40 @@ textarea.input {
   transform: scale(0.86);
 }
 
+.skill__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
 .skill--match {
-  background: var(--success-soft);
-  border-color: color-mix(in srgb, var(--success) 26%, transparent);
-  color: var(--success);
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+.skill--match .skill__mark {
+  color: #1f6f54;
 }
 
 .skill--missing {
-  background: var(--danger-soft);
-  border-color: color-mix(in srgb, var(--danger) 26%, transparent);
-  color: var(--danger);
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.skill--missing .skill__mark {
+  color: #a1463a;
+}
+
+html.dark .skill--match .skill__mark {
+  color: #6db89b;
+}
+
+html.dark .skill--missing .skill__mark {
+  color: #d98c82;
 }
 
 /* Ledger & List Rows */

@@ -53,6 +53,53 @@ const researchMeta = ref({ fields: [], countries: [], types: [] });
 const researchLoading = ref(false);
 const researchLoaded = ref(false);
 const hasLoadedJobsOnce = ref(false);
+const candidateSkillSet = ref(new Set());
+const hasCandidateSkills = computed(() => auth.isCandidate && candidateSkillSet.value.size > 0);
+
+function normalizeSkillKey(value) {
+  return String(value ?? '').trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
+}
+
+function jobCardSkillStatus(job, skill) {
+  if (!auth.isCandidate) return '';
+  const key = normalizeSkillKey(skill);
+  if (!key) return '';
+  if (Array.isArray(job?.match?.missingSkills)) {
+    const missingSet = new Set(job.match.missingSkills.map((s) => normalizeSkillKey(s)).filter(Boolean));
+    return missingSet.has(key) ? 'missing' : 'match';
+  }
+  if (!hasCandidateSkills.value) return '';
+  return candidateSkillSet.value.has(key) ? 'match' : 'missing';
+}
+
+function orderedCardSkills(job) {
+  const list = Array.isArray(job?.skills) ? job.skills : [];
+  if (!auth.isCandidate) return list;
+  const hasMatchList = Array.isArray(job?.match?.missingSkills);
+  if (!hasMatchList && !hasCandidateSkills.value) return list;
+  const matched = [];
+  const missing = [];
+  for (const skill of list) {
+    if (jobCardSkillStatus(job, skill) === 'missing') missing.push(skill);
+    else matched.push(skill);
+  }
+  return [...matched, ...missing];
+}
+
+async function loadCandidateSkills() {
+  if (!auth.isCandidate) return;
+  try {
+    const profile = await getProfile();
+    const next = new Set();
+    for (const s of profile?.skills ?? []) {
+      const key = normalizeSkillKey(s);
+      if (key) next.add(key);
+    }
+    candidateSkillSet.value = next;
+  } catch {
+    // Ignore profile fetch errors; chips stay neutral.
+  }
+}
 const hasLoadedAcademyOnce = ref(false);
 const selectedResearchId = ref(typeof route.query.research === 'string' ? route.query.research : '');
 const savingResearchId = ref('');
@@ -1460,6 +1507,7 @@ onMounted(async () => {
   }
   loadApplications();
   loadActivities();
+  loadCandidateSkills();
   await loadDefaultJobs();
 });
 
@@ -2148,21 +2196,11 @@ onBeforeUnmount(() => {
                     @click="applyAcademyItem(selectedAcademyItem)"
                   >
                     <span class="apply-action-btn__inner">
-                      <svg
+                      <span
                         v-if="selectedAcademyItem.applicationStatus"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.4"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        class="apply-action-btn__check"
+                        class="apply-action-btn__dot"
                         aria-hidden="true"
-                      >
-                        <path d="M20 6 9 17l-5-5" />
-                      </svg>
+                      ></span>
                       <span>
                         {{
                           selectedAcademyItem.applicationStatus
@@ -2285,7 +2323,7 @@ onBeforeUnmount(() => {
                   rel="noopener noreferrer"
                   class="text-link small"
                 >
-                  Kurum sitesi →
+                  Kurum sitesi
                 </a>
               </div>
 
@@ -2343,12 +2381,25 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="(job.skills ?? []).length" class="skills" style="margin-top: 10px">
-            <span v-for="skill in (job.skills ?? []).slice(0, 4)" :key="skill" class="skill">{{ skill }}</span>
             <span
-              v-if="(job.skills ?? []).length > 4"
+              v-for="skill in orderedCardSkills(job).slice(0, 4)"
+              :key="skill"
+              class="skill"
+              :class="jobCardSkillStatus(job, skill) ? `skill--${jobCardSkillStatus(job, skill)}` : ''"
+            >
+              <span v-if="jobCardSkillStatus(job, skill) === 'match'" class="skill__mark" aria-hidden="true">
+                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.2 6.2 2.5 2.5 5.1-5.4" /></svg>
+              </span>
+              <span v-else-if="jobCardSkillStatus(job, skill) === 'missing'" class="skill__mark" aria-hidden="true">
+                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5 9.5 9.5" /><path d="M9.5 2.5 2.5 9.5" /></svg>
+              </span>
+              <span>{{ skill }}</span>
+            </span>
+            <span
+              v-if="orderedCardSkills(job).length > 4"
               class="skill-more"
-              :title="(job.skills ?? []).slice(4).join(', ')"
-            >+{{ job.skills.length - 4 }}</span>
+              :title="orderedCardSkills(job).slice(4).join(', ')"
+            >+{{ orderedCardSkills(job).length - 4 }}</span>
           </div>
 
           <div class="job-card__foot">
@@ -2412,7 +2463,7 @@ onBeforeUnmount(() => {
                     </span>
                   </Transition>
                 </div>
-                <div class="slot-stage slot-stage--right">
+                <div v-if="!(auth.isCandidate && (activeMatch || matchLoading))" class="slot-stage slot-stage--right">
                   <Transition name="slot-crossfade">
                     <span
                       :key="applicantCountText(selectedJob, selectedMatch)"
@@ -2479,7 +2530,7 @@ onBeforeUnmount(() => {
                     rel="noopener noreferrer"
                     class="btn btn--primary"
                   >
-                    Resmi İlanda Başvur ↗
+                    Resmi İlanda Başvur
                   </a>
                   <button
                     v-else-if="auth.isCandidate && (selectedJob.status === 'open' || applicationFor(selectedJob.id))"
@@ -2491,21 +2542,11 @@ onBeforeUnmount(() => {
                     @click="apply(selectedJob)"
                   >
                     <span class="apply-action-btn__inner">
-                      <svg
+                      <span
                         v-if="applicationFor(selectedJob.id)"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.4"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        class="apply-action-btn__check"
+                        class="apply-action-btn__dot"
                         aria-hidden="true"
-                      >
-                        <path d="M20 6 9 17l-5-5" />
-                      </svg>
+                      ></span>
                       <span>
                         {{
                           applicationFor(selectedJob.id)
@@ -2585,14 +2626,25 @@ onBeforeUnmount(() => {
               />
             </div>
 
-            <Transition name="rank-reveal">
-              <div v-if="appliedRankInfo" class="jobs-applied-rank">
-                <span class="jobs-applied-rank__badge">#{{ appliedRankInfo.rank }}</span>
-                <span class="jobs-applied-rank__text">
-                  {{ appliedRankInfo.total }} başvuru arasında <strong>{{ appliedRankInfo.rank }}. sıradasın</strong>
-                </span>
-              </div>
-            </Transition>
+            <div
+              v-if="auth.isCandidate && (activeMatch || matchLoading)"
+              class="jobs-applicants-summary"
+              :class="{ 'is-applied': Boolean(appliedRankInfo) }"
+            >
+              <span class="jobs-applicants-summary__dot" aria-hidden="true"></span>
+              <span v-if="appliedRankInfo" class="jobs-applicants-summary__text">
+                Toplam <strong>{{ appliedRankInfo.total }}</strong> başvuru ·
+                <template v-if="appliedRankInfo.rank === 1">
+                  Uyum puanına göre <strong>en yüksek profil</strong>
+                </template>
+                <template v-else>
+                  Uyum puanına göre <strong>{{ appliedRankInfo.total }} aday içinde {{ appliedRankInfo.rank }}.</strong>
+                </template>
+              </span>
+              <span v-else class="jobs-applicants-summary__text">
+                {{ applicantCountText(selectedJob, selectedMatch) }}
+              </span>
+            </div>
           </div>
 
           <div ref="detailBodyRef" class="jobs-detail-card__body">
@@ -2601,6 +2653,7 @@ onBeforeUnmount(() => {
                 v-if="(selectedJob.skills ?? []).length"
                 :skills="selectedJob.skills"
                 :missing-skills="auth.isCandidate ? activeMatch?.missingSkills ?? [] : []"
+                :highlight-match="auth.isCandidate && Boolean(activeMatch)"
                 label="Aranan Yetkinlikler"
               />
 
