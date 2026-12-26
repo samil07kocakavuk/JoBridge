@@ -37,7 +37,7 @@ erDiagram
 | `job_requirements` | İlan ↔ skill (M:N) | PK (`job_id`,`skill_id`); FK'ler |
 | `applications` | Başvuru + skor snapshot | PK `id`; FK `candidate_id`,`job_id`,`cv_id`; UNIQUE (`candidate_id`,`job_id`); `employer_note`, `employer_rating`, `technical_score` |
 
-Ek destek tabloları (13 — toplam **23 tablo**): `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `interviews` (mülakat kayıtları ve Meet linki/katılım onayı), `user_google_tokens` (AES-256-GCM şifreli Google OAuth token'ları), `email_verification_codes` (e-posta doğrulama kodları), `ai_plans` (onay bekleyen AI planları ve idempotent sonuçları), `audit_log` (admin moderasyon kaydı). Ek kolon: `users.is_active` hesap kapatma.
+Ek destek ve modül tabloları (30 — toplam **40 tablo**): `schema_migrations` (migration takibi), `application_status_history` (durum geçmişi), `question_bank` (soru bankası), `technical_tests` (oturum/sonuç), `test_answers` (cevaplar), `conversations`/`messages` (başvuru ve ilan bazlı mesajlaşma), `notifications` (uygulama içi bildirim), `interviews` (mülakat kayıtları ve Meet linki/katılım onayı), `user_google_tokens` (AES-256-GCM şifreli Google OAuth token'ları), `email_verification_codes` (e-posta doğrulama kodları), `password_reset_codes` (şifre sıfırlama kodları), `ai_plans` (onay bekleyen AI planları ve idempotent sonuçları), `audit_log` (admin moderasyon kaydı); profil detay ve aktivite tabloları: `candidate_experiences`, `candidate_educations`, `candidate_projects`, `candidate_certificates`, `candidate_languages`, `candidate_job_activities`; şirket çalışma alanı: `company_members`, `company_invites`; akademik araştırma modülü: `research_institutions`, `research_labs`, `research_opportunities`, `saved_research_opportunities`, `research_applications`, `student_research_profiles`, `academic_identities`, `academic_works`. Ek kolonlar: `users.is_active`, `users.is_academic`, `users.legal_accepted_at`, `applications.deleted_at` vb.
 
 ## 3. Normalizasyon
 
@@ -47,7 +47,7 @@ Ek destek tabloları (13 — toplam **23 tablo**): `schema_migrations` (migratio
 - `job_postings.company` / `city` alanları Jooble'dan gelen ham metin snapshot'ıdır; `company_id` / `city_id` normalize referanslardır. İkisi birlikte kullanılır.
 - `applications.match_components` / `matched_skills` / `missing_skills` skor snapshot'ıdır; skor sonradan değişse de başvuru anı korunur. Türetilmiş veri olduğu için normalizasyon raporunda gerekçelendirilir.
 
-## 4. Constraint'ler
+## 4. Constraint'ler (001–023 temel şema ölçümü)
 
 | Tür | Adet | Örnek |
 |---|---:|---|
@@ -117,7 +117,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `025_academic_history.sql`
+- Migration: `db/migrations/001_init.sql` … `045_interview_candidate_joined_at.sql` (45 dosya)
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.

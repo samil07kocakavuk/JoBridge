@@ -144,6 +144,9 @@ export function useImageCrop(options = {}) {
   function startCropDrag(event) {
     if (event.button !== undefined && event.button !== 0) return;
     event.preventDefault();
+    if (!cropBounds.width || !cropBounds.height) {
+      measureImageBounds({ resetToDefault: false });
+    }
     stopCropPointer();
     cropDragState = {
       mode: 'move',
@@ -153,6 +156,11 @@ export function useImageCrop(options = {}) {
       origY: crop.y,
       origSize: crop.size
     };
+    try {
+      event.currentTarget?.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore pointer capture failures on synthetic/unsupported events
+    }
     window.addEventListener('pointermove', onCropPointerMove);
     window.addEventListener('pointerup', stopCropPointer);
     window.addEventListener('pointercancel', stopCropPointer);
@@ -162,6 +170,9 @@ export function useImageCrop(options = {}) {
     if (event.button !== undefined && event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    if (!cropBounds.width || !cropBounds.height) {
+      measureImageBounds({ resetToDefault: false });
+    }
     stopCropPointer();
     cropDragState = {
       mode: 'resize',
@@ -171,6 +182,11 @@ export function useImageCrop(options = {}) {
       origY: crop.y,
       origSize: crop.size
     };
+    try {
+      event.currentTarget?.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore pointer capture failures on synthetic/unsupported events
+    }
     window.addEventListener('pointermove', onCropPointerMove);
     window.addEventListener('pointerup', stopCropPointer);
     window.addEventListener('pointercancel', stopCropPointer);
@@ -193,6 +209,9 @@ export function useImageCrop(options = {}) {
   }
 
   function onCropSliderInput(event) {
+    if (!cropBounds.width || !cropBounds.height) {
+      measureImageBounds({ resetToDefault: false });
+    }
     const nextSize = Number(event.target.value);
     if (!Number.isFinite(nextSize)) return;
     setCropSizeCentered(nextSize);

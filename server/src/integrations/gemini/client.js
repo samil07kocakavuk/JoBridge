@@ -95,6 +95,7 @@ export async function generateJson({ systemInstruction, userPrompt, maxOutputTok
         continue outer;
       }
 
+      if ([400, 404].includes(response.status)) continue outer;
       if (![429, 500, 502, 503, 504].includes(response.status)) break outer;
       if (attempt < 3) {
         await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));

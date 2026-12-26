@@ -457,6 +457,44 @@ async function confirmDeleteAction(message, title = 'Silme onayı') {
   }
 }
 
+async function removeSingleCompanyLink(kind, customIndex = -1) {
+  if (savingCard.value) return;
+  const label =
+    kind === 'website'
+      ? 'Web sitesi bağlantısını'
+      : kind === 'linkedin'
+        ? 'LinkedIn bağlantısını'
+        : kind === 'github'
+          ? 'GitHub bağlantısını'
+          : `"${company.value?.customLinks?.[customIndex]?.label || 'Özel'}" bağlantısını`;
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Bağlantıyı sil');
+  if (!confirmed) return;
+
+  savingCard.value = 'links';
+  try {
+    const payload = {};
+    if (kind === 'website') {
+      payload.website = '';
+    } else if (kind === 'linkedin') {
+      payload.linkedinUrl = '';
+    } else if (kind === 'github') {
+      payload.githubUrl = '';
+    } else {
+      payload.customLinks = (company.value?.customLinks ?? [])
+        .filter((_, idx) => idx !== customIndex)
+        .map((item) => ({ label: item.label, url: item.url }));
+    }
+    company.value = await updateMyCompany(payload);
+    fillForm(company.value);
+    window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
+    ElMessage.success('Bağlantı silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
 async function clearCompanySection(card, label) {
   if (savingCard.value) return;
   const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Bilgiyi sil');
@@ -552,9 +590,66 @@ const checklist = computed(() => [
 const completedCount = computed(() => checklist.value.filter((item) => item.done).length);
 const completionPct = computed(() => Math.round((completedCount.value / checklist.value.length) * 100));
 
-onMounted(load);
+const swapSavedHeights = new WeakMap();
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+function onCardBeforeLeave(el) {
+  const host = el?.parentElement;
+  if (!host || prefersReducedMotion()) return;
+  swapSavedHeights.set(host, host.getBoundingClientRect().height);
+}
+
+function onCardEnter(el) {
+  const host = el?.parentElement;
+  if (!host || prefersReducedMotion()) return;
+  const fromHeight = swapSavedHeights.get(host);
+  swapSavedHeights.delete(host);
+  if (fromHeight === undefined) return;
+  host.style.height = 'auto';
+  const toHeight = host.getBoundingClientRect().height;
+  if (Math.abs(toHeight - fromHeight) < 2) {
+    host.style.height = '';
+    return;
+  }
+  host.style.overflow = 'hidden';
+  host.style.height = `${fromHeight}px`;
+  void host.offsetHeight;
+  host.style.transition = 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+  host.style.height = `${toHeight}px`;
+}
+
+function clearCardHostHeight(el) {
+  const host = el?.parentElement;
+  if (!host) return;
+  host.style.height = '';
+  host.style.overflow = '';
+  host.style.transition = '';
+}
+
+function handleOutsidePointerDown(event) {
+  if (!editingCard.value) return;
+  if (savingCard.value || resettingProfile.value || logoUploading.value) return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest('.identity-hero--editing') ||
+    target.closest('.el-popper, .el-select-dropdown, .el-picker-panel, .el-dialog, .el-overlay, .el-message-box, .assistant-widget, .assistant')
+  ) {
+    return;
+  }
+  cancelEditing();
+}
+
+onMounted(() => {
+  load();
+  document.addEventListener('pointerdown', handleOutsidePointerDown);
+});
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleOutsidePointerDown);
   if (focusTimer) {
     window.clearTimeout(focusTimer);
     focusTimer = null;
@@ -595,7 +690,14 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <ImageCropperModal
               v-if="editingCard === 'logo'"
               key="logo-edit"
@@ -763,7 +865,14 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <div v-if="editingCard !== 'identity'" key="identity-view" class="address-hero__view">
               <span class="field__label">Şirket Bilgileri</span>
               <div class="section-box section-box--has-actions">
@@ -837,6 +946,7 @@ const { t } = useLocale();
                   <span class="field__label">Kuruluş Yılı</span>
                   <el-select-v2
                     v-model="form.foundedYear"
+                    class="select-digits-only"
                     :options="foundedYearOptions"
                     filterable
                     clearable
@@ -886,7 +996,14 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <div v-if="editingCard !== 'about'" key="about-view" class="summary-hero__view">
               <span class="field__label">Şirket Hakkında</span>
               <div
@@ -977,7 +1094,14 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <div v-if="editingCard !== 'location'" key="location-view" class="address-hero__view">
               <span class="field__label">Konum &amp; İş Yeri Adresleri</span>
 
@@ -1103,7 +1227,14 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <div v-if="editingCard !== 'contact'" key="contact-view" class="contact-hero__view">
               <span class="field__label">Kurumsal İletişim</span>
               <div
@@ -1196,7 +1327,7 @@ const { t } = useLocale();
             </svg>
           </button>
           <button
-            v-else-if="!hasLinksInfo"
+            v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
             :aria-label="t('ui.baglanti_ekle_f87t')"
@@ -1210,75 +1341,187 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <Transition name="panel-expand" mode="out-in">
+            <Transition
+              name="panel-expand"
+              mode="out-in"
+              @before-leave="onCardBeforeLeave"
+              @enter="onCardEnter"
+              @after-enter="clearCardHostHeight"
+              @enter-cancelled="clearCardHostHeight"
+            >
             <div v-if="editingCard !== 'links'" key="links-view" class="links-hero__view">
               <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
-              <div
-                class="section-box"
-                :class="{ 'section-box--clickable': !hasLinksInfo, 'section-box--has-actions': hasLinksInfo }"
-                :role="!hasLinksInfo ? 'button' : undefined"
-                :tabindex="!hasLinksInfo ? 0 : undefined"
-                @click="!hasLinksInfo && startEditing('links')"
-                @keydown.enter.prevent="!hasLinksInfo && startEditing('links')"
-                @keydown.space.prevent="!hasLinksInfo && startEditing('links')"
-              >
-                <div v-if="hasLinksInfo" class="section-box__actions">
-                  <button
-                    type="button"
-                    class="panel__edit-btn"
-                    :aria-label="t('ui.baglantilari_duzenle_68li')"
-                    :title="t('ui.baglantilari_duzenle_68li')"
-                    @click="startEditing('links')"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="panel__edit-btn panel__edit-btn--danger"
-                    aria-label="Bağlantıları sil"
-                    title="Bağlantıları sil"
-                    :disabled="savingCard === 'links'"
-                    @click="clearCompanySection('links', 'Bağlantı bilgilerini')"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                      <line x1="10" y1="11" x2="10" y2="17" />
-                      <line x1="14" y1="11" x2="14" y2="17" />
-                    </svg>
-                  </button>
-                </div>
-                <dl v-if="hasLinksInfo" class="profile-kv-grid">
-                  <div v-if="company.website" class="profile-kv">
-                    <dt>Web Sitesi</dt>
-                    <dd>
+              <div v-if="hasLinksInfo" class="section-box emp-links-list">
+                <article v-if="company.website" class="emp-link-row">
+                  <div class="emp-link-row__body">
+                    <h3 class="emp-link-row__title">Web Sitesi</h3>
+                    <p class="emp-link-row__url">
                       <a :href="company.website" target="_blank" rel="noopener noreferrer" class="text-link">{{ company.website }}</a>
-                    </dd>
+                    </p>
                   </div>
-                  <div v-if="company.linkedinUrl" class="profile-kv">
-                    <dt>LinkedIn</dt>
-                    <dd>
+                  <div class="emp-link-row__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Web sitesi bağlantısını düzenle"
+                      title="Web sitesi bağlantısını düzenle"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Web sitesi bağlantısını sil"
+                      title="Web sitesi bağlantısını sil"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleCompanyLink('website')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+
+                <article v-if="company.linkedinUrl" class="emp-link-row">
+                  <div class="emp-link-row__body">
+                    <h3 class="emp-link-row__title">LinkedIn</h3>
+                    <p class="emp-link-row__url">
                       <a :href="company.linkedinUrl" target="_blank" rel="noopener noreferrer" class="text-link">{{ company.linkedinUrl }}</a>
-                    </dd>
+                    </p>
                   </div>
-                  <div v-if="company.githubUrl" class="profile-kv">
-                    <dt>GitHub</dt>
-                    <dd>
+                  <div class="emp-link-row__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="LinkedIn bağlantısını düzenle"
+                      title="LinkedIn bağlantısını düzenle"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="LinkedIn bağlantısını sil"
+                      title="LinkedIn bağlantısını sil"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleCompanyLink('linkedin')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+
+                <article v-if="company.githubUrl" class="emp-link-row">
+                  <div class="emp-link-row__body">
+                    <h3 class="emp-link-row__title">GitHub</h3>
+                    <p class="emp-link-row__url">
                       <a :href="company.githubUrl" target="_blank" rel="noopener noreferrer" class="text-link">{{ company.githubUrl }}</a>
-                    </dd>
+                    </p>
                   </div>
-                  <div v-for="(item, idx) in (company.customLinks ?? [])" :key="`${item.label}-${idx}`" class="profile-kv">
-                    <dt>{{ item.label }}</dt>
-                    <dd>
+                  <div class="emp-link-row__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="GitHub bağlantısını düzenle"
+                      title="GitHub bağlantısını düzenle"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="GitHub bağlantısını sil"
+                      title="GitHub bağlantısını sil"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleCompanyLink('github')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+
+                <article
+                  v-for="(item, idx) in (company.customLinks ?? [])"
+                  :key="`${item.label}-${idx}`"
+                  class="emp-link-row"
+                >
+                  <div class="emp-link-row__body">
+                    <h3 class="emp-link-row__title">{{ item.label }}</h3>
+                    <p class="emp-link-row__url">
                       <a :href="item.url" target="_blank" rel="noopener noreferrer" class="text-link">{{ item.url }}</a>
-                    </dd>
+                    </p>
                   </div>
-                </dl>
-                <p v-else class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
+                  <div class="emp-link-row__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      :aria-label="`${item.label} bağlantısını düzenle`"
+                      :title="`${item.label} bağlantısını düzenle`"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      :aria-label="`${item.label} bağlantısını sil`"
+                      :title="`${item.label} bağlantısını sil`"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleCompanyLink('custom', idx)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+              </div>
+              <div
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startEditing('links')"
+                @keydown.enter.prevent="startEditing('links')"
+                @keydown.space.prevent="startEditing('links')"
+              >
+                <p class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
               </div>
             </div>
             <form v-else key="links-edit" class="stack editing-form" @submit.prevent="saveCard('links')">
@@ -1409,13 +1652,21 @@ const { t } = useLocale();
   border-radius: var(--radius-surface);
   box-shadow: none;
   padding: 10px 20px;
-  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  transition:
+    background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .identity-hero--editing {
   background: var(--surface);
   border-color: var(--line);
-  box-shadow: var(--shadow-xs);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  margin: 0 20px;
+  padding: 14px 16px;
 }
 
 .identity-hero__close {
@@ -1431,7 +1682,7 @@ const { t } = useLocale();
 }
 
 .editing-form {
-  padding-right: 42px;
+  padding-right: 0;
   min-width: 0;
 }
 
@@ -1541,7 +1792,7 @@ const { t } = useLocale();
 .identity-hero__edit,
 .identity-hero__actions {
   position: absolute;
-  top: 16px;
+  top: 6px;
   right: 20px;
   z-index: 2;
   opacity: 0;
@@ -1700,6 +1951,77 @@ const { t } = useLocale();
 .section-box.section-box--has-actions:hover,
 .section-box.section-box--has-actions:focus-within {
   padding-right: 82px;
+}
+
+.contact-hero__view .section-box.section-box--has-actions,
+.contact-hero__view .section-box.section-box--has-actions:hover,
+.contact-hero__view .section-box.section-box--has-actions:focus-within {
+  padding-right: 52px;
+}
+
+.contact-hero__view .section-box__actions {
+  flex-direction: column;
+  top: 10px;
+  right: 10px;
+  gap: 4px;
+}
+
+.emp-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.emp-link-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.emp-link-row__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.emp-link-row__title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.emp-link-row__url {
+  margin: 3px 0 0;
+  font-size: 0.9rem;
+  word-break: break-all;
+}
+
+.emp-link-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.emp-link-row:hover .emp-link-row__actions,
+.emp-link-row:focus-within .emp-link-row__actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .emp-link-row__actions {
+    opacity: 1;
+  }
 }
 
 .address-item-card {

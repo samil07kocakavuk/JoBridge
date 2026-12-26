@@ -8,16 +8,18 @@ MySQL 8.4 + Node.js/Express + Vue 3 ile geliştirilmiş istihdam platformu. Veri
 |---|---|
 | `docs/DB-Sunum.pptx` | Veritabanı sunumu |
 | `docs/DB-Sunum.pdf` | Sunumun PDF çıktısı |
+| `docs/SOA-Sunum.pptx` | SOA dersi (YZM 3219) sunumu |
 | `docs/db-schema.md` | ER modeli, tablolar, view/SP/UDF, roller |
 | `docs/db-security.md` | Roller, maskeleme ve token güvenliği |
 | `docs/performance-evidence.md` | Index ve `EXPLAIN ANALYZE` öncesi/sonrası |
-| `docs/db-ders-uyumu.md` | Ders isterleri ↔ proje eşlemesi |
+| `docs/db-ders-uyumu.md` | Veritabanı dersi isterleri ↔ proje eşlemesi |
+| `docs/soa-ders-uyumu.md` | SOA dersi (YZM 3219) 6 katmanlı mimari ↔ proje eşlemesi |
 
 Yardımcı dosyalar: `docs/performance-before.txt`, `docs/performance-after.txt`, `docs/mysql-setup.md`.
 
 ## Veritabanı isterleri
 
-- 10+ çekirdek varlık; migration `db/migrations/001`–`025`
+- 10 çekirdek + 30 destek/modül varlığı (**40 tablo**); migration `db/migrations/001`–`045` (45 dosya)
 - 3NF çekirdek + gerekçeli JSON alanları
 - PK/FK/UNIQUE/CHECK/NOT NULL constraint'leri
 - 5 view, 2 stored procedure, 2 kullanıcı tanımlı fonksiyon

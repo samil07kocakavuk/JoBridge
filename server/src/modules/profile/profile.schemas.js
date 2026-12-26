@@ -61,7 +61,8 @@ export const profileUpdateSchema = z.object({
       email: visibilityEnum.optional(),
       phone: visibilityEnum.optional(),
       address: visibilityEnum.optional(),
-      birthday: visibilityEnum.optional()
+      birthday: visibilityEnum.optional(),
+      noExperience: z.boolean().optional()
     })
     .optional()
 });

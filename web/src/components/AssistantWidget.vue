@@ -597,6 +597,9 @@ async function executePlan(message) {
     if (results.some(item => item.ok && ['update_academic_profile', 'import_works', 'remove_work'].includes(item.step.tool))) {
       window.dispatchEvent(new Event('academic-profile-updated'));
     }
+    if (results.some((item) => item.ok)) {
+      window.dispatchEvent(new Event('profile-updated'));
+    }
     if (results.some(item => item.ok && item.step.tool === 'toggle_academic_account')) {
       await auth.refreshMe().catch(() => null);
     }
@@ -688,6 +691,7 @@ async function applyProfileSuggestions(message) {
       await updateProfileSkills(merged.slice(0, 100));
     }
     message.data = { ...message.data, applied: true };
+    window.dispatchEvent(new Event('profile-updated'));
     messages.value.push({
       role: 'assistant',
       text: 'Öneriler profiline uygulandı. Profilini açıp kontrol etmek ister misin?',

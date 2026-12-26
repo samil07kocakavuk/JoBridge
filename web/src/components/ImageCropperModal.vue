@@ -15,6 +15,7 @@ const props = defineProps({
 });
 
 const fileInputRef = ref(null);
+const sliderId = `crop-slider-${Math.random().toString(36).slice(2, 8)}`;
 
 const previewUrl = computed(() => unref(props.cropper.cropPreviewUrl));
 const hasError = computed(() => unref(props.cropper.cropError));
@@ -100,7 +101,7 @@ const { t } = useLocale();
           <span
             class="crop-circle__resize"
             :title="t('ui.boyutu_ayarla_1kh0')"
-            @pointerdown="cropper.startCropResize"
+            @pointerdown.stop="cropper.startCropResize"
           ></span>
         </div>
       </div>
@@ -125,17 +126,20 @@ const { t } = useLocale();
     <div class="photo-editor__controls">
       <slot name="controls-top" :open-file-picker="openFilePicker"></slot>
 
-      <label v-if="previewUrl && !hasError" class="field">
-        <span class="field__label">{{ sliderLabel }}</span>
+      <div v-if="previewUrl && !hasError" class="field">
+        <label :for="sliderId" class="field__label">{{ sliderLabel }}</label>
         <input
+          :id="sliderId"
           type="range"
           class="crop-slider"
           :min="Math.min(64, maxSliderSize)"
           :max="maxSliderSize"
+          step="1"
           :value="Math.round(cropRect.size)"
           @input="cropper.onCropSliderInput"
+          @change="cropper.onCropSliderInput"
         />
-      </label>
+      </div>
 
       <slot name="controls-bottom" :open-file-picker="openFilePicker"></slot>
     </div>
@@ -217,18 +221,20 @@ const { t } = useLocale();
   position: absolute;
   right: 8%;
   bottom: 8%;
-  width: 16px;
-  height: 16px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid #ffffff;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
   cursor: nwse-resize;
+  touch-action: none;
 }
 
 .crop-circle--square .crop-circle__resize {
-  right: -7px;
-  bottom: -7px;
+  right: -5px;
+  bottom: -5px;
 }
 
 .photo-editor__empty {

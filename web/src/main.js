@@ -7,6 +7,7 @@ import App from './App.vue';
 import router from './router';
 import { slidingMenuDirective, initGlobalSlidingDropdowns } from './directives/slidingMenu';
 import { initGlobalAutoGrowTextareas } from './directives/autoGrow';
+import { initGlobalSelectInputFilters } from './directives/selectInputFilter';
 import { initTheme } from './composables/useTheme';
 import { initLocale } from './composables/useLocale';
 import { initTimezone } from './composables/useTimezone';
@@ -17,6 +18,7 @@ initLocale();
 initTimezone();
 initGlobalSlidingDropdowns();
 initGlobalAutoGrowTextareas();
+initGlobalSelectInputFilters();
 
 const app = createApp(App);
 app.directive('sliding-menu', slidingMenuDirective);

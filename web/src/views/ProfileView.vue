@@ -99,7 +99,14 @@ import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { useLocationCascade } from '../composables/useLocationCascade';
-import { DEGREE_OPTIONS, FIELD_OF_STUDY_OPTIONS, SCHOOL_OPTIONS } from '../data/education';
+import {
+  DEGREE_OPTIONS,
+  FIELD_OF_STUDY_OPTIONS,
+  HIGH_SCHOOL_GRADE_OPTIONS,
+  HIGH_SCHOOL_OPTIONS,
+  HIGH_SCHOOL_TRACK_OPTIONS,
+  SCHOOL_OPTIONS
+} from '../data/education';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -553,6 +560,8 @@ const eduForm = reactive({
   school: '',
   degree: '',
   fieldOfStudy: '',
+  highSchoolGrade: '',
+  highSchoolTrack: '',
   startMonth: '',
   startMonthNum: '',
   startYear: '',
@@ -630,85 +639,8 @@ function resetPhotoEditorState() {
   driveUrl.value = '';
 }
 
-const cardRefMap = {
-  identity: identityCardRef,
-  photo: identityCardRef,
-  address: addressCardRef,
-  contact: contactCardRef,
-  summary: summaryCardRef,
-  experience: experienceCardRef,
-  education: educationCardRef,
-  skills: skillsCardRef,
-  projects: projectsCardRef,
-  certificates: certificatesCardRef,
-  languages: languagesCardRef,
-  links: linksCardRef
-};
-
-async function runCardFlip(cardKeys, mutate) {
-  const keys = Array.isArray(cardKeys) ? cardKeys : [cardKeys];
-  const cardEls = [...new Set(keys.map((key) => cardRefMap[key]?.value).filter(Boolean))];
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!cardEls.length || reduceMotion) {
-    mutate();
-    return;
-  }
-
-  const snapshots = cardEls.map((cardEl) => {
-    const firstRects = new Map();
-    cardEl.querySelectorAll('[data-flip-id]').forEach((el) => {
-      firstRects.set(el.getAttribute('data-flip-id'), el.getBoundingClientRect());
-    });
-    return {
-      cardEl,
-      firstRects,
-      firstHeight: cardEl.getBoundingClientRect().height
-    };
-  });
-
+async function runCardFlip(_cardKeys, mutate) {
   mutate();
-  await nextTick();
-
-  for (const { cardEl, firstRects, firstHeight } of snapshots) {
-    const lastHeight = cardEl.getBoundingClientRect().height;
-    if (Math.abs(lastHeight - firstHeight) > 2) {
-      cardEl.animate(
-        [{ height: `${firstHeight}px` }, { height: `${lastHeight}px` }],
-        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
-    }
-
-    cardEl.querySelectorAll('[data-flip-id]').forEach((el) => {
-      const id = el.getAttribute('data-flip-id');
-      const first = firstRects.get(id);
-      if (!first) {
-        el.animate(
-          [
-            { opacity: 0, transform: 'translateY(6px)' },
-            { opacity: 1, transform: 'translateY(0)' }
-          ],
-          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-        );
-        return;
-      }
-      const last = el.getBoundingClientRect();
-      if (!last.width || !last.height) return;
-      const dx = first.left - last.left;
-      const dy = first.top - last.top;
-      const sx = first.width / last.width;
-      const sy = first.height / last.height;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.02 && Math.abs(sy - 1) < 0.02) {
-        return;
-      }
-      el.animate(
-        [
-          { transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-          { transformOrigin: 'top left', transform: 'translate(0px, 0px) scale(1, 1)' }
-        ],
-        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
-    });
-  }
 }
 
 function autoResizeAddress() {
@@ -845,7 +777,7 @@ const todoItems = computed(() => {
     {
       key: 'experience',
       label: 'Deneyim ekle',
-      done: (profile.value?.experiences?.length ?? 0) > 0,
+      done: (profile.value?.experiences?.length ?? 0) > 0 || Boolean(profile.value?.privacy?.noExperience),
       action: () => startAddExperience()
     },
     {
@@ -1234,31 +1166,6 @@ async function resetAllProfileData() {
   }
 }
 
-async function clearSkills() {
-  if (savingSkills.value) return;
-  const confirmed = await confirmDeleteAction(
-    'Tüm yetkinliklerini silmek istediğine emin misin?',
-    'Yetkinlikleri sil'
-  );
-  if (!confirmed) return;
-
-  savingSkills.value = true;
-  try {
-    profile.value = await updateProfileSkills([]);
-    skillsDraft.value = [];
-    if (editingCard.value === 'skills') {
-      await runCardFlip('skills', () => {
-        editingCard.value = '';
-      });
-    }
-    ElMessage.success('Yetkinlikler silindi');
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    savingSkills.value = false;
-  }
-}
-
 async function removeExperience(expId) {
   if (savingExperience.value) return;
   const exp = (profile.value?.experiences ?? []).find((item) => item.id === expId);
@@ -1367,6 +1274,12 @@ function formatExperienceLocation(exp) {
   return loc;
 }
 
+const isHighSchoolDegree = computed(() => eduForm.degree === 'Lise');
+const eduSchoolOptions = computed(() => (isHighSchoolDegree.value ? HIGH_SCHOOL_OPTIONS : SCHOOL_OPTIONS));
+const showHighSchoolTrack = computed(
+  () => isHighSchoolDegree.value && ['11. Sınıf', '12. Sınıf', 'Mezun'].includes(eduForm.highSchoolGrade)
+);
+
 function onEduGradeInput(event) {
   const cleaned = event.target.value.replace(/[^0-9.,/\s]/g, '').slice(0, 15);
   eduForm.grade = cleaned;
@@ -1379,6 +1292,8 @@ function resetEducationForm() {
   eduForm.school = '';
   eduForm.degree = '';
   eduForm.fieldOfStudy = '';
+  eduForm.highSchoolGrade = '';
+  eduForm.highSchoolTrack = '';
   eduForm.startMonth = '';
   eduForm.startMonthNum = '';
   eduForm.startYear = '';
@@ -1405,6 +1320,16 @@ function startEditEducation(edu) {
   eduForm.school = edu.school ?? '';
   eduForm.degree = edu.degree ?? '';
   eduForm.fieldOfStudy = edu.fieldOfStudy ?? '';
+  if (edu.degree === 'Lise') {
+    const parts = String(edu.fieldOfStudy ?? '').split('·').map((s) => s.trim()).filter(Boolean);
+    const gradeMatch = parts.find((p) => ['9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf', 'Mezun'].includes(p)) || '';
+    const trackMatch = parts.find((p) => p !== gradeMatch) || '';
+    eduForm.highSchoolGrade = gradeMatch;
+    eduForm.highSchoolTrack = trackMatch;
+  } else {
+    eduForm.highSchoolGrade = '';
+    eduForm.highSchoolTrack = '';
+  }
   eduForm.startMonth = edu.startMonth ?? '';
   const [sYear = '', sMonth = ''] = (edu.startMonth ?? '').split('-');
   eduForm.startYear = sYear;
@@ -1439,10 +1364,15 @@ async function saveEducation() {
   try {
     const startMonth = `${eduForm.startYear}-${eduForm.startMonthNum}`;
     const endMonth = eduForm.isCurrent ? '' : `${eduForm.endYear}-${eduForm.endMonthNum}`;
+    const fieldOfStudyValue = isHighSchoolDegree.value
+      ? [eduForm.highSchoolGrade, showHighSchoolTrack.value ? eduForm.highSchoolTrack : '']
+          .filter(Boolean)
+          .join(' · ')
+      : eduForm.fieldOfStudy?.trim() || '';
     const payload = {
       school: eduForm.school.trim(),
       degree: eduForm.degree,
-      fieldOfStudy: eduForm.fieldOfStudy?.trim() || '',
+      fieldOfStudy: fieldOfStudyValue,
       startMonth,
       endMonth,
       isCurrent: eduForm.isCurrent,
@@ -1636,12 +1566,16 @@ function onCardEnter(el) {
   const fromHeight = swapSavedHeights.get(host);
   swapSavedHeights.delete(host);
   if (fromHeight === undefined) return;
-  const toHeight = el.getBoundingClientRect().height;
-  if (Math.abs(toHeight - fromHeight) < 2) return;
+  host.style.height = 'auto';
+  const toHeight = host.getBoundingClientRect().height;
+  if (Math.abs(toHeight - fromHeight) < 2) {
+    host.style.height = '';
+    return;
+  }
   host.style.overflow = 'hidden';
   host.style.height = `${fromHeight}px`;
   void host.offsetHeight;
-  host.style.transition = 'height 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+  host.style.transition = 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)';
   host.style.height = `${toHeight}px`;
 }
 
@@ -1874,13 +1808,75 @@ const skillsDraft = ref([]);
 const skillInput = ref('');
 const savingSkills = ref(false);
 
-async function startEditingSkills() {
+async function removeSingleLink(kind, customIndex = -1) {
+  if (savingCard.value) return;
+  const label =
+    kind === 'github'
+      ? 'GitHub bağlantısını'
+      : kind === 'linkedin'
+        ? 'LinkedIn bağlantısını'
+        : `"${profile.value?.customLinks?.[customIndex]?.label || 'Özel'}" bağlantısını`;
+  const confirmed = await confirmDeleteAction(`${label} silmek istediğine emin misin?`, 'Bağlantıyı sil');
+  if (!confirmed) return;
+
+  savingCard.value = 'links';
+  try {
+    const payload = {};
+    if (kind === 'github') {
+      payload.githubUrl = '';
+    } else if (kind === 'linkedin') {
+      payload.linkedinUrl = '';
+    } else {
+      payload.customLinks = (profile.value?.customLinks ?? [])
+        .filter((_, idx) => idx !== customIndex)
+        .map((item) => ({ label: item.label, url: item.url }));
+    }
+    profile.value = await updateProfile(payload);
+    fillForm(profile.value);
+    ElMessage.success('Bağlantı silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingCard.value = '';
+  }
+}
+
+async function startEditingSkills(focusSkill = '') {
   skillsDraft.value = [...(profile.value?.skills ?? [])];
-  skillInput.value = '';
+  skillInput.value = focusSkill;
   const prev = editingCard.value;
   await runCardFlip([prev, 'skills'], () => {
     editingCard.value = 'skills';
   });
+}
+
+async function startEditSingleSkill(index) {
+  const current = [...(profile.value?.skills ?? [])];
+  const targetSkill = current[index] ?? '';
+  skillsDraft.value = current.filter((_, i) => i !== index);
+  skillInput.value = targetSkill;
+  const prev = editingCard.value;
+  await runCardFlip([prev, 'skills'], () => {
+    editingCard.value = 'skills';
+  });
+}
+
+async function removeSingleSkill(index) {
+  if (savingSkills.value) return;
+  const current = [...(profile.value?.skills ?? [])];
+  const targetSkill = current[index];
+  if (!targetSkill) return;
+  const confirmed = await confirmDeleteAction(`"${targetSkill}" yetkinliğini silmek istediğine emin misin?`, 'Yetkinliği sil');
+  if (!confirmed) return;
+  savingSkills.value = true;
+  try {
+    profile.value = await updateProfileSkills(current.filter((_, i) => i !== index));
+    ElMessage.success('Yetkinlik silindi');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingSkills.value = false;
+  }
 }
 
 function addSkillDraft() {
@@ -2164,6 +2160,54 @@ const LANGUAGE_PROFICIENCY_LABELS = {
   intermediate: 'Orta',
   beginner: 'Başlangıç'
 };
+const COMMON_LANGUAGE_OPTIONS = [
+  { label: 'Türkçe', flag: 'tr' },
+  { label: 'İngilizce', flag: 'gb' },
+  { label: 'Almanca', flag: 'de' },
+  { label: 'Fransızca', flag: 'fr' },
+  { label: 'İspanyolca', flag: 'es' },
+  { label: 'Arapça', flag: 'sa' },
+  { label: 'Rusça', flag: 'ru' },
+  { label: 'İtalyanca', flag: 'it' },
+  { label: 'Japonca', flag: 'jp' },
+  { label: 'Çince', flag: 'cn' },
+  { label: 'Korece', flag: 'kr' },
+  { label: 'Portekizce', flag: 'pt' },
+  { label: 'Hollandaca', flag: 'nl' },
+  { label: 'Lehçe', flag: 'pl' },
+  { label: 'Farsça', flag: 'ir' },
+  { label: 'Azerbaycanca', flag: 'az' }
+];
+
+function getLanguageFlag(name) {
+  const key = String(name ?? '').trim().toLocaleLowerCase('tr-TR');
+  return COMMON_LANGUAGE_OPTIONS.find((item) => item.label.toLocaleLowerCase('tr-TR') === key)?.flag || '';
+}
+const savingNoExperience = ref(false);
+const hasNoExperienceFlag = computed(() => Boolean(profile.value?.privacy?.noExperience));
+
+async function toggleNoExperience(nextValue) {
+  if (savingNoExperience.value) return;
+  savingNoExperience.value = true;
+  try {
+    profile.value = await updateProfile({
+      privacy: {
+        ...(profile.value?.privacy ?? {}),
+        noExperience: Boolean(nextValue)
+      }
+    });
+    if (nextValue && editingCard.value === 'experience') {
+      await runCardFlip('experience', () => {
+        editingCard.value = '';
+      });
+    }
+    ElMessage.success(nextValue ? 'Deneyimim yok olarak işaretlendi' : 'Deneyimim yok işareti kaldırıldı');
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    savingNoExperience.value = false;
+  }
+}
 const editingLanguageId = ref('');
 const savingLanguage = ref(false);
 const langForm = reactive({
@@ -2242,9 +2286,51 @@ async function removeLanguage(langId) {
   }
 }
 
-onMounted(load);
+async function handleProfileUpdated() {
+  if (!auth.isAuthenticated) return;
+  try {
+    const fresh = await getProfile();
+    profile.value = fresh;
+    fillForm(fresh);
+  } catch {
+    // Ignore transient refresh errors triggered by background assistant updates
+  }
+}
+
+function handleOutsidePointerDown(event) {
+  if (!editingCard.value) return;
+  if (
+    savingCard.value ||
+    savingExperience.value ||
+    savingEducation.value ||
+    savingSkills.value ||
+    savingProject.value ||
+    savingCertificate.value ||
+    savingLanguage.value ||
+    photoUploading.value
+  ) {
+    return;
+  }
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest('.identity-hero--editing') ||
+    target.closest('.el-popper, .el-select-dropdown, .el-picker-panel, .el-dialog, .el-overlay, .el-message-box, .assistant-widget, .assistant')
+  ) {
+    return;
+  }
+  cancelEditing();
+}
+
+onMounted(() => {
+  load();
+  window.addEventListener('profile-updated', handleProfileUpdated);
+  document.addEventListener('pointerdown', handleOutsidePointerDown);
+});
 
 onBeforeUnmount(() => {
+  window.removeEventListener('profile-updated', handleProfileUpdated);
+  document.removeEventListener('pointerdown', handleOutsidePointerDown);
   if (focusTimer) {
     window.clearTimeout(focusTimer);
     focusTimer = null;
@@ -2443,6 +2529,19 @@ onBeforeUnmount(() => {
                         <p v-if="academic || profile?.headline" class="identity-hero__headline">{{ academic ? 'Akademik özgeçmiş' : profile.headline }}</p>
                       </template>
                     </div>
+                    <button
+                      v-if="editingCard !== 'identity'"
+                      type="button"
+                      class="panel__edit-btn identity-hero__edit--inline"
+                      aria-label="Profili düzenle"
+                      title="Profili düzenle"
+                      @click="startEditing('identity')"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
                     <div v-if="editingCard !== 'identity'" class="identity-hero__cv-actions">
                       <button
                         type="button"
@@ -2451,14 +2550,6 @@ onBeforeUnmount(() => {
                         @click="toggleCvPreview"
                       >
                         {{ cvPreviewOpen ? 'Önizlemeyi Kapat' : 'CV Görüntüle' }}
-                      </button>
-                      <button
-                        v-if="editingCard !== 'identity'"
-                        type="button"
-                        class="btn btn--sm btn--ghost"
-                        @click="startEditing('identity')"
-                      >
-                        Profili düzenle
                       </button>
                       <button
                         type="button"
@@ -2470,19 +2561,6 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                   </div>
-                  <button
-                    v-if="editingCard !== 'identity'"
-                    type="button"
-                    class="panel__edit-btn identity-hero__edit"
-                    aria-label="Profili düzenle"
-                    title="Profili düzenle"
-                    @click="startEditing('identity')"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
                 </div>
 
                 <template v-if="editingCard === 'identity'">
@@ -3018,6 +3096,7 @@ onBeforeUnmount(() => {
                 <div class="birthday-grid">
                   <el-select-v2
                     v-model="form.birthDay"
+                    class="select-digits-only"
                     :options="birthDayOptions"
                     filterable
                     clearable
@@ -3027,6 +3106,7 @@ onBeforeUnmount(() => {
                   />
                   <el-select-v2
                     v-model="form.birthMonth"
+                    class="select-letters-only"
                     :options="monthOptions"
                     filterable
                     clearable
@@ -3037,6 +3117,7 @@ onBeforeUnmount(() => {
                   />
                   <el-select-v2
                     v-model="form.birthYear"
+                    class="select-digits-only"
                     :options="birthYearOptions"
                     filterable
                     clearable
@@ -3159,11 +3240,13 @@ onBeforeUnmount(() => {
                     style="width: 100%"
                   />
                 </div>
+                <div v-if="expForm.locationType !== 'remote'" class="field" aria-hidden="true"></div>
                 <div class="field">
                   <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                   <div class="month-year-grid">
                     <el-select-v2
                       v-model="expForm.startMonthNum"
+                      class="select-letters-only"
                       :options="monthOptions"
                       filterable
                       clearable
@@ -3173,6 +3256,7 @@ onBeforeUnmount(() => {
                     />
                     <el-select-v2
                       v-model="expForm.startYear"
+                      class="select-digits-only"
                       :options="experienceYearOptions"
                       filterable
                       clearable
@@ -3190,6 +3274,7 @@ onBeforeUnmount(() => {
                         <div class="month-year-grid">
                           <el-select-v2
                             v-model="expForm.endMonthNum"
+                            class="select-letters-only"
                             :options="monthOptions"
                             filterable
                             clearable
@@ -3199,6 +3284,7 @@ onBeforeUnmount(() => {
                           />
                           <el-select-v2
                             v-model="expForm.endYear"
+                            class="select-digits-only"
                             :options="experienceYearOptions"
                             filterable
                             clearable
@@ -3238,15 +3324,17 @@ onBeforeUnmount(() => {
                 >
                   {{ t('ui.sil_1s52') }}
                 </button>
-                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button
+                  v-else-if="!hasExperiences"
                   type="button"
                   class="btn btn--sm btn--ghost"
-                  :disabled="savingExperience"
-                  @click="saveExperience(true)"
+                  style="margin-right: auto"
+                  :disabled="savingNoExperience"
+                  @click="toggleNoExperience(!hasNoExperienceFlag)"
                 >
-                  Kaydet ve yeni ekle
+                  {{ hasNoExperienceFlag ? 'Deneyimim yok işaretini kaldır' : 'Deneyimim yok' }}
                 </button>
+                <button type="button" class="btn btn--sm btn--ghost" @click="cancelEditing">{{ t('account.cancel') }}</button>
                 <button type="submit" class="btn btn--sm btn--accent" :disabled="savingExperience">
                   {{ savingExperience ? 'Kaydediliyor…' : 'Kaydet' }}
                 </button>
@@ -3364,7 +3452,11 @@ onBeforeUnmount(() => {
               @keydown.space.prevent="startAddExperience"
             >
               <p class="muted small" style="margin: 0">
-                Çalıştığın pozisyonları, şirketleri ve sorumluluklarını ekleyerek kariyer geçmişini paylaş.
+                {{
+                  hasNoExperienceFlag
+                    ? 'Henüz iş deneyimim yok olarak işaretlendi. İstediğin zaman deneyim ekleyebilirsin.'
+                    : 'Çalıştığın pozisyonları, şirketleri ve sorumluluklarını ekleyerek kariyer geçmişini paylaş.'
+                }}
               </p>
             </div>
             </Transition>
@@ -3415,19 +3507,6 @@ onBeforeUnmount(() => {
                 <form v-if="editingCard === 'education'" key="edu-edit" class="stack editing-form" @submit.prevent="saveEducation">
                 <div class="field-grid">
                   <div class="field">
-                    <span class="field__label">{{ t('ui.okul_universite_1dkg') }}</span>
-                    <el-select-v2
-                      v-model="eduForm.school"
-                      :options="SCHOOL_OPTIONS"
-                      filterable
-                      allow-create
-                      clearable
-                      :placeholder="t('ui.okul_veya_universite_secin_r91n')"
-                      no-match-text="Sonuç bulunamadı"
-                      style="width: 100%"
-                    />
-                  </div>
-                  <div class="field">
                     <span class="field__label">{{ t('ui.derece_xsog') }}</span>
                     <el-select-v2
                       v-model="eduForm.degree"
@@ -3440,6 +3519,47 @@ onBeforeUnmount(() => {
                     />
                   </div>
                   <div class="field">
+                    <span class="field__label">{{ isHighSchoolDegree ? 'Okul / Lise' : t('ui.okul_universite_1dkg') }}</span>
+                    <el-select-v2
+                      v-model="eduForm.school"
+                      :options="eduSchoolOptions"
+                      filterable
+                      allow-create
+                      clearable
+                      :disabled="!eduForm.degree"
+                      :placeholder="!eduForm.degree ? 'Önce derece seçin' : isHighSchoolDegree ? 'Lise seçin veya yazın…' : t('ui.okul_veya_universite_secin_r91n')"
+                      no-match-text="Sonuç bulunamadı"
+                      style="width: 100%"
+                    />
+                  </div>
+                  <template v-if="isHighSchoolDegree">
+                    <div class="field">
+                      <span class="field__label">Sınıf</span>
+                      <el-select-v2
+                        v-model="eduForm.highSchoolGrade"
+                        :options="HIGH_SCHOOL_GRADE_OPTIONS"
+                        filterable
+                        clearable
+                        placeholder="Sınıf seçin"
+                        no-match-text="Sonuç bulunamadı"
+                        style="width: 100%"
+                      />
+                    </div>
+                    <div v-if="showHighSchoolTrack" class="field">
+                      <span class="field__label">Alan</span>
+                      <el-select-v2
+                        v-model="eduForm.highSchoolTrack"
+                        :options="HIGH_SCHOOL_TRACK_OPTIONS"
+                        filterable
+                        allow-create
+                        clearable
+                        placeholder="Alan seçin"
+                        no-match-text="Sonuç bulunamadı"
+                        style="width: 100%"
+                      />
+                    </div>
+                  </template>
+                  <div v-else class="field">
                     <span class="field__label">{{ t('ui.bolum_alan_gjuc') }}</span>
                     <el-select-v2
                       v-model="eduForm.fieldOfStudy"
@@ -3459,15 +3579,19 @@ onBeforeUnmount(() => {
                       class="input"
                       inputmode="decimal"
                       maxlength="15"
-                      placeholder="Örn. 3.45 / 4.00"
+                      :placeholder="isHighSchoolDegree ? 'Örn. 88.50 / 100' : 'Örn. 3.45 / 4.00'"
                       @input="onEduGradeInput"
                     />
                   </label>
+                </div>
+
+                <div class="field-grid">
                   <div class="field">
                     <span class="field__label">{{ t('ui.baslangic_1ow7') }}</span>
                     <div class="month-year-grid">
                       <el-select-v2
                         v-model="eduForm.startMonthNum"
+                        class="select-letters-only"
                         :options="monthOptions"
                         filterable
                         clearable
@@ -3477,6 +3601,7 @@ onBeforeUnmount(() => {
                       />
                       <el-select-v2
                         v-model="eduForm.startYear"
+                        class="select-digits-only"
                         :options="educationYearOptions"
                         filterable
                         clearable
@@ -3494,6 +3619,7 @@ onBeforeUnmount(() => {
                           <div class="month-year-grid">
                             <el-select-v2
                               v-model="eduForm.endMonthNum"
+                              class="select-letters-only"
                               :options="monthOptions"
                               filterable
                               clearable
@@ -3503,6 +3629,7 @@ onBeforeUnmount(() => {
                             />
                             <el-select-v2
                               v-model="eduForm.endYear"
+                              class="select-digits-only"
                               :options="educationYearOptions"
                               filterable
                               clearable
@@ -3630,12 +3757,12 @@ onBeforeUnmount(() => {
             </svg>
           </button>
           <button
-            v-else-if="!profile?.skills?.length"
+            v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
             aria-label="Yetkinlik ekle"
             title="Yetkinlik ekle"
-            @click="startEditingSkills"
+            @click="startEditingSkills()"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 5v14" />
@@ -3655,7 +3782,7 @@ onBeforeUnmount(() => {
                 @enter-cancelled="clearCardHostHeight"
               >
                 <form v-if="editingCard === 'skills'" key="skills-edit" class="stack editing-form" @submit.prevent="saveSkills">
-                  <div style="display: flex; gap: 8px">
+                  <div style="display: flex; gap: 8px; align-items: center">
                     <input
                       v-model="skillInput"
                       class="input"
@@ -3663,7 +3790,19 @@ onBeforeUnmount(() => {
                       placeholder="Örn: Node.js, Vue.js, SQL"
                       @keydown.enter.prevent="addSkillDraft"
                     />
-                    <button type="button" class="btn btn--sm" @click="addSkillDraft">Ekle</button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      style="flex-shrink: 0"
+                      aria-label="Yetkinlik ekle"
+                      title="Yetkinlik ekle"
+                      @click="addSkillDraft"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14" />
+                        <path d="M5 12h14" />
+                      </svg>
+                    </button>
                   </div>
                   <div v-if="skillsDraft.length" class="skills">
                     <span v-for="(skill, idx) in skillsDraft" :key="skill" class="skill">
@@ -3679,50 +3818,59 @@ onBeforeUnmount(() => {
                   </div>
                 </form>
                 <div
-                  v-else
-                  key="skills-view"
-                  class="section-box"
-                  :class="{ 'section-box--clickable': !profile?.skills?.length, 'section-box--has-actions': Boolean(profile?.skills?.length) }"
-                  :role="!profile?.skills?.length ? 'button' : undefined"
-                  :tabindex="!profile?.skills?.length ? 0 : undefined"
-                  @click="!profile?.skills?.length && startEditingSkills()"
-                  @keydown.enter.prevent="!profile?.skills?.length && startEditingSkills()"
-                  @keydown.space.prevent="!profile?.skills?.length && startEditingSkills()"
+                  v-else-if="profile?.skills?.length"
+                  key="skills-list"
+                  class="section-box exp-list exp-list--langs"
                 >
-                  <div v-if="profile?.skills?.length" class="section-box__actions">
-                    <button
-                      type="button"
-                      class="panel__edit-btn"
-                      aria-label="Yetkinlikleri düzenle"
-                      title="Yetkinlikleri düzenle"
-                      @click="startEditingSkills"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 20h9" />
-                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="panel__edit-btn panel__edit-btn--danger"
-                      aria-label="Yetkinlikleri sil"
-                      title="Yetkinlikleri sil"
-                      :disabled="savingSkills"
-                      @click="clearSkills"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M3 6h18" />
-                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                        <line x1="10" y1="11" x2="10" y2="17" />
-                        <line x1="14" y1="11" x2="14" y2="17" />
-                      </svg>
-                    </button>
-                  </div>
-                  <div v-if="profile?.skills?.length" class="skills">
-                    <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
-                  </div>
-                  <p v-else class="muted small" style="margin: 0">
+                  <article v-for="(skill, idx) in profile.skills" :key="skill" class="exp-item exp-item--row">
+                    <div class="exp-item__body">
+                      <div class="exp-item__top">
+                        <h3 class="exp-item__title">{{ skill }}</h3>
+                      </div>
+                    </div>
+                    <div class="exp-item__actions">
+                      <button
+                        type="button"
+                        class="panel__edit-btn"
+                        aria-label="Yetkinliği düzenle"
+                        title="Yetkinliği düzenle"
+                        @click="startEditSingleSkill(idx)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="panel__edit-btn panel__edit-btn--danger"
+                        aria-label="Yetkinliği sil"
+                        title="Yetkinliği sil"
+                        :disabled="savingSkills"
+                        @click="removeSingleSkill(idx)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          <line x1="10" y1="11" x2="10" y2="17" />
+                          <line x1="14" y1="11" x2="14" y2="17" />
+                        </svg>
+                      </button>
+                    </div>
+                  </article>
+                </div>
+                <div
+                  v-else
+                  key="skills-empty"
+                  class="section-box section-box--clickable"
+                  role="button"
+                  tabindex="0"
+                  @click="startEditingSkills()"
+                  @keydown.enter.prevent="startEditingSkills()"
+                  @keydown.space.prevent="startEditingSkills()"
+                >
+                  <p class="muted small" style="margin: 0">
                     Bildiğin teknolojileri, araçları ve güçlü olduğun alanları etiket olarak ekle.
                   </p>
                 </div>
@@ -3786,6 +3934,7 @@ onBeforeUnmount(() => {
                     <div class="month-year-grid">
                       <el-select-v2
                         v-model="projectForm.startMonthNum"
+                        class="select-letters-only"
                         :options="monthOptions"
                         filterable
                         clearable
@@ -3795,6 +3944,7 @@ onBeforeUnmount(() => {
                       />
                       <el-select-v2
                         v-model="projectForm.startYear"
+                        class="select-digits-only"
                         :options="experienceYearOptions"
                         filterable
                         clearable
@@ -3812,6 +3962,7 @@ onBeforeUnmount(() => {
                           <div class="month-year-grid">
                             <el-select-v2
                               v-model="projectForm.endMonthNum"
+                              class="select-letters-only"
                               :options="monthOptions"
                               filterable
                               clearable
@@ -3821,6 +3972,7 @@ onBeforeUnmount(() => {
                             />
                             <el-select-v2
                               v-model="projectForm.endYear"
+                              class="select-digits-only"
                               :options="experienceYearOptions"
                               filterable
                               clearable
@@ -3984,6 +4136,7 @@ onBeforeUnmount(() => {
                     <div class="month-year-grid">
                       <el-select-v2
                         v-model="certForm.issueMonthNum"
+                        class="select-letters-only"
                         :options="monthOptions"
                         filterable
                         clearable
@@ -3993,6 +4146,7 @@ onBeforeUnmount(() => {
                       />
                       <el-select-v2
                         v-model="certForm.issueYear"
+                        class="select-digits-only"
                         :options="experienceYearOptions"
                         filterable
                         clearable
@@ -4143,10 +4297,38 @@ onBeforeUnmount(() => {
               >
               <form v-if="editingCard === 'languages'" key="langs-edit" class="stack editing-form" @submit.prevent="saveLanguage">
                 <div class="field-grid">
-                  <label class="field">
+                  <div class="field">
                     <span class="field__label">Dil</span>
-                    <input v-model="langForm.language" class="input" maxlength="100" placeholder="İngilizce" required />
-                  </label>
+                    <el-select
+                      v-model="langForm.language"
+                      class="lang-select"
+                      filterable
+                      allow-create
+                      default-first-option
+                      clearable
+                      placeholder="Dil seçin veya yazın…"
+                      no-match-text="Yazdığınız dili eklemek için seçin"
+                      style="width: 100%"
+                    >
+                      <template v-if="getLanguageFlag(langForm.language)" #prefix>
+                        <span
+                          :class="['fi', `fi-${getLanguageFlag(langForm.language)}`, 'lang-flag']"
+                          aria-hidden="true"
+                        ></span>
+                      </template>
+                      <el-option
+                        v-for="langOption in COMMON_LANGUAGE_OPTIONS"
+                        :key="langOption.label"
+                        :label="langOption.label"
+                        :value="langOption.label"
+                      >
+                        <span class="lang-option">
+                          <span :class="['fi', `fi-${langOption.flag}`, 'lang-flag']" aria-hidden="true"></span>
+                          <span>{{ langOption.label }}</span>
+                        </span>
+                      </el-option>
+                    </el-select>
+                  </div>
                   <div class="field">
                     <span class="field__label">Seviye</span>
                     <SlidingSelect v-model="langForm.proficiency" :options="proficiencySelectOptions" aria-label="Seviye" />
@@ -4173,7 +4355,14 @@ onBeforeUnmount(() => {
                 <article v-for="lang in profile.languages" :key="lang.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
                     <div class="exp-item__top">
-                      <h3 class="exp-item__title">{{ lang.language }}</h3>
+                      <h3 class="exp-item__title lang-option">
+                        <span
+                          v-if="getLanguageFlag(lang.language)"
+                          :class="['fi', `fi-${getLanguageFlag(lang.language)}`, 'lang-flag']"
+                          aria-hidden="true"
+                        ></span>
+                        <span>{{ lang.language }}</span>
+                      </h3>
                       <span class="exp-item__dates">{{ LANGUAGE_PROFICIENCY_LABELS[lang.proficiency] ?? lang.proficiency }}</span>
                     </div>
                   </div>
@@ -4244,7 +4433,7 @@ onBeforeUnmount(() => {
             </svg>
           </button>
           <button
-            v-else-if="!hasLinksInfo"
+            v-else
             type="button"
             class="panel__edit-btn identity-hero__edit"
             :aria-label="t('ui.baglanti_ekle_f87t')"
@@ -4268,72 +4457,150 @@ onBeforeUnmount(() => {
             >
             <div v-if="editingCard !== 'links'" key="links-view" class="links-hero__view">
               <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
-              <div
-                class="section-box"
-                :class="{ 'section-box--clickable': !hasLinksInfo, 'section-box--has-actions': hasLinksInfo }"
-                :role="!hasLinksInfo ? 'button' : undefined"
-                :tabindex="!hasLinksInfo ? 0 : undefined"
-                @click="!hasLinksInfo && startEditing('links')"
-                @keydown.enter.prevent="!hasLinksInfo && startEditing('links')"
-                @keydown.space.prevent="!hasLinksInfo && startEditing('links')"
-              >
-                <div v-if="hasLinksInfo" class="section-box__actions">
-                  <button
-                    type="button"
-                    class="panel__edit-btn"
-                    :aria-label="t('ui.baglantilari_duzenle_68li')"
-                    :title="t('ui.baglantilari_duzenle_68li')"
-                    @click="startEditing('links')"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="panel__edit-btn panel__edit-btn--danger"
-                    aria-label="Bağlantıları sil"
-                    title="Bağlantıları sil"
-                    :disabled="savingCard === 'links'"
-                    @click="clearCard('links', 'Bağlantı bilgilerini')"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                      <line x1="10" y1="11" x2="10" y2="17" />
-                      <line x1="14" y1="11" x2="14" y2="17" />
-                    </svg>
-                  </button>
-                </div>
-                <dl v-if="hasLinksInfo" class="profile-kv-grid">
-                  <div v-if="profile?.githubUrl" data-flip-id="lnk-gh" class="profile-kv">
-                    <dt>GitHub</dt>
-                    <dd>
+              <div v-if="hasLinksInfo" class="section-box exp-list exp-list--langs">
+                <article v-if="profile?.githubUrl" data-flip-id="lnk-gh" class="exp-item exp-item--row">
+                  <div class="exp-item__body">
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">GitHub</h3>
+                    </div>
+                    <p class="exp-item__meta" style="margin: 2px 0 0; word-break: break-all;">
                       <a :href="profile.githubUrl" target="_blank" rel="noopener noreferrer" class="text-link">
                         {{ profile.githubUrl }}
                       </a>
-                    </dd>
+                    </p>
                   </div>
-                  <div v-if="profile?.linkedinUrl" data-flip-id="lnk-li" class="profile-kv">
-                    <dt>LinkedIn</dt>
-                    <dd>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="GitHub bağlantısını düzenle"
+                      title="GitHub bağlantısını düzenle"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="GitHub bağlantısını sil"
+                      title="GitHub bağlantısını sil"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleLink('github')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+
+                <article v-if="profile?.linkedinUrl" data-flip-id="lnk-li" class="exp-item exp-item--row">
+                  <div class="exp-item__body">
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">LinkedIn</h3>
+                    </div>
+                    <p class="exp-item__meta" style="margin: 2px 0 0; word-break: break-all;">
                       <a :href="profile.linkedinUrl" target="_blank" rel="noopener noreferrer" class="text-link">
                         {{ profile.linkedinUrl }}
                       </a>
-                    </dd>
+                    </p>
                   </div>
-                  <div v-for="(item, idx) in (profile?.customLinks ?? [])" :key="`${item.label}-${idx}`" class="profile-kv">
-                    <dt>{{ item.label }}</dt>
-                    <dd>
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="LinkedIn bağlantısını düzenle"
+                      title="LinkedIn bağlantısını düzenle"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="LinkedIn bağlantısını sil"
+                      title="LinkedIn bağlantısını sil"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleLink('linkedin')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+
+                <article
+                  v-for="(item, idx) in (profile?.customLinks ?? [])"
+                  :key="`${item.label}-${idx}`"
+                  class="exp-item exp-item--row"
+                >
+                  <div class="exp-item__body">
+                    <div class="exp-item__top">
+                      <h3 class="exp-item__title">{{ item.label }}</h3>
+                    </div>
+                    <p class="exp-item__meta" style="margin: 2px 0 0; word-break: break-all;">
                       <a :href="item.url" target="_blank" rel="noopener noreferrer" class="text-link">
                         {{ item.url }}
                       </a>
-                    </dd>
+                    </p>
                   </div>
-                </dl>
-                <p v-else class="muted small" style="margin: 0">
+                  <div class="exp-item__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      :aria-label="`${item.label} bağlantısını düzenle`"
+                      :title="`${item.label} bağlantısını düzenle`"
+                      @click="startEditing('links')"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      :aria-label="`${item.label} bağlantısını sil`"
+                      :title="`${item.label} bağlantısını sil`"
+                      :disabled="savingCard === 'links'"
+                      @click="removeSingleLink('custom', idx)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                </article>
+              </div>
+              <div
+                v-else
+                class="section-box section-box--clickable"
+                role="button"
+                tabindex="0"
+                @click="startEditing('links')"
+                @keydown.enter.prevent="startEditing('links')"
+                @keydown.space.prevent="startEditing('links')"
+              >
+                <p class="muted small" style="margin: 0">
                   GitHub, LinkedIn, portfolyo veya diğer profil bağlantılarını tek yerde topla.
                 </p>
               </div>

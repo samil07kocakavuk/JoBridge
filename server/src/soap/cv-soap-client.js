@@ -5,7 +5,10 @@ let clientPromise;
 
 export function getSoapClient() {
   if (!clientPromise) {
-    clientPromise = soap.createClientAsync(`${config.soap.url}?wsdl`);
+    clientPromise = soap.createClientAsync(`${config.soap.url}?wsdl`).catch((error) => {
+      clientPromise = null;
+      throw error;
+    });
   }
   return clientPromise;
 }

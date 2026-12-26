@@ -256,8 +256,8 @@ def main():
              1.15, 3.45, 11.2, 0.5, size=18, color=LIGHT_TEXT)
     add_text(slide, "6 Katmanlı SOA · SOAP · gRPC · Node.js/Vue.js · Jooble REST",
              1.15, 4.25, 11.2, 0.4, size=14, color=BLUE)
-    add_text(slide, "Ekip: [İsimler]  |  Aralık 2026",
-             1.15, 6.55, 11.2, 0.35, size=12, color=LIGHT_TEXT)
+    add_text(slide, "İsmail Şamil Kocakavuk · Engin Kılıç · Mehmet Emir Ersoy · Ahmet Can Yıldız · Emre Durmuş  |  Aralık 2026",
+             1.15, 6.55, 11.2, 0.35, size=11, color=LIGHT_TEXT)
     add_notes(slide, "Proje: Akıllı Şehir Yetenek & Otonom İstihdam Platformu. 5 resmi SOA isteri ve 6 katmanlı mimari.")
 
     # 2 — Problem
@@ -282,8 +282,8 @@ def main():
     slide = content_slide(prs, "Özgün Değer", "Ürünü farklı kılan dört şey", 3)
     value_cards = [
         ("Canlı ilan havuzu", "Jooble REST ile Türkiye ilanları; canlı test: 53 sonuç / 20 import."),
-        ("CV ↔ ilan eşleştirme", "CV ve ilan gereksinimlerini semantik/anahtar kelime skoruyla eşleştirme (planlı)."),
-        ("Doğrulanmış yetenek", "İlan + CV kesişimine özel teknik test ve doğrulanmış skor (planlı)."),
+        ("CV ↔ ilan eşleştirme", "CV ve ilan gereksinimlerini yetkinlik ve deneyim bazlı skorla eşleştirme."),
+        ("Doğrulanmış yetenek", "İlan + CV kesişimine özel AI destekli teknik test ve gRPC ile puanlama."),
         ("Çok protokollü SOA", "REST + SOAP + gRPC aynı üründe; servis kompozisyonu Node katmanında."),
     ]
     positions = [(0.6, 1.85), (6.82, 1.85), (0.6, 4.12), (6.82, 4.12)]
@@ -298,16 +298,16 @@ def main():
     slide = content_slide(prs, "Resmi İsterler → Çözüm", "Slaytlardaki 5 proje isteri", 4)
     data = [
         ["Resmi ister", "Projede karşılığı", "Durum"],
-        ["6 katmanlı SOA tasarımı", "docs/soa-mimari.md + 6 katman diyagramı", "Tamam"],
+        ["6 katmanlı SOA tasarımı", "docs/soa-ders-uyumu.md + 6 katmanlı mimari", "Tamam"],
         ["SOAP iletişim", "CvService WSDL: GetCvSummary, ValidateCv", "Tamam"],
-        ["gRPC iletişim", "CvAnalysisService/AnalyzeCv", "Tamam"],
-        ["Node.js/Vue.js API", "Node/Express REST + Vue 3 SPA", "Tamam"],
-        ["En az 1 hazır API", "Jooble REST (canlı)", "Tamam"],
+        ["gRPC iletişim", "CvAnalysisService.AnalyzeCv & TechnicalTestService.EvaluateTest", "Tamam"],
+        ["Node.js/Vue.js API", "Node/Express REST (17 modül) + Vue 3 SPA", "Tamam"],
+        ["En az 1 hazır API", "6 dış API (Jooble, Lever, Gemini, Google Meet, Nature RSS, Brevo)", "Tamam"],
     ]
     add_table(slide, data, 0.6, 1.8, 12.1, [3.4, 7.3, 1.4], row_height=0.55, font_size=12)
     add_text(slide, "Proje ağırlığı %20 · 5/5 ister karşılanıyor", 0.6, 5.35, 12.1, 0.4,
              size=17, bold=True, color=GREEN)
-    add_text(slide, "Kaynak: YZM 3219 proje isterleri; final sunumları 21.12 / 28.12.2026 (teyit et).",
+    add_text(slide, "Kaynak: YZM 3219 proje isterleri (SOA1.pdf s.8).",
              0.6, 5.9, 12.1, 0.35, size=11, color=GRAY)
     add_notes(slide, "5 resmi isterin tamamı karşılanıyor. Proje notun %20'si.")
 
@@ -316,10 +316,10 @@ def main():
     layers = [
         ("1 · Business Domain", "İstihdam ekosistemi · aday · işveren · şehir · yetkinlik", LIGHT_BLUE),
         ("2 · Business Process", "CV · ilan · eşleştirme · başvuru · test · mülakat", LIGHT_GREEN),
-        ("3 · Business Service", "CV · Job · Matching · Test · Chat · Interview", LIGHT_BLUE),
-        ("4 · Infrastructure Services", "JWT · SOAP · gRPC · Jooble adapter · health/log · Vue", LIGHT_GREEN),
-        ("5 · Component Realization", "Node/Express · Vue · SQL · LLM adapter", LIGHT_BLUE),
-        ("6 · Operational Systems", "MySQL · Jooble · Google Meet · dosya deposu", LIGHT_GREEN),
+        ("3 · Business Service", "17 modül: CV · Job · Matching · Tests · Meet · Messages · Research · AI", LIGHT_BLUE),
+        ("4 · Infrastructure Services", "JWT/RBAC · SOAP · gRPC · SSE · AES-256-GCM · Gemini · SMTP", LIGHT_GREEN),
+        ("5 · Component Realization", "Node/Express · Vue 3 · MySQL repos · PDF/DOCX parser · AI tools", LIGHT_BLUE),
+        ("6 · Operational Systems", "MySQL 8.4 (40 tablo) · Jooble · Lever · Gemini · Google Meet · Nature RSS", LIGHT_GREEN),
     ]
     for index, (title, subtitle, fill) in enumerate(layers):
         top = 1.82 + index * 0.84
@@ -350,7 +350,7 @@ def main():
         ("Jooble ingest", "Canlı", GREEN),
         ("Eşleştirme", "Tamam", GREEN),
         ("Başvuru", "Tamam", GREEN),
-        ("Test/Mülakat", "Planlı", GRAY),
+        ("Test/Mülakat", "Tamam", GREEN),
     ]
     box_width = 1.42
     gap = 0.13
@@ -365,7 +365,7 @@ def main():
             add_text(slide, "→", left + box_width + 0.01, 2.85, 0.12, 0.3,
                      size=14, color=GRAY, align=PP_ALIGN.CENTER)
 
-    add_text(slide, "CV, ilan, eşleştirme ve başvuru çalışıyor; test/mülakat planlı.",
+    add_text(slide, "CV, ilan, eşleştirme, başvuru, teknik test ve Google Meet mülakat akışı uçtan uca çalışıyor.",
              4.95, 4.45, 7.8, 0.35, size=12, color=GRAY)
     add_text(slide, "Jooble ilanları normalize edilip upsert edilir; tekrar import duplicate yaratmaz.",
              4.95, 4.85, 7.8, 0.5, size=12, color=NAVY)
@@ -378,15 +378,15 @@ def main():
         ["CV Service", "REST", "/api/cvs", "Tamam"],
         ["CvService", "SOAP 1.1", ":8081/cv?wsdl · GetCvSummary, ValidateCv", "Tamam"],
         ["CvAnalysisService", "gRPC", ":50051 · AnalyzeCv", "Tamam"],
-        ["Job Service", "REST", "/api/jobs", "Tamam"],
-        ["Jooble adapter", "REST (dış)", "tr.jooble.org/api · canlı", "Canlı"],
-        ["Matching", "REST", "/api/jobs/:id/match", "Tamam"],
-        ["Application", "REST", "/api/jobs/:id/apply · /api/applications", "Tamam"],
-        ["Test / Chat / Meet", "gRPC/REST", "Planlı", "Planlı"],
+        ["TechnicalTestService", "gRPC", ":50051 · EvaluateTest", "Tamam"],
+        ["Job / Matching / App", "REST", "/api/jobs · /api/applications", "Tamam"],
+        ["Dış İlan (Jooble/Lever)", "REST (dış)", "tr.jooble.org · api.lever.co", "Canlı"],
+        ["Meet / Messages / AI", "REST + SSE", "/api/meet · /conversations · /ai", "Tamam"],
+        ["Academic Research", "REST + RSS", "/api/research · Nature Careers RSS", "Tamam"],
     ]
     add_table(slide, service_data, 0.6, 1.78, 12.1, [3.2, 1.6, 5.5, 1.8],
-              row_height=0.42, font_size=11)
-    add_text(slide, "Servis sözleşmeleri: WSDL, .proto ve OpenAPI.",
+              row_height=0.40, font_size=11)
+    add_text(slide, "Servis sözleşmeleri: WSDL (cv-service.wsdl) ve proto3 (cv.proto).",
              0.6, 6.15, 12.1, 0.35, size=12, color=GRAY)
     add_notes(slide, "Servis envanteri: CV, SOAP, gRPC, Job, Jooble, matching, application; test/chat/meet planlı.")
 
@@ -412,20 +412,20 @@ def main():
     slide = content_slide(prs, "Katman 5–6: Gerçekleştirim ve Operasyonel", "Kod ve çalışma ortamı", 9)
     add_text(slide, "Component Realization", 0.6, 1.8, 5.8, 0.35, size=16, bold=True)
     add_bullets(slide, [
-        "Node/Express modülleri (auth, CV, jobs)",
+        "Node/Express modülleri (17 modül)",
         "SOAP ve gRPC server/client",
-        "Vue 3 ekranları",
-        "SQL migration + MySQL repos",
-        "PDF parser + LLM adapter (planlı)",
+        "Vue 3 ekranları (Pinia + Element Plus)",
+        "45 SQL migration + MySQL repos",
+        "PDF/DOCX parser + Gemini AI tools",
     ], 0.6, 2.25, 5.8, 3.3, size=13, space_after=8)
 
     add_text(slide, "Operational Systems", 6.9, 1.8, 5.8, 0.35, size=16, bold=True)
     add_bullets(slide, [
-        "MySQL `employment_oltp` (çalışıyor)",
-        "Jooble REST (canlı)",
-        "Google Calendar/Meet (planlı)",
-        "Gemini API (planlı)",
-        "Dosya deposu: `server/uploads/cv`",
+        "MySQL 8.4 `employment_oltp` (40 tablo)",
+        "Jooble REST & Lever API",
+        "Google OAuth + Calendar/Meet API",
+        "Google Gemini API + Nature RSS",
+        "Brevo SMTP + dosya deposu (`uploads/`)",
     ], 6.9, 2.25, 5.8, 3.3, size=13, space_after=8)
     add_text(slide, "Veri MySQL'de kalıcı; memory fallback var.",
              0.6, 6.2, 12.1, 0.35, size=12, color=GRAY)
@@ -435,36 +435,45 @@ def main():
     slide = content_slide(prs, "SOAP: WSDL ve Gerçek Çağrı", "Document/literal · CvService", 10)
     add_bullets(slide, [
         "WSDL: server/src/soap/cv-service.wsdl",
-        "Endpoint: http://127.0.0.1:8081/cv?wsdl",
+        "Yerel: http://127.0.0.1:8081/cv?wsdl",
+        "REST WSDL: GET /api/soap/wsdl",
         "Operasyonlar: GetCvSummary, ValidateCv",
-        "Node client WSDL'i okur; XML envelope ağ üzerinden gider.",
-        "Sonuç: 3 skill, 1 deneyim, rawTextLength 8473; ValidateCv 75/100.",
+        "REST köprüleri: /api/cvs/:id/soap-summary ve soap-validation",
     ], 0.6, 1.8, 5.5, 3.8, size=13, space_after=8)
-    add_image_fit(slide, DOCS / "cv-protocols-crop.png", 6.25, 1.7, 6.4, 4.8)
-    add_text(slide, "UI: SOAP özet + gRPC analiz sonuçları", 6.25, 6.55, 6.4, 0.3,
+    add_code(slide, """<soapenv:Envelope xmlns:soapenv="..."
+    xmlns:cv="http://employment.local/cv">
+  <soapenv:Body>
+    <cv:GetCvSummaryRequest>
+      <cv:cvId>{uuid}</cv:cvId>
+    </cv:GetCvSummaryRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+// REST -> SOAP -> MySQL
+GET /api/cvs/:id/soap-summary
+GET /api/cvs/:id/soap-validation""", 6.25, 1.8, 6.3, 4.1)
+    add_text(slide, "SOAP 1.1 XML sözleşmesi; Node client WSDL'i okuyarak çağrı yapar.", 6.25, 6.1, 6.3, 0.3,
              size=11, color=GRAY, align=PP_ALIGN.CENTER)
     add_notes(slide, "SOAP doküman/literal; WSDL sözleşmesi. UI'da SOAP özet butonu gerçek çağrı yapar.")
 
     # 11 — gRPC
-    slide = content_slide(prs, "gRPC: Proto ve Çağrı", "Binary RPC · CvAnalysisService", 11)
+    slide = content_slide(prs, "gRPC: Proto ve Canlı İş Akışı", "Binary RPC · proto3", 11)
     add_bullets(slide, [
         "Proto: server/src/grpc/cv.proto",
-        "Servis: cv.CvAnalysisService/AnalyzeCv",
+        "Servis 1: CvAnalysisService/AnalyzeCv",
+        "Servis 2: TechnicalTestService/EvaluateTest",
         "Endpoint: 127.0.0.1:50051",
-        "Sonuç: skills_count 3, experience_count 1, has_pdf true.",
-        "Tamamlanma puanı: 100 (PDF'li), 75 (PDF'siz).",
+        "Teknik test değerlendirmesi doğrudan gRPC üzerinden çalışır.",
     ], 0.6, 1.8, 5.5, 3.8, size=13, space_after=8)
     add_code(slide, """service CvAnalysisService {
   rpc AnalyzeCv (AnalyzeCvRequest)
       returns (CvAnalysis);
 }
 
-// sonuç
-found: true
-skills_count: 3
-experience_count: 1
-has_pdf: true
-completeness_score: 100""", 6.25, 1.8, 6.3, 3.35)
+service TechnicalTestService {
+  rpc EvaluateTest (EvaluateTestRequest)
+      returns (EvaluateTestResponse);
+}""", 6.25, 1.8, 6.3, 3.35)
     add_box(slide, 6.25, 5.35, 6.3, 0.75, LIGHT_GREEN, BORDER,
             "Aynı analiz, üç protokol", "REST · SOAP · gRPC",
             title_size=12, subtitle_size=10)
@@ -473,32 +482,38 @@ completeness_score: 100""", 6.25, 1.8, 6.3, 3.35)
     add_notes(slide, "gRPC binary protokol; proto sözleşmesi ve AnalyzeCv çağrısı.")
 
     # 12 — Node/Vue API
-    slide = content_slide(prs, "Node.js / Vue.js API", "REST + JWT + Vue 3", 12)
+    slide = content_slide(prs, "Node.js / Vue.js API", "REST + JWT + Vue 3 SPA", 12)
     add_bullets(slide, [
-        "/api/auth/register · /login",
-        "/api/cvs · CRUD + PDF + SOAP/gRPC",
-        "/api/jobs · jooble/import",
-        "/api/jobs/:id/match · apply",
-        "/api/applications",
-        "OpenAPI: docs/openapi.yaml",
-    ], 0.6, 1.8, 5.4, 3.8, size=13, space_after=8)
-    add_image_fit(slide, DOCS / "cv-list.png", 6.1, 1.75, 6.6, 4.4)
-    add_text(slide, "JWT + rol; Node/Express + Vue 3.", 0.6, 6.45, 12.1, 0.35,
+        "/api/auth · kayıt, giriş, e-posta OTP, Google OAuth",
+        "/api/cvs · CRUD + PDF + SOAP/gRPC köprüleri",
+        "/api/jobs · /api/companies · /api/locations",
+        "/api/applications · teknik test + mülakat akışı",
+        "/api/research · akademik fırsatlar ve başvurular",
+        "17 backend modülü · 40 MySQL tablosu",
+    ], 0.6, 1.8, 5.6, 4.0, size=13, space_after=8)
+    add_box(slide, 6.45, 1.8, 6.25, 4.2, LIGHT_BLUE, BORDER,
+            "Vue 3 Ön Yüz Mimarisi",
+            "• Pinia state yönetimi (çoklu hesap desteği)\n• Vue Router (aday / işveren / akademik / admin rolleri)\n• Element Plus bileşen kütüphanesi\n• SSE (/api/events/stream) ile gerçek zamanlı bildirim ve mesajlaşma\n• AI Asistan paneli (onaylı ai_plans akışı)",
+            title_size=16, subtitle_size=12, anchor=MSO_ANCHOR.TOP)
+    add_text(slide, "JWT + RBAC (requireRole) + Zod şema doğrulama.", 0.6, 6.45, 12.1, 0.35,
              size=12, color=GRAY)
     add_notes(slide, "Node/Express REST ve Vue 3 ekranları; JWT ile rol kontrolü.")
 
-    # 13 — Jooble
-    slide = content_slide(prs, "Hazır API: Jooble Canlı", "REST · 100 istek/gün · 10 dk cache", 13)
-    add_bullets(slide, [
-        "Node.js / İstanbul → totalCount 53, 20 ilan içe aktarıldı.",
-        "İlk ilan: Frontend Developer (React.js) — Hubtic.",
-        "Key .env içinde; repoda yok. Resmi API, scraping yok.",
-        "İlan detayında kaynak linki gösterilir.",
-    ], 0.6, 1.8, 5.4, 3.8, size=13, space_after=8)
-    add_image_fit(slide, DOCS / "job-detail-jooble.png", 6.1, 1.75, 6.6, 4.4)
-    add_text(slide, "Canlı test; UI'da Jooble ilanı düzenlenemez.", 0.6, 6.45, 12.1, 0.35,
+    # 13 — External APIs
+    slide = content_slide(prs, "Hazır / Dış API Entegrasyonları (6 Adet)", "Üretim ve geliştirme ortamında aktif", 13)
+    ext_data = [
+        ["Dış Servis", "Protokol / Tip", "Kullanım Amacı"],
+        ["Jooble API", "REST", "Canlı Türkiye iş ilanları arama ve içe aktarma"],
+        ["Lever API", "REST", "Dış şirket ilanlarını senkronize etme"],
+        ["Google Gemini API", "REST (JSON)", "CV/ilan ayrıştırma, AI asistan ve soru üretimi"],
+        ["Google OAuth & Meet", "OAuth2 + REST", "Google ile giriş ve mülakat toplantısı oluşturma"],
+        ["Nature Careers RSS", "XML / RSS", "Akademik araştırma ilanlarını içe aktarma"],
+        ["Brevo SMTP", "SMTP", "E-posta doğrulama ve şifre sıfırlama kodları"],
+    ]
+    add_table(slide, ext_data, 0.6, 1.85, 12.1, [3.0, 2.2, 6.9], row_height=0.52, font_size=11.5)
+    add_text(slide, "Tüm API anahtarları .env içindedir; repoda tutulmaz.", 0.6, 6.15, 12.1, 0.35,
              size=12, color=GRAY)
-    add_notes(slide, "Jooble canlı test: 53 sonuç, 20 import. Key .env'de, repoda değil.")
+    add_notes(slide, "6 dış API entegrasyonu: Jooble, Lever, Gemini, Google Meet, Nature RSS, Brevo SMTP.")
 
     # 14 — Demo flow
     slide = content_slide(prs, "Demo Akışı", "7 adımda uçtan uca", 14)
@@ -534,25 +549,24 @@ completeness_score: 100""", 6.25, 1.8, 6.3, 3.35)
     add_box(slide, 0.6, 1.8, 5.9, 4.5, LIGHT_GREEN, BORDER, "Tamamlanan", None,
             title_size=16, subtitle_size=10, anchor=MSO_ANCHOR.TOP)
     add_bullets(slide, [
-        "CV REST + PDF metin çıkarımı",
-        "SOAP (GetCvSummary, ValidateCv)",
-        "gRPC (AnalyzeCv)",
-        "Job REST + Jooble canlı",
-        "Eşleştirme + başvuru",
-        "Vue CV/ilan/başvuru ekranları",
-        "MySQL adapter + şema",
-        "bcrypt + JWT auth",
-        "6 katman dokümanı",
-    ], 0.8, 2.35, 5.5, 3.6, size=12, space_after=4)
+        "CV REST + PDF/DOCX metin çıkarımı",
+        "SOAP (GetCvSummary, ValidateCv) + /api/soap/wsdl",
+        "gRPC (AnalyzeCv + EvaluateTest)",
+        "Job REST + Jooble & Lever canlı",
+        "Eşleştirme + başvuru + teknik test",
+        "Google Meet + mesajlaşma + SSE bildirim",
+        "Gemini AI asistan + Nature RSS araştırma",
+        "MySQL 8.4 (40 tablo, 45 migration)",
+        "6 katman dokümanı (docs/soa-ders-uyumu.md)",
+    ], 0.8, 2.35, 5.5, 3.8, size=11.5, space_after=3)
 
-    add_box(slide, 6.82, 1.8, 5.9, 4.5, LIGHT, BORDER, "Planlanan", None,
+    add_box(slide, 6.82, 1.8, 5.9, 4.5, LIGHT, BORDER, "İleriye Dönük Genişletme", None,
             title_size=16, subtitle_size=10, anchor=MSO_ANCHOR.TOP)
     add_bullets(slide, [
-        "Teknik test",
-        "Chat / LLM",
-        "Google Meet",
-        "Fiziksel servis / BPEL kararı",
-    ], 7.02, 2.35, 5.5, 3.6, size=12, space_after=4)
+        "OpenAPI / Swagger UI dokümantasyonu",
+        "gRPC/SOAP servislerinin ayrı mikroservislere ayrılması",
+        "Otomatik ölçekleme ve merkezi log toplama",
+    ], 7.02, 2.35, 5.5, 3.6, size=12, space_after=6)
     add_text(slide, "SOA isterleri 5/5; ürün derinleşiyor.", 0.6, 6.45, 12.1, 0.35,
              size=13, color=GREEN, bold=True)
     add_notes(slide, "Tamamlanan ve planlanan işler. SOA isterleri 5/5.")
@@ -576,7 +590,7 @@ completeness_score: 100""", 6.25, 1.8, 6.3, 3.35)
     line.fill.solid()
     line.fill.fore_color.rgb = BLUE
     line.line.fill.background()
-    add_text(slide, "GitHub: [repo linki]  ·  Trello: [board linki]",
+    add_text(slide, "GitHub: https://github.com/samil07kocakavuk/JoBridge",
              0.8, 3.45, 11.8, 0.4, size=13, color=WHITE, align=PP_ALIGN.CENTER)
     add_text(slide, "Referanslar: Papazoglou, SOA 2nd ed. (2012) · YZM 3219 slaytları · Jooble REST API",
              0.8, 6.25, 11.8, 0.6, size=10, color=LIGHT_TEXT, align=PP_ALIGN.CENTER)

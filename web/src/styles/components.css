@@ -1343,20 +1343,26 @@ a.assistant__work-title:hover {
 }
 
 .user-popover__add-plus {
-  width: 24px;
-  height: 24px;
+  width: 100%;
+  height: 30px;
   border: 0;
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
   cursor: pointer;
+  transition: color 140ms var(--ease), background 140ms var(--ease);
 }
 
 .user-popover__add-plus:hover {
   color: var(--ink);
+  background: var(--surface-2);
 }
 
 .user-popover__accounts-sandwich {

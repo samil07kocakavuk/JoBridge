@@ -677,6 +677,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div ref="userMenuRef" class="sidebar__footer">
+          <div :class="{ 'sidebar__collapsed-stack': sidebarCollapsed }">
           <Transition name="user-popover">
             <div v-if="userMenuOpen" v-sliding-menu="{ selector: '.user-popover__status, .user-popover__item', radius: '10px' }" class="user-popover" role="menu" :aria-label="t('menu.user')">
               <template v-if="auth.isCandidate">
@@ -757,6 +758,8 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.settings') }}</span>
               </button>
 
+              <div class="user-popover__divider" aria-hidden="true"></div>
+
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/help')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
@@ -766,7 +769,19 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.help') }}</span>
               </button>
 
-              <div class="user-popover__divider" aria-hidden="true"></div>
+              <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>{{ t('user.signOut') }}</span>
+              </button>
+            </div>
+          </Transition>
+
+          <Transition name="user-popover">
+            <div v-if="sidebarCollapsed && userMenuOpen" class="user-popover user-popover--accounts" role="menu" aria-label="Hesaplar">
               <div v-if="primaryOtherAccount" class="user-popover__accounts-sandwich">
                 <div
                   class="user-popover__accounts-extra-wrap"
@@ -785,6 +800,7 @@ onBeforeUnmount(() => {
                           <line x1="12" y1="5" x2="12" y2="19" />
                           <line x1="5" y1="12" x2="19" y2="12" />
                         </svg>
+                        <span>Hesap Ekle</span>
                       </button>
                     </div>
                     <button
@@ -864,29 +880,130 @@ onBeforeUnmount(() => {
                     <line x1="12" y1="5" x2="12" y2="19" />
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
+                  <span>Hesap Ekle</span>
                 </button>
               </div>
-              <div class="user-popover__divider" aria-hidden="true"></div>
-              <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                <span>{{ t('user.signOut') }}</span>
-              </button>
             </div>
           </Transition>
+          </div>
 
-          <button
-            type="button"
-            class="sidebar__user-btn"
-            :class="{ 'is-open': userMenuOpen }"
-            :aria-expanded="userMenuOpen"
-            aria-haspopup="menu"
-            :title="sidebarCollapsed ? `${displayName} · ${auth.user?.email || ''}` : undefined"
-            @click="toggleUserMenu"
-          >
+          <div class="sidebar__user-card" :class="{ 'is-open': userMenuOpen }">
+            <div v-if="!sidebarCollapsed" class="sidebar__accounts-drawer" :class="{ 'is-open': userMenuOpen }">
+              <div class="sidebar__accounts-drawer-inner">
+                <div v-if="primaryOtherAccount" class="user-popover__accounts-sandwich">
+                  <div
+                    class="user-popover__accounts-extra-wrap"
+                    :class="{ 'is-open': accountsExpanded }"
+                  >
+                    <div class="user-popover__accounts-extra">
+                      <div class="user-popover__accounts-add-row">
+                        <button
+                          type="button"
+                          class="user-popover__add-plus"
+                          title="Başka hesap ekle"
+                          aria-label="Başka hesap ekle"
+                          @click="goAddAccount"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                          </svg>
+                          <span>Hesap Ekle</span>
+                        </button>
+                      </div>
+                      <button
+                        v-for="acc in extraSavedAccounts"
+                        :key="acc.id"
+                        type="button"
+                        class="user-popover__item user-popover__item--account"
+                        role="menuitem"
+                        :disabled="switching"
+                        @click="switchSavedAccount(acc)"
+                      >
+                        <span class="user-popover__acc-avatar" aria-hidden="true">
+                          <img
+                            v-if="acc.photoUrl && !brokenAccountAvatars[acc.id]"
+                            :src="acc.photoUrl"
+                            alt=""
+                            referrerpolicy="no-referrer"
+                            @error="markAccountAvatarBroken(acc.id)"
+                          />
+                          <span v-else>{{ accountInitial(acc) }}</span>
+                        </span>
+                        <span class="user-popover__item-copy">
+                          <span class="user-popover__acc-name">{{ acc.name }}</span>
+                          <small class="user-popover__item-meta">{{ acc.email }}</small>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="user-popover__account-row">
+                    <button
+                      type="button"
+                      class="user-popover__item user-popover__item--account"
+                      role="menuitem"
+                      :disabled="switching"
+                      @click="switchSavedAccount(primaryOtherAccount)"
+                    >
+                      <span class="user-popover__acc-avatar" aria-hidden="true">
+                        <img
+                          v-if="primaryOtherAccount.photoUrl && !brokenAccountAvatars[primaryOtherAccount.id]"
+                          :src="primaryOtherAccount.photoUrl"
+                          alt=""
+                          referrerpolicy="no-referrer"
+                          @error="markAccountAvatarBroken(primaryOtherAccount.id)"
+                        />
+                        <span v-else>{{ accountInitial(primaryOtherAccount) }}</span>
+                      </span>
+                      <span class="user-popover__item-copy">
+                        <span class="user-popover__acc-name">{{ primaryOtherAccount.name }}</span>
+                        <small class="user-popover__item-meta">{{ primaryOtherAccount.email }}</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="user-popover__acc-arrow"
+                      :class="{ 'is-open': accountsExpanded }"
+                      :aria-expanded="accountsExpanded"
+                      :title="accountsExpanded ? 'Hesapları gizle' : 'Diğer hesaplar ve ekle'"
+                      :aria-label="accountsExpanded ? 'Hesapları gizle' : 'Diğer hesaplar ve ekle'"
+                      @click.stop="accountsExpanded = !accountsExpanded"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <div v-else class="user-popover__accounts-add-row">
+                  <button
+                    type="button"
+                    class="user-popover__add-plus"
+                    title="Başka hesap ekle"
+                    aria-label="Başka hesap ekle"
+                    @click="goAddAccount"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    <span>Hesap Ekle</span>
+                  </button>
+                </div>
+                <div class="user-popover__divider" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="sidebar__user-btn"
+              :class="{ 'is-open': userMenuOpen }"
+              :aria-expanded="userMenuOpen"
+              aria-haspopup="menu"
+              :title="sidebarCollapsed ? `${displayName} · ${auth.user?.email || ''}` : undefined"
+              @click="toggleUserMenu"
+            >
             <span class="user-avatar-ring" :class="avatarRingTone" aria-hidden="true">
               <img
                 v-if="profilePhotoUrl && !avatarBroken"
@@ -918,6 +1035,7 @@ onBeforeUnmount(() => {
               <path d="m18 15-6-6-6 6" />
             </svg>
           </button>
+          </div>
         </div>
       </aside>
 

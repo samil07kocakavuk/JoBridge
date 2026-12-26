@@ -27,7 +27,8 @@ const DEFAULT_PRIVACY = {
   email: 'employers',
   phone: 'employers',
   address: 'only_me',
-  birthday: 'only_me'
+  birthday: 'only_me',
+  noExperience: false
 };
 
 function toDateOnly(value) {
@@ -75,7 +76,8 @@ function parsePrivacy(raw) {
     email: parsed.email || DEFAULT_PRIVACY.email,
     phone: parsed.phone || DEFAULT_PRIVACY.phone,
     address: parsed.address || DEFAULT_PRIVACY.address,
-    birthday: parsed.birthday || DEFAULT_PRIVACY.birthday
+    birthday: parsed.birthday || DEFAULT_PRIVACY.birthday,
+    noExperience: Boolean(parsed.noExperience)
   };
 }
 

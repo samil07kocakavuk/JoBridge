@@ -49,7 +49,7 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration dosyaları: `db/migrations/*.sql` (`001_init.sql` … `042_user_consents.sql`, toplam 42 dosya).
+Migration dosyaları: `db/migrations/*.sql` (`001_init.sql` … `045_interview_candidate_joined_at.sql`, toplam 45 dosya).
 
 > Not: Tarihsel olarak `033_` atlanmış ve iki dosya `040_` önekini paylaşmaktadır (`040_academic_applications.sql`, `040_experience_seasonal_and_company_columns.sql`). `migrate.js` tam dosya adıyla takip ettiği ve iki dosya da idempotent olduğu için mevcut `schema_migrations` kayıtlarını bozmamak adına dosya adları korunur.
 
