@@ -263,3 +263,44 @@ test('get_gap_report is candidate-only, read-only, and validates jobId UUID', ()
     (error) => error.code === 'AI_TOOL_ARGS_INVALID'
   );
 });
+
+test('P1 batch 1: application trash, saved items, and company profile tools enforce roles and side effects', () => {
+  const empNames = getToolCatalog('employer', employer).map((tool) => tool.name);
+  const candNames = getToolCatalog('candidate', candidate).map((tool) => tool.name);
+
+  for (const name of ['list_application_trash', 'trash_application', 'restore_application', 'get_company_profile', 'update_company_profile']) {
+    assert.ok(empNames.includes(name), `employer missing ${name}`);
+    assert.equal(candNames.includes(name), false, `candidate should not have ${name}`);
+  }
+
+  for (const name of ['list_saved_jobs', 'save_job', 'unsave_job', 'list_saved_research', 'save_research', 'unsave_research']) {
+    assert.ok(candNames.includes(name), `candidate missing ${name}`);
+    assert.equal(empNames.includes(name), false, `employer should not have ${name}`);
+  }
+
+  assert.equal(isSideEffectTool('list_application_trash'), false);
+  assert.equal(isSideEffectTool('trash_application'), true);
+  assert.equal(isSideEffectTool('restore_application'), true);
+  assert.equal(isSideEffectTool('list_saved_jobs'), false);
+  assert.equal(isSideEffectTool('save_job'), true);
+  assert.equal(isSideEffectTool('unsave_job'), true);
+  assert.equal(isSideEffectTool('list_saved_research'), false);
+  assert.equal(isSideEffectTool('save_research'), true);
+  assert.equal(isSideEffectTool('unsave_research'), true);
+  assert.equal(isSideEffectTool('get_company_profile'), false);
+  assert.equal(isSideEffectTool('update_company_profile'), true);
+
+  const companyPatch = validateToolStep(employer, {
+    tool: 'update_company_profile',
+    args: { name: 'JoBridge Labs', city: 'İstanbul' },
+    label: 'Şirket profilini güncelle'
+  });
+  assert.equal(companyPatch.args.name, 'JoBridge Labs');
+  assert.equal(companyPatch.args.city, 'İstanbul');
+  assert.equal(companyPatch.sideEffect, true);
+
+  assert.throws(
+    () => validateToolStep(candidate, { tool: 'trash_application', args: { applicationId: '33333333-3333-4333-8333-333333333333' } }),
+    (error) => error.code === 'AI_TOOL_FORBIDDEN'
+  );
+});

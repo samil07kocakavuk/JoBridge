@@ -170,6 +170,7 @@ function suggestionsForMessage(message) {
     'applicants',
     'applications',
     'profile',
+    'company_profile',
     'gap_report',
     'interviews',
     'conversations',
@@ -1053,6 +1054,18 @@ onBeforeUnmount(() => {
               </small>
               <small v-if="message.data.missingSkills?.length">
                 Eksik: {{ message.data.missingSkills.slice(0, 6).join(', ') }}
+              </small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'company_profile'" class="assistant__list">
+            <router-link to="/employer/profile" class="assistant__row" @click="open = false">
+              <span>{{ message.data.company?.name || 'Şirket Profili' }}</span>
+              <span v-if="typeof message.data.company?.completeness === 'number'" class="mono small">
+                Doluluk %{{ message.data.company.completeness }}
+              </span>
+              <small>
+                {{ [message.data.company?.industry, message.data.company?.city, message.data.company?.companySize].filter(Boolean).join(' · ') || 'Şirket profil detaylarını görüntüle' }}
               </small>
             </router-link>
           </div>

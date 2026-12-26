@@ -5,6 +5,9 @@ import * as messagesService from '../messages/messages.service.js';
 import { profileService } from '../profile/profile.service.js';
 import { buildAtsCvFromProfile } from '../cv/cv.profile-sync.js';
 import * as jobsService from '../jobs/jobs.service.js';
+import * as jobActivitiesService from '../jobs/job-activities.service.js';
+import * as companiesService from '../companies/companies.service.js';
+import { companyUpdateSchema } from '../companies/companies.schemas.js';
 import * as meetService from '../meet/meet.service.js';
 import * as researchService from '../research/research.service.js';
 import * as aiService from './ai.service.js';
@@ -95,6 +98,10 @@ const gapReportArgs = z.object({
 
 const applicationIdArgs = z.object({
   applicationId: uuid
+}).strict();
+
+const opportunityIdArgs = z.object({
+  opportunityId: uuid
 }).strict();
 
 const toIso = (value, field) => {
@@ -592,6 +599,174 @@ const TOOLS = {
     schema: applicationIdArgs,
     run: async ({ user, args }) => ({
       application: await applicationsService.withdrawApplication(user.sub, args.applicationId)
+    })
+  },
+
+  list_application_trash: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin çöp kutusundaki reddedilmiş başvurularını listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const items = await applicationsService.listTrashForEmployer(user.sub);
+      return {
+        applications: (Array.isArray(items) ? items : []).slice(0, 30).map((item) => ({
+          applicationId: item.id,
+          jobId: item.jobId,
+          jobTitle: item.jobTitle ?? null,
+          candidateName: item.candidateName ?? null,
+          candidateEmail: item.candidateEmail ?? null,
+          status: item.status,
+          deletedAt: item.deletedAt ?? null,
+          purgeAt: item.purgeAt ?? null
+        }))
+      };
+    }
+  },
+
+  trash_application: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Reddedilmiş bir başvuruyu çöp kutusuna taşır. Kullanıcı onayı gerekir.',
+    parameters: { applicationId: 'uuid' },
+    schema: applicationIdArgs,
+    run: async ({ user, args }) => ({
+      application: await applicationsService.moveApplicationToTrash(user.sub, args.applicationId)
+    })
+  },
+
+  restore_application: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'Çöp kutusundaki bir başvuruyu geri yükler. Kullanıcı onayı gerekir.',
+    parameters: { applicationId: 'uuid' },
+    schema: applicationIdArgs,
+    run: async ({ user, args }) => ({
+      application: await applicationsService.restoreApplicationFromTrash(user.sub, args.applicationId)
+    })
+  },
+
+  list_saved_jobs: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın kaydettiği iş ilanlarını listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const [activities, jobs] = await Promise.all([
+        jobActivitiesService.listActivities(user.sub),
+        jobsService.listJobs({})
+      ]);
+      const savedSet = new Set(activities.savedJobIds ?? []);
+      const savedJobs = (Array.isArray(jobs) ? jobs : [])
+        .filter((job) => savedSet.has(job.id))
+        .slice(0, 30)
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          company: item.company,
+          city: item.city,
+          salary: item.salary,
+          employmentType: item.employmentType
+        }));
+      return { jobs: savedJobs };
+    }
+  },
+
+  save_job: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Bir iş ilanını adayın kayıtlılarına ekler. Kullanıcı onayı gerekir.',
+    parameters: { jobId: 'uuid' },
+    schema: jobDetailArgs,
+    run: async ({ user, args }) => {
+      await jobActivitiesService.setSaved(user.sub, args.jobId, true);
+      return { saved: true, jobId: args.jobId };
+    }
+  },
+
+  unsave_job: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Bir iş ilanını adayın kayıtlılarından çıkarır. Kullanıcı onayı gerekir.',
+    parameters: { jobId: 'uuid' },
+    schema: jobDetailArgs,
+    run: async ({ user, args }) => {
+      await jobActivitiesService.setSaved(user.sub, args.jobId, false);
+      return { saved: false, jobId: args.jobId };
+    }
+  },
+
+  list_saved_research: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın kaydettiği akademik araştırma fırsatlarını listeler.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const items = await researchService.listSaved(user.sub);
+      return { opportunities: (Array.isArray(items) ? items : []).slice(0, 30) };
+    }
+  },
+
+  save_research: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Bir akademik araştırma fırsatını adayın kayıtlılarına ekler. Kullanıcı onayı gerekir.',
+    parameters: { opportunityId: 'uuid' },
+    schema: opportunityIdArgs,
+    run: async ({ user, args }) => {
+      await researchService.saveOpportunity(user.sub, args.opportunityId);
+      return { saved: true, opportunityId: args.opportunityId };
+    }
+  },
+
+  unsave_research: {
+    roles: ['candidate'],
+    sideEffect: true,
+    description: 'Bir akademik araştırma fırsatını adayın kayıtlılarından çıkarır. Kullanıcı onayı gerekir.',
+    parameters: { opportunityId: 'uuid' },
+    schema: opportunityIdArgs,
+    run: async ({ user, args }) => {
+      await researchService.unsaveOpportunity(user.sub, args.opportunityId);
+      return { saved: false, opportunityId: args.opportunityId };
+    }
+  },
+
+  get_company_profile: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin şirket profilini, adreslerini ve doluluk durumunu getirir.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => ({
+      company: await companiesService.getMyCompany(user.sub)
+    })
+  },
+
+  update_company_profile: {
+    roles: ['employer'],
+    sideEffect: true,
+    description: 'İşverenin şirket profili bilgilerini günceller. Kullanıcı onayı gerekir.',
+    parameters: {
+      name: 'string?',
+      tagline: 'string?',
+      about: 'string?',
+      industry: 'string?',
+      companySize: 'string?',
+      foundedYear: 'number?',
+      country: 'string?',
+      city: 'string?',
+      district: 'string?',
+      address: 'string?',
+      email: 'email?',
+      phone: 'string?',
+      website: 'url?'
+    },
+    schema: companyUpdateSchema,
+    run: async ({ user, args }) => ({
+      company: await companiesService.updateMyCompany(user.sub, args)
     })
   },
 
