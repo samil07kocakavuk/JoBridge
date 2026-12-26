@@ -15,12 +15,12 @@ scripts\start-mysql.bat
 scripts\stop-mysql.bat
 ```
 
-Alternatif (doğrudan):
+Alternatif (doğrudan — `<proje-koku>` yerine yerel klasör yolunu yaz):
 
 ```bat
 "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe" ^
   --basedir="C:\Program Files\MySQL\MySQL Server 8.4" ^
-  --datadir="C:\Users\samil\Desktop\ozcift\.mysql\data" ^
+  --datadir="<proje-koku>\.mysql\data" ^
   --port=3306 --bind-address=127.0.0.1 --mysqlx=0
 ```
 
@@ -49,7 +49,9 @@ cd server
 node scripts/migrate.js
 ```
 
-Migration dosyaları: `db/migrations/*.sql` (`001_init.sql` … `025_academic_history.sql`).
+Migration dosyaları: `db/migrations/*.sql` (`001_init.sql` … `042_user_consents.sql`, toplam 42 dosya).
+
+> Not: Tarihsel olarak `033_` atlanmış ve iki dosya `040_` önekini paylaşmaktadır (`040_academic_applications.sql`, `040_experience_seasonal_and_company_columns.sql`). `migrate.js` tam dosya adıyla takip ettiği ve iki dosya da idempotent olduğu için mevcut `schema_migrations` kayıtlarını bozmamak adına dosya adları korunur.
 
 Roller/maskeleme:
 

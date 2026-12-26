@@ -73,7 +73,8 @@ async function enrichContext(user, context = {}) {
         status: item.status,
         appliedAt: item.appliedAt
       }));
-    } catch {
+    } catch (error) {
+      console.warn('[assistant] candidate context enrichment failed:', error?.code || error?.message || error);
       enriched.profile = null;
       enriched.applications = [];
     }
@@ -86,8 +87,9 @@ async function enrichContext(user, context = {}) {
         sender: item.senderId === user.sub ? 'self' : 'other',
         body: String(item.body ?? '').slice(0, 1000)
       }));
-    } catch {
+    } catch (error) {
       // Conversation context is optional; the page context remains authoritative.
+      console.warn('[assistant] conversation context load failed:', error?.code || error?.message || error);
     }
   }
 

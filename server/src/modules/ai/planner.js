@@ -25,8 +25,9 @@ async function buildAuthorSelectionResponse(author, works = [], userId = null) {
         draft = { ...draft, ...aiResult.draft };
         usedAi = true;
       }
-    } catch {
+    } catch (error) {
       // Fall back to strictly verified OpenAlex fields without inventing biography.
+      console.warn('[planner] AI academic draft failed, using verified OpenAlex fields:', error?.code || error?.message || error);
     }
   }
   const institutions = Array.isArray(author.institutions) ? author.institutions.filter(Boolean) : [];
@@ -94,7 +95,8 @@ export async function planAssistant({ user, message, context = {}, history = [] 
       if (preview?.author) {
         return await buildAuthorSelectionResponse(preview.author, preview.works ?? [], user.sub);
       }
-    } catch {
+    } catch (error) {
+      console.warn('[planner] OpenAlex previewWorks failed:', error?.code || error?.message || error);
       return {
         reply: 'Bu yazar profili şu an OpenAlex üzerinden getirilemedi. Tekrar denememi ister misin?',
         steps: [],
@@ -126,7 +128,8 @@ export async function planAssistant({ user, message, context = {}, history = [] 
     try {
       const preview = await previewWorks(author.id);
       return await buildAuthorSelectionResponse(preview?.author ?? author, preview?.works ?? [], user.sub);
-    } catch {
+    } catch (error) {
+      console.warn('[planner] OpenAlex ORCID previewWorks failed, using author summary:', error?.code || error?.message || error);
       return await buildAuthorSelectionResponse(author, [], user.sub);
     }
   }

@@ -94,8 +94,9 @@ async function resolveJooblePage({ keywords, location, page, resultOnPage }) {
           matched = alternativeMatched;
           fallback = true;
         }
-      } catch {
+      } catch (error) {
         // Keep the primary result when the synonym query fails.
+        console.warn('[jobs] Jooble synonym fallback failed:', error?.code || error?.message || error);
       }
     }
   }
@@ -135,8 +136,9 @@ async function resolveEmployerCompany(employerId, fallbackCompany = '') {
         name: company.name?.trim() || String(fallbackCompany ?? '').trim() || 'Şirketim'
       };
     }
-  } catch {
+  } catch (error) {
     // Fallback gracefully in isolated/memory test runs.
+    console.warn('[jobs] resolveEmployerCompany failed:', error?.code || error?.message || error);
   }
   return {
     id: null,

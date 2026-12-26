@@ -82,8 +82,9 @@ Kurallar: kullanıcının verdiği somut başlık, şehir, maaş, çalışma tip
   let employerCompany = null;
   try {
     employerCompany = await getMyCompany(employerId);
-  } catch {
+  } catch (error) {
     // Fallback gracefully in isolated/memory test runs.
+    console.warn('[ai] getMyCompany failed during job draft:', error?.code || error?.message || error);
   }
   const draft = {
     title: clean(parsed.title, 200) || 'Yeni İlan',

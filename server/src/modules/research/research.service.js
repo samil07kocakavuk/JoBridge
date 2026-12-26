@@ -102,7 +102,8 @@ async function enrichForCandidate(rows, candidateId) {
     if (hasProfileData) {
       try {
         item.match = combinedProfile(academicProfile ?? {}, works, career ?? {}, item).match ?? null;
-      } catch {
+      } catch (error) {
+        console.warn('[research] match score calculation failed:', item.id, error?.code || error?.message || error);
         item.match = null;
       }
     } else {
