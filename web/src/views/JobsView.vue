@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { apiFetch } from '../api/client';
 import {
   applyResearchOpportunity,
   applyToJob,
@@ -1170,14 +1171,21 @@ async function applyAcademyItem(item) {
   if (!(await ensureVerifiedEmail('Akademik ilana başvurmak'))) return;
   applyingResearchId.value = item.id;
   try {
-    await applyResearchOpportunity(item.id, researchNote.value.trim());
+    const preview = await apiFetch(`/research/opportunities/${encodeURIComponent(item.id)}/preview`);
+    if (!preview?.snapshot?.degreeLevel?.trim() || !preview?.snapshot?.researchInterests?.trim()) {
+      ElMessage.warning('Akademik profilinde derece ve araştırma ilgilerini doldurduktan sonra başvurabilirsin.');
+      return;
+    }
+    await applyResearchOpportunity(item.id, researchNote.value.trim(), preview.revision);
     item.applicationStatus = 'applied';
     researchNoteOpen.value = false;
     researchNote.value = '';
     ElMessage.success('Akademik fırsata başvurun alındı');
   } catch (error) {
     if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
-      ElMessage.error(error.message);
+      ElMessage.error(error?.code === 'PREVIEW_CHANGED'
+        ? 'Başvuru önizlemesi güncellendi. Lütfen tekrar dene.'
+        : error.message);
     }
   } finally {
     applyingResearchId.value = '';
@@ -1929,10 +1937,13 @@ onBeforeUnmount(() => {
         </Transition>
         <template v-if="isAcademyScope && auth.isCandidate">
           <router-link to="/research/applications" class="jobs-chip">{{ t('ui.basvurularim_10vk') }}</router-link>
-          <router-link to="/research/profile" class="jobs-chip">{{ t('ui.arastirma_profilim_1elo') }}</router-link>
+          <router-link to="/profile" class="jobs-chip">{{ t('ui.arastirma_profilim_1elo') }}</router-link>
+          <router-link v-if="auth.isAcademic" to="/research/new" class="btn btn--sm btn--primary">
+            Akademik ilan aç
+          </router-link>
         </template>
-        <router-link v-if="auth.isEmployer" :to="isAcademyScope ? '/employer/research/new' : '/jobs/new'" class="btn btn--sm btn--primary">
-          {{ isAcademyScope ? 'Akademik ilan ver' : 'Yeni ilan yayınla' }}
+        <router-link v-if="auth.isEmployer && !isAcademyScope" to="/jobs/new" class="btn btn--sm btn--primary">
+          Yeni ilan yayınla
         </router-link>
       </div>
     </div>
@@ -2026,7 +2037,11 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <span v-if="auth.isCandidate && item.match" class="job-card__score">
+            <span
+              v-if="auth.isCandidate && item.match"
+              class="job-card__score"
+              :title="`Bileşik uyum: akademik ve mesleki eşleşme (Akademik %${item.match.academic ?? '—'} · Mesleki %${item.match.professional ?? '—'})`"
+            >
               <span class="job-card__score-num" :style="scoreNumberStyle(item.match.score)">{{ formatScoreOutOfTen(item.match.score) }}</span><span class="job-card__score-suffix">/10 uyum</span>
             </span>
           </div>
@@ -2323,7 +2338,11 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <span v-if="job.match" class="job-card__score">
+            <span
+              v-if="job.match"
+              class="job-card__score"
+              title="Bileşik uyum: yetkinlik, metin ve deneyim eşleşmesine dayalı 10 üzerinden skor"
+            >
               <span class="job-card__score-num" :style="scoreNumberStyle(job.match.score)">{{ formatScoreOutOfTen(job.match.score) }}</span><span class="job-card__score-suffix">/10 uyum</span>
             </span>
           </div>
@@ -2606,456 +2625,4 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
-.jobs-chip--heading {
-  height: 33px;
-  white-space: nowrap;
-  position: relative;
-  z-index: 85;
-  min-width: 100%;
-  width: 100%;
-  justify-content: space-between;
-}
-
-.jobs-chip--heading.is-open {
-  border-color: transparent;
-  background: transparent;
-  color: var(--ink);
-  box-shadow: none;
-}
-
-.jobs-chip__chevron {
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.jobs-chip--heading.is-open .jobs-chip__chevron {
-  transform: rotate(180deg);
-}
-
-.jf-dropdown {
-  position: relative;
-  z-index: 1;
-  height: 33px;
-  flex-shrink: 0;
-  transition: min-width 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.jf-dropdown.is-open {
-  z-index: 70;
-}
-
-.jf-city-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 33px;
-  width: 100%;
-  padding: 0 7px 0 10px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--muted);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
-}
-
-.jf-city-inline:focus-within {
-  border-color: var(--accent);
-  color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.jf-city-inline__input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.82rem;
-  outline: none;
-}
-
-.jf-city-inline__input::placeholder {
-  color: var(--muted);
-}
-
-.jf-city-inline__clear {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 140ms ease, background 140ms ease;
-}
-
-.jf-city-inline__clear:hover {
-  color: var(--ink);
-  background: var(--surface-2);
-}
-
-.jf-popover {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 80;
-  min-width: 100%;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 32px));
-  padding: 33px 0 0;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-  transform-origin: top left;
-  overflow: hidden;
-  pointer-events: auto;
-  cursor: default;
-  user-select: none;
-}
-
-.jf-popover__divider {
-  height: 1px;
-  background: var(--line);
-}
-
-.jf-popover__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-}
-
-.jf-morph-enter-active,
-.jf-morph-leave-active {
-  transition:
-    max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms ease;
-  max-height: 360px;
-}
-
-.jf-popover[data-filter-popover='scope'] .jf-popover__list {
-  padding: 4px;
-  gap: 1px;
-}
-
-.jf-popover[data-filter-popover='scope'] .jf-choice {
-  padding: 6px 8px;
-  font-size: 0.8rem;
-}
-
-.jf-popover[data-filter-popover='experience'] .jf-popover__list {
-  padding: 8px;
-  gap: 4px;
-}
-
-.jf-popover[data-filter-popover='experience'] .jf-choice {
-  padding: 9px 10px;
-}
-
-.jf-morph-enter-active .jf-popover__list,
-.jf-morph-leave-active .jf-popover__list {
-  transition: opacity 160ms ease;
-}
-
-.jf-morph-enter-from,
-.jf-morph-leave-to {
-  max-height: 33px;
-}
-
-.jf-morph-enter-from .jf-popover__list,
-.jf-morph-leave-to .jf-popover__list {
-  opacity: 0;
-}
-
-.sliding-menu {
-  position: relative;
-}
-
-.sliding-menu__pill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  border-radius: 8px;
-  background: var(--surface-2);
-  pointer-events: none;
-  z-index: 0;
-  transition:
-    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 190ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sliding-menu > .jf-choice {
-  position: relative;
-  z-index: 1;
-}
-
-.sliding-menu > .jf-choice:hover {
-  background: transparent;
-}
-
-.jf-popover__list--scroll {
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 6px 8px 6px 6px;
-}
-
-.jf-pop-enter-active,
-.jf-pop-leave-active {
-  transition:
-    opacity 180ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.jf-pop-leave-active {
-  pointer-events: none;
-}
-
-.jf-pop-enter-from,
-.jf-pop-leave-to {
-  opacity: 0;
-  transform: translateY(-6px) scaleY(0.82);
-}
-
-.job-card__viewed {
-  margin-left: auto;
-  display: inline-grid;
-  place-items: center;
-  color: var(--muted);
-  opacity: 0.78;
-  flex-shrink: 0;
-}
-
-.jobs-filter-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.jf-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.jf-section:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.jf-section__title {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.jf-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.jf-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
-}
-
-@media (max-width: 520px) {
-  .jf-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.jf-choice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  font-size: 0.86rem;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.jf-grid .jf-choice {
-  border-radius: var(--radius-control-sm);
-}
-
-.jf-choice:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.jf-grid.sliding-menu-host > .jf-choice:hover {
-  background: transparent;
-}
-
-.jf-choice input {
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.jf-switches {
-  gap: 12px;
-}
-
-.jf-switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.jf-toggle {
-  appearance: none;
-  position: relative;
-  width: 42px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--line-strong);
-  cursor: pointer;
-  transition: background 180ms ease;
-  flex-shrink: 0;
-}
-
-.jf-toggle::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: var(--shadow-xs);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.jf-toggle:checked {
-  background: var(--accent);
-}
-
-.jf-toggle:checked::after {
-  transform: translateX(18px);
-}
-
-.jf-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.jobs-activity-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 6px;
-}
-
-.jobs-activity-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: var(--shadow-xs);
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
-}
-
-.jobs-activity-tab:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
-.jobs-activity-tab.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.clear-chip-enter-active,
-.clear-chip-leave-active {
-  transition:
-    opacity 180ms ease,
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: right center;
-}
-
-.clear-chip-enter-from,
-.clear-chip-leave-to {
-  opacity: 0;
-  transform: translateX(8px) scale(0.88);
-}
-
-.jobs-chip--clear {
-  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.jobs-chip--icon {
-  gap: 5px;
-  padding-inline: 10px;
-}
-
-.btn--icon-only {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-}
-
-.btn--icon-only.is-saved {
-  color: var(--accent);
-}
-
-.jobs-detail-card__actions {
-  flex-wrap: nowrap;
-  gap: 6px;
-}
-
-.jobs-detail-card__actions .btn {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.jobs-detail-card__actions .btn:not(.btn--icon-only) {
-  height: 36px;
-  padding-inline: 12px;
-  font-size: 0.84rem;
-}
-
-@media (max-width: 520px) {
-  .jobs-detail-card__actions {
-    flex-wrap: wrap;
-  }
-}
-</style>
+<style scoped src="../styles/jobs-view.css"></style>
