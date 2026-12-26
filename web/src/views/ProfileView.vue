@@ -1216,7 +1216,7 @@ async function resetAllProfileData() {
       await target.reset();
       closeCvPreview();
       closeFillPanel();
-      revokeCvPreviewUrl();
+      cvPreviewData.value = null;
       fillText.value = '';
       ElMessage.success('Akademik profil sıfırlandı');
       return;
@@ -1495,7 +1495,7 @@ const downloadingProfileCv = ref(false);
 const cvPreviewOpen = ref(false);
 const cvPreviewLoading = ref(false);
 const cvPreviewError = ref('');
-const cvPdfBlobUrl = ref('');
+const cvPreviewData = ref(null);
 const cvCustomName = ref('');
 const fillPanelOpen = ref(false);
 const fillMode = ref('file');
@@ -1506,10 +1506,59 @@ const hasSideRail = computed(() => cvPreviewOpen.value || fillPanelOpen.value);
 watch(panel, () => {
   closeCvPreview();
   closeFillPanel();
-  revokeCvPreviewUrl();
+  cvPreviewData.value = null;
   cvCustomName.value = '';
   fillText.value = '';
   fillMode.value = 'file';
+});
+
+const CV_PROFICIENCY_LABELS = {
+  native: 'Ana dil',
+  fluent: 'Akıcı',
+  advanced: 'İleri',
+  intermediate: 'Orta',
+  beginner: 'Başlangıç'
+};
+
+function formatCvMonthRange(start, end, isCurrent) {
+  if (!start && !end) return '';
+  const right = isCurrent || end === null ? 'Devam ediyor' : end || '';
+  if (start && right) return `${start} - ${right}`;
+  return start || right;
+}
+
+const cvContactParts = computed(() => {
+  const contact = cvPreviewData.value?.contact;
+  if (!contact) return [];
+  return [
+    contact.email,
+    contact.phone,
+    contact.location,
+    contact.linkedin,
+    contact.github,
+    contact.website
+  ].filter(Boolean);
+});
+
+const cvNonEmptyAcademicSections = computed(() =>
+  (cvPreviewData.value?.academicSections ?? []).filter(([, value]) => Boolean(String(value ?? '').trim()))
+);
+
+const hasCvPreviewContent = computed(() => {
+  const cv = cvPreviewData.value;
+  if (!cv) return false;
+  return Boolean(
+    cv.headline ||
+    cv.summary ||
+    cvContactParts.value.length ||
+    cvNonEmptyAcademicSections.value.length ||
+    cv.skills?.length ||
+    cv.experiences?.length ||
+    cv.education?.length ||
+    cv.projects?.length ||
+    cv.certificates?.length ||
+    cv.languages?.length
+  );
 });
 
 function currentPdf() {
@@ -1520,24 +1569,18 @@ function currentPdf() {
   });
 }
 
-function revokeCvPreviewUrl() {
-  if (cvPdfBlobUrl.value) {
-    URL.revokeObjectURL(cvPdfBlobUrl.value);
-    cvPdfBlobUrl.value = '';
-  }
-}
-
-async function loadCvPreviewPdf() {
+async function loadCvPreview({ refresh = false } = {}) {
   cvPreviewLoading.value = true;
   cvPreviewError.value = '';
   try {
     const active = panel.value;
-    const blob = await currentPdf();
+    const data = academic.value
+      ? await academicView.value.preview({ refresh })
+      : (await getProfileCv())?.atsCv ?? null;
     if (panel.value !== active || !cvPreviewOpen.value) return;
-    revokeCvPreviewUrl();
-    cvPdfBlobUrl.value = URL.createObjectURL(blob);
+    cvPreviewData.value = data;
   } catch (error) {
-    revokeCvPreviewUrl();
+    cvPreviewData.value = null;
     cvPreviewError.value = error?.message || 'CV önizlemesi yüklenemedi.';
     ElMessage.error(cvPreviewError.value);
   } finally {
@@ -1551,7 +1594,7 @@ async function openCvPreview() {
     cvCustomName.value = `${displayFullName.value || 'Ozgecmis'} - ${academic.value ? 'Akademik CV' : 'CV'}`;
   }
   cvPreviewOpen.value = true;
-  await loadCvPreviewPdf();
+  await loadCvPreview();
 }
 
 function toggleCvPreview() {
@@ -2272,7 +2315,6 @@ onBeforeUnmount(() => {
     URL.revokeObjectURL(url);
   }
   openedPdfTimers.clear();
-  revokeCvPreviewUrl();
 });
 </script>
 
@@ -2535,38 +2577,8 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="profile?.summary" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              :aria-label="t('ui.ozeti_duzenle_1a9s')"
-              :title="t('ui.ozeti_duzenle_1a9s')"
-              @click="startEditing('summary')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="Özeti sil"
-              title="Özeti sil"
-              :disabled="savingCard === 'summary'"
-              @click="clearCard('summary', 'Özet bilgisini')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
           <button
-            v-else
+            v-else-if="!profile?.summary"
             type="button"
             class="panel__edit-btn identity-hero__edit"
             :aria-label="t('ui.ozet_ekle_7056')"
@@ -2592,13 +2604,43 @@ onBeforeUnmount(() => {
                 <span class="field__label">{{ t('ui.ozet_3v85') }}</span>
                 <div
                   class="summary-hero__box"
-                  :class="{ 'section-box--clickable': !profile?.summary }"
+                  :class="{ 'section-box--clickable': !profile?.summary, 'section-box--has-actions': Boolean(profile?.summary) }"
                   :role="!profile?.summary ? 'button' : undefined"
                   :tabindex="!profile?.summary ? 0 : undefined"
                   @click="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
                   @keydown.enter.prevent="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
                   @keydown.space.prevent="!profile?.summary && openCardAndFocus('summary', summaryCardRef, summaryInput)"
                 >
+                  <div v-if="profile?.summary" class="section-box__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      :aria-label="t('ui.ozeti_duzenle_1a9s')"
+                      :title="t('ui.ozeti_duzenle_1a9s')"
+                      @click="startEditing('summary')"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Özeti sil"
+                      title="Özeti sil"
+                      :disabled="savingCard === 'summary'"
+                      @click="clearCard('summary', 'Özet bilgisini')"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                   <p v-if="profile?.summary" class="address-hero__text" style="white-space: pre-line">
                     {{ profile.summary }}
                   </p>
@@ -2645,38 +2687,8 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="hasAddressInfo" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              :aria-label="t('ui.adres_bilgilerini_duzenle_1gyh')"
-              :title="t('ui.adres_bilgilerini_duzenle_1gyh')"
-              @click="startEditing('address')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="Adres bilgilerini sil"
-              title="Adres bilgilerini sil"
-              :disabled="savingCard === 'address'"
-              @click="clearCard('address', 'Adres bilgilerini')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
           <button
-            v-else
+            v-else-if="!hasAddressInfo"
             type="button"
             class="panel__edit-btn identity-hero__edit"
             :aria-label="t('ui.adres_ekle_1o4a')"
@@ -2702,13 +2714,43 @@ onBeforeUnmount(() => {
                 <span class="field__label">{{ t('privacyModal.field.address') }}</span>
                 <div
                   class="section-box"
-                  :class="{ 'section-box--clickable': !formattedViewAddress }"
+                  :class="{ 'section-box--clickable': !formattedViewAddress, 'section-box--has-actions': hasAddressInfo }"
                   :role="!formattedViewAddress ? 'button' : undefined"
                   :tabindex="!formattedViewAddress ? 0 : undefined"
                   @click="!formattedViewAddress && startEditing('address')"
                   @keydown.enter.prevent="!formattedViewAddress && startEditing('address')"
                   @keydown.space.prevent="!formattedViewAddress && startEditing('address')"
                 >
+                  <div v-if="hasAddressInfo" class="section-box__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      :aria-label="t('ui.adres_bilgilerini_duzenle_1gyh')"
+                      :title="t('ui.adres_bilgilerini_duzenle_1gyh')"
+                      @click="startEditing('address')"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Adres bilgilerini sil"
+                      title="Adres bilgilerini sil"
+                      :disabled="savingCard === 'address'"
+                      @click="clearCard('address', 'Adres bilgilerini')"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                   <p v-if="formattedViewAddress" class="address-hero__text">{{ formattedViewAddress }}</p>
                   <p v-else class="muted small" style="margin: 0">
                     Yaşadığın ülkeyi ve şehri ekleyerek konumuna uygun ilanlarla öne çık.
@@ -2837,49 +2879,6 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="hasContactOptionalInfo" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              :aria-label="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
-              :title="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
-              @click="startEditing('contact')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="İletişim bilgilerini sil"
-              title="İletişim bilgilerini sil"
-              :disabled="savingCard === 'contact'"
-              @click="clearCard('contact', 'İletişim bilgilerini')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
-          <button
-            v-else
-            type="button"
-            class="panel__edit-btn identity-hero__edit"
-            :aria-label="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
-            :title="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
-            @click="startEditing('contact')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
 
           <div class="identity-hero__body">
             <Transition
@@ -2892,7 +2891,38 @@ onBeforeUnmount(() => {
             >
               <div v-if="editingCard !== 'contact'" key="contact-view" class="contact-hero__view">
               <span class="field__label">{{ t('ui.iletisim_bilgileri_1j5h') }}</span>
-              <div class="section-box">
+              <div class="section-box section-box--has-actions">
+                <div class="section-box__actions">
+                  <button
+                    type="button"
+                    class="panel__edit-btn"
+                    :aria-label="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
+                    :title="t('ui.iletisim_bilgilerini_duzenle_qnxw')"
+                    @click="startEditing('contact')"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                  <button
+                    v-if="hasContactOptionalInfo"
+                    type="button"
+                    class="panel__edit-btn panel__edit-btn--danger"
+                    aria-label="İletişim bilgilerini sil"
+                    title="İletişim bilgilerini sil"
+                    :disabled="savingCard === 'contact'"
+                    @click="clearCard('contact', 'İletişim bilgilerini')"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
+                    </svg>
+                  </button>
+                </div>
                 <div class="contact-list">
               <div data-flip-id="ct-email" class="contact-list__row">
                 <div class="contact-row__info">
@@ -3647,38 +3677,8 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="profile?.skills?.length" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              aria-label="Yetkinlikleri düzenle"
-              title="Yetkinlikleri düzenle"
-              @click="startEditingSkills"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="Yetkinlikleri sil"
-              title="Yetkinlikleri sil"
-              :disabled="savingSkills"
-              @click="clearSkills"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
           <button
-            v-else
+            v-else-if="!profile?.skills?.length"
             type="button"
             class="panel__edit-btn identity-hero__edit"
             aria-label="Yetkinlik ekle"
@@ -3730,13 +3730,43 @@ onBeforeUnmount(() => {
                   v-else
                   key="skills-view"
                   class="section-box"
-                  :class="{ 'section-box--clickable': !profile?.skills?.length }"
+                  :class="{ 'section-box--clickable': !profile?.skills?.length, 'section-box--has-actions': Boolean(profile?.skills?.length) }"
                   :role="!profile?.skills?.length ? 'button' : undefined"
                   :tabindex="!profile?.skills?.length ? 0 : undefined"
                   @click="!profile?.skills?.length && startEditingSkills()"
                   @keydown.enter.prevent="!profile?.skills?.length && startEditingSkills()"
                   @keydown.space.prevent="!profile?.skills?.length && startEditingSkills()"
                 >
+                  <div v-if="profile?.skills?.length" class="section-box__actions">
+                    <button
+                      type="button"
+                      class="panel__edit-btn"
+                      aria-label="Yetkinlikleri düzenle"
+                      title="Yetkinlikleri düzenle"
+                      @click="startEditingSkills"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="panel__edit-btn panel__edit-btn--danger"
+                      aria-label="Yetkinlikleri sil"
+                      title="Yetkinlikleri sil"
+                      :disabled="savingSkills"
+                      @click="clearSkills"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
                   <div v-if="profile?.skills?.length" class="skills">
                     <span v-for="skill in profile.skills" :key="skill" class="skill">{{ skill }}</span>
                   </div>
@@ -4187,7 +4217,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </form>
-              <div v-else-if="profile?.languages?.length" key="langs-list" class="section-box exp-list">
+              <div v-else-if="profile?.languages?.length" key="langs-list" class="section-box exp-list exp-list--langs">
                 <article v-for="lang in profile.languages" :key="lang.id" class="exp-item exp-item--row">
                   <div class="exp-item__body">
                     <div class="exp-item__top">
@@ -4261,38 +4291,8 @@ onBeforeUnmount(() => {
               <path d="m6 6 12 12" />
             </svg>
           </button>
-          <div v-else-if="hasLinksInfo" class="identity-hero__actions">
-            <button
-              type="button"
-              class="panel__edit-btn"
-              :aria-label="t('ui.baglantilari_duzenle_68li')"
-              :title="t('ui.baglantilari_duzenle_68li')"
-              @click="startEditing('links')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="panel__edit-btn panel__edit-btn--danger"
-              aria-label="Bağlantıları sil"
-              title="Bağlantıları sil"
-              :disabled="savingCard === 'links'"
-              @click="clearCard('links', 'Bağlantı bilgilerini')"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-            </button>
-          </div>
           <button
-            v-else
+            v-else-if="!hasLinksInfo"
             type="button"
             class="panel__edit-btn identity-hero__edit"
             :aria-label="t('ui.baglanti_ekle_f87t')"
@@ -4318,13 +4318,43 @@ onBeforeUnmount(() => {
               <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <div
                 class="section-box"
-                :class="{ 'section-box--clickable': !hasLinksInfo }"
+                :class="{ 'section-box--clickable': !hasLinksInfo, 'section-box--has-actions': hasLinksInfo }"
                 :role="!hasLinksInfo ? 'button' : undefined"
                 :tabindex="!hasLinksInfo ? 0 : undefined"
                 @click="!hasLinksInfo && startEditing('links')"
                 @keydown.enter.prevent="!hasLinksInfo && startEditing('links')"
                 @keydown.space.prevent="!hasLinksInfo && startEditing('links')"
               >
+                <div v-if="hasLinksInfo" class="section-box__actions">
+                  <button
+                    type="button"
+                    class="panel__edit-btn"
+                    :aria-label="t('ui.baglantilari_duzenle_68li')"
+                    :title="t('ui.baglantilari_duzenle_68li')"
+                    @click="startEditing('links')"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="panel__edit-btn panel__edit-btn--danger"
+                    aria-label="Bağlantıları sil"
+                    title="Bağlantıları sil"
+                    :disabled="savingCard === 'links'"
+                    @click="clearCard('links', 'Bağlantı bilgilerini')"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
+                    </svg>
+                  </button>
+                </div>
                 <dl v-if="hasLinksInfo" class="profile-kv-grid">
                   <div v-if="profile?.githubUrl" data-flip-id="lnk-gh" class="profile-kv">
                     <dt>GitHub</dt>
@@ -4502,26 +4532,24 @@ onBeforeUnmount(() => {
       <Transition name="rail-swap" mode="out-in">
       <aside v-if="cvPreviewOpen" key="cv-preview-rail" class="rail profile-cv-preview-rail" @wheel="onCvPreviewWheel">
         <div class="rail-card stack">
-          <div class="profile-todo-head">
-            <p class="rail-card__label">CV Önizleme</p>
-            <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" :title="t('common.close')" @click="closeCvPreview">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            </button>
-          </div>
-
           <div class="stack-sm">
             <div class="field">
-              <span class="field__label">CV Adı</span>
+              <div class="profile-todo-head">
+                <span class="field__label">CV Adı</span>
+                <button type="button" class="panel__edit-btn" aria-label="Önizlemeyi kapat" :title="t('common.close')" @click="closeCvPreview">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              </div>
               <div class="cv-name-refresh-row">
                 <input
                   v-model="cvCustomName"
                   class="input"
                   maxlength="120"
                   placeholder="Ad Soyad - CV"
-                  @keydown.enter.prevent="loadCvPreviewPdf"
+                  @keydown.enter.prevent="loadCvPreview({ refresh: true })"
                 />
                 <button
                   type="button"
@@ -4530,7 +4558,7 @@ onBeforeUnmount(() => {
                   :disabled="cvPreviewLoading"
                   aria-label="Önizlemeyi güncelle"
                   title="Önizlemeyi güncelle"
-                  @click="loadCvPreviewPdf"
+                  @click="loadCvPreview({ refresh: true })"
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -4549,14 +4577,103 @@ onBeforeUnmount(() => {
           </div>
 
           <Transition name="cv-preview-swap" mode="out-in">
-            <div v-if="cvPreviewLoading" key="cv-skeleton" class="skeleton" style="height: 460px; border-radius: var(--radius-control)"></div>
+            <div v-if="cvPreviewLoading" key="cv-skeleton" class="skeleton" style="height: 280px; border-radius: var(--radius-control)"></div>
             <div v-else-if="cvPreviewError" key="cv-error" class="cv-preview-error">
               <p class="small muted" style="margin: 0">{{ cvPreviewError }}</p>
-              <button type="button" class="btn btn--sm btn--primary" @click="loadCvPreviewPdf">
+              <button type="button" class="btn btn--sm btn--primary" @click="loadCvPreview({ refresh: true })">
                 Tekrar dene
               </button>
             </div>
-            <iframe v-else-if="cvPdfBlobUrl" key="cv-frame" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
+            <article v-else-if="cvPreviewData" key="cv-sheet" class="cv-sheet">
+              <header class="cv-sheet__head">
+                <h3 class="cv-sheet__name">{{ cvPreviewData.name || 'Aday' }}</h3>
+                <p v-if="cvPreviewData.headline" class="cv-sheet__headline">{{ cvPreviewData.headline }}</p>
+                <p v-if="cvContactParts.length" class="cv-sheet__contact">{{ cvContactParts.join('  |  ') }}</p>
+              </header>
+
+              <p v-if="!hasCvPreviewContent" class="cv-sheet__empty">
+                Henüz CV’de gösterilecek profil bilgisi eklenmemiş.
+              </p>
+
+              <section v-if="cvPreviewData.summary" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">{{ cvPreviewData.academicSections ? 'Akademik biyografi' : 'Profesyonel Özet' }}</h4>
+                <p class="cv-sheet__text">{{ cvPreviewData.summary }}</p>
+              </section>
+
+              <section v-for="[label, value] in cvNonEmptyAcademicSections" :key="label" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">{{ label }}</h4>
+                <p class="cv-sheet__text">{{ value }}</p>
+              </section>
+
+              <section v-if="cvPreviewData.skills?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">Yetkinlikler</h4>
+                <p class="cv-sheet__text">{{ cvPreviewData.skills.join(' • ') }}</p>
+              </section>
+
+              <section v-if="cvPreviewData.experiences?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">İş Deneyimi</h4>
+                <div v-for="(exp, idx) in cvPreviewData.experiences" :key="idx" class="cv-sheet__item">
+                  <div class="cv-sheet__item-title">{{ [exp.role, exp.company].filter(Boolean).join(' — ') }}</div>
+                  <div v-if="formatCvMonthRange(exp.startDate, exp.endDate, exp.isCurrent) || exp.location" class="cv-sheet__item-meta">
+                    {{ [formatCvMonthRange(exp.startDate, exp.endDate, exp.isCurrent), exp.location].filter(Boolean).join('  |  ') }}
+                  </div>
+                  <p v-if="exp.description" class="cv-sheet__text">{{ exp.description }}</p>
+                </div>
+              </section>
+
+              <section v-if="cvPreviewData.education?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">Eğitim</h4>
+                <div v-for="(edu, idx) in cvPreviewData.education" :key="idx" class="cv-sheet__item">
+                  <div class="cv-sheet__item-title">{{ edu.school }}</div>
+                  <div
+                    v-if="[edu.degree, edu.field].filter(Boolean).length || formatCvMonthRange(edu.startDate, edu.endDate, edu.isCurrent) || edu.grade"
+                    class="cv-sheet__item-meta"
+                  >
+                    {{
+                      [
+                        [edu.degree, edu.field].filter(Boolean).join(' · '),
+                        formatCvMonthRange(edu.startDate, edu.endDate, edu.isCurrent),
+                        edu.grade ? `Not: ${edu.grade}` : ''
+                      ]
+                        .filter(Boolean)
+                        .join('  |  ')
+                    }}
+                  </div>
+                  <p v-if="edu.description" class="cv-sheet__text">{{ edu.description }}</p>
+                </div>
+              </section>
+
+              <section v-if="cvPreviewData.projects?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">Projeler</h4>
+                <div v-for="(proj, idx) in cvPreviewData.projects" :key="idx" class="cv-sheet__item">
+                  <div class="cv-sheet__item-title">{{ proj.url ? `${proj.name} (${proj.url})` : proj.name }}</div>
+                  <div v-if="proj.technologies?.length" class="cv-sheet__item-meta">
+                    Teknolojiler: {{ proj.technologies.join(', ') }}
+                  </div>
+                  <p v-if="proj.description" class="cv-sheet__text">{{ proj.description }}</p>
+                </div>
+              </section>
+
+              <section v-if="cvPreviewData.certificates?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">Sertifikalar</h4>
+                <ul class="cv-sheet__list">
+                  <li v-for="(cert, idx) in cvPreviewData.certificates" :key="idx">
+                    {{ [cert.name, cert.issuer, cert.issueDate].filter(Boolean).join(' — ') }}
+                  </li>
+                </ul>
+              </section>
+
+              <section v-if="cvPreviewData.languages?.length" class="cv-sheet__section">
+                <h4 class="cv-sheet__heading">Diller</h4>
+                <p class="cv-sheet__text">
+                  {{
+                    cvPreviewData.languages
+                      .map((lang) => `${lang.language} (${CV_PROFICIENCY_LABELS[lang.proficiency] ?? lang.proficiency})`)
+                      .join(' • ')
+                  }}
+                </p>
+              </section>
+            </article>
           </Transition>
         </div>
       </aside>
@@ -5159,7 +5276,31 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-right: 42px;
+}
+
+.section-box--has-actions {
+  position: relative;
+}
+
+.section-box__actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transform: translateX(4px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.section-box--has-actions:hover .section-box__actions,
+.section-box--has-actions:focus-within .section-box__actions {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
 }
 
 .address-hero__text {
@@ -5177,7 +5318,65 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-surface);
   box-shadow: var(--shadow-xs);
   padding: 14px 16px;
-  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.summary-hero__box.section-box--has-actions {
+  display: flex;
+  align-items: center;
+  min-height: 68px;
+}
+
+.summary-hero__box.section-box--has-actions .address-hero__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.summary-hero__box .section-box__actions {
+  top: 50%;
+  right: 10px;
+  flex-direction: column;
+  transform: translateY(-50%) scale(0.92);
+}
+
+.summary-hero__box .section-box__actions .panel__edit-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.summary-hero__box.section-box--has-actions:hover .section-box__actions,
+.summary-hero__box.section-box--has-actions:focus-within .section-box__actions {
+  transform: translateY(-50%) scale(1);
+}
+
+.summary-hero__box.section-box--has-actions:hover,
+.summary-hero__box.section-box--has-actions:focus-within {
+  padding-right: 48px;
+}
+
+.section-box.section-box--has-actions:hover,
+.section-box.section-box--has-actions:focus-within {
+  padding-right: 82px;
+}
+
+@media (hover: none) {
+  .summary-hero__box.section-box--has-actions {
+    padding-right: 48px;
+  }
+
+  .summary-hero__box .section-box__actions {
+    transform: translateY(-50%);
+  }
+
+  .section-box.section-box--has-actions {
+    padding-right: 82px;
+  }
+
+  .section-box__actions {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
 }
 
 .section-box--clickable {
@@ -5391,7 +5590,7 @@ onBeforeUnmount(() => {
 }
 
 .split--profile.has-cv-preview {
-  grid-template-columns: minmax(0, 1fr) 480px;
+  grid-template-columns: minmax(0, 1fr) 520px;
 }
 
 .profile-cv-preview-rail .rail-card {
@@ -5426,22 +5625,22 @@ onBeforeUnmount(() => {
 }
 
 .cv-refresh-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
-  background: var(--surface-2);
-  color: var(--ink-2);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease), transform 140ms var(--ease);
+  transition: color 150ms var(--ease), transform 140ms var(--ease);
 }
 
 @media (hover: hover) {
   .cv-refresh-btn:hover:not(:disabled) {
-    background: var(--surface-3);
+    background: transparent;
     color: var(--ink);
   }
 }
@@ -5489,12 +5688,105 @@ onBeforeUnmount(() => {
   transform: translateX(12px);
 }
 
-.cv-pdf-frame {
+.cv-sheet {
   width: 100%;
-  height: 520px;
+  background: #ffffff;
+  color: #0f172a;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: #ffffff;
+  padding: 20px 22px;
+}
+
+.cv-sheet__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cv-sheet__name {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.cv-sheet__headline {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.4;
+  color: #334155;
+  word-break: break-word;
+}
+
+.cv-sheet__contact {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #475569;
+  word-break: break-word;
+}
+
+.cv-sheet__empty {
+  margin: 14px 0 0;
+  font-size: 0.9rem;
+  color: #64748b;
+}
+
+.cv-sheet__section {
+  margin-top: 14px;
+}
+
+.cv-sheet__heading {
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #111827;
+}
+
+.cv-sheet__text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #1e293b;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.cv-sheet__item + .cv-sheet__item {
+  margin-top: 10px;
+}
+
+.cv-sheet__item-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.cv-sheet__item-meta {
+  margin: 2px 0 4px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #475569;
+  word-break: break-word;
+}
+
+.cv-sheet__list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #1e293b;
 }
 
 .profile-todo-rail {
@@ -5838,8 +6130,13 @@ onBeforeUnmount(() => {
   transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.exp-item:hover .exp-item__body,
-.exp-item:focus-within .exp-item__body {
+.exp-list:not(.exp-list--langs) .exp-item:hover .exp-item__body,
+.exp-list:not(.exp-list--langs) .exp-item:focus-within .exp-item__body {
+  padding-right: 38px;
+}
+
+.exp-list--langs .exp-item:hover .exp-item__body,
+.exp-list--langs .exp-item:focus-within .exp-item__body {
   padding-right: 68px;
 }
 
@@ -5866,15 +6163,26 @@ onBeforeUnmount(() => {
   z-index: 2;
   flex-shrink: 0;
   opacity: 0;
-  transform: translateY(-50%) translateX(4px) scale(0.9);
+  transform: translateY(-50%) scale(0.92);
   pointer-events: none;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
 }
 
 .exp-item__actions {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   gap: 2px;
+}
+
+.exp-list:not(.exp-list--langs) .exp-item__actions .panel__edit-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.exp-list--langs .exp-item__actions {
+  flex-direction: row;
+  transform: translateY(-50%) translateX(4px) scale(0.9);
 }
 
 .exp-item:not(.section-box):not(:last-child) .exp-item__edit,
@@ -5887,12 +6195,16 @@ onBeforeUnmount(() => {
 .exp-item:hover .exp-item__actions,
 .exp-item:focus-within .exp-item__actions {
   opacity: 1;
-  transform: translateY(-50%) translateX(0) scale(1);
+  transform: translateY(-50%) scale(1);
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .exp-item__body {
+  .exp-list:not(.exp-list--langs) .exp-item__body {
+    padding-right: 38px;
+  }
+
+  .exp-list--langs .exp-item__body {
     padding-right: 68px;
   }
 

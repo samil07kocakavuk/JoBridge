@@ -194,6 +194,16 @@ export function buildFallbackSuggestions({
         : ['İstanbul’da Node.js backend ilanı aç', 'Bana ilan metni yaz']
     );
   }
+  if (type === 'employer_research') {
+    return normalizeSuggestions(
+      data.opportunities?.length
+        ? ['Akademik başvurularımı göster', 'Akademik ilan aç', 'İlanlarımı göster']
+        : ['Akademik ilan aç', 'İlanlarımı göster']
+    );
+  }
+  if (type === 'employer_research_applications') {
+    return normalizeSuggestions(['Akademik ilanlarımı göster', 'Akademik ilan aç', 'İlanlarımı göster']);
+  }
   if (type === 'applicants') {
     return normalizeSuggestions(
       data.candidates?.length

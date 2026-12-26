@@ -15,7 +15,6 @@ const GapReportView = () => import('../views/GapReportView.vue');
 const ApplicantDetailView = () => import('../views/ApplicantDetailView.vue');
 const TechnicalTestView = () => import('../views/TechnicalTestView.vue');
 const MessagesView = () => import('../views/MessagesView.vue');
-const AnalyticsView = () => import('../views/AnalyticsView.vue');
 const AdminView = () => import('../views/AdminView.vue');
 const MeetView = () => import('../views/MeetView.vue');
 const EmployerStartView = () => import('../views/EmployerStartView.vue');
@@ -53,7 +52,6 @@ const routes = [
   { path: '/applications', name: 'applications', component: ApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/applications/:id/test', name: 'technical-test', component: TechnicalTestView, meta: { requiresAuth: true, candidate: true } },
   { path: '/messages', name: 'messages', component: MessagesView, meta: { requiresAuth: true } },
-  { path: '/analytics', name: 'analytics', component: AnalyticsView, meta: { requiresAuth: true, analytics: true } },
   { path: '/admin', name: 'admin', component: AdminView, meta: { requiresAuth: true, admin: true } },
   { path: '/companies/:id', name: 'company', component: CompanyView, meta: { requiresAuth: true } },
   {
@@ -68,6 +66,7 @@ const routes = [
   { path: '/research/profile', name: 'research-profile', redirect: { name: 'profile', query: { panel: 'academic' } } },
   { path: '/research/:id', name: 'research-detail', component: ResearchDetailView },
   { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
+  { path: '/employer/research/:id/edit', name: 'research-edit', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer/profile', name: 'employer-profile', component: EmployerProfileView, meta: { requiresAuth: true, employer: true } },
   { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } },
@@ -135,10 +134,6 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.employerOrAdmin && !(auth.isEmployer || auth.isAdmin)) {
-    return { name: 'jobs' };
-  }
-
-  if (to.meta.analytics && !(auth.isEmployer || auth.isAdmin)) {
     return { name: 'jobs' };
   }
 

@@ -1,13 +1,8 @@
 <script setup>
 import { useLocale } from '../composables/useLocale';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
-import { getProfile, listApplications, listJobs } from '../api';
-import { useDateFormat } from '../composables/useDateFormat';
-import StatusPill from '../components/StatusPill.vue';
-import EmptyState from '../components/EmptyState.vue';
 import BrandLogo from '../components/BrandLogo.vue';
 import ThemeToggle from '../components/ThemeToggle.vue';
 import LegalModal from '../components/LegalModal.vue';
@@ -15,16 +10,12 @@ import GoogleAuthButton from '../components/GoogleAuthButton.vue';
 import SmartJobSearchBar from '../components/SmartJobSearchBar.vue';
 import LandingWorkflowDiagram from '../components/LandingWorkflowDiagram.vue';
 import LandingPlatformMockup from '../components/LandingPlatformMockup.vue';
+import CandidateDashboard from '../components/home/CandidateDashboard.vue';
+import EmployerDashboard from '../components/home/EmployerDashboard.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
-const { formatDate } = useDateFormat();
 
-const loading = ref(false);
-const loadError = ref('');
-const profile = ref(null);
-const applications = ref([]);
-const jobs = ref([]);
 const pillarTabRefs = ref([]);
 const statementSectionRef = ref(null);
 const statementVisible = ref(false);
@@ -272,6 +263,10 @@ let revealObserver = null;
 
 function setupRevealObserver() {
   if (typeof window === 'undefined') return;
+  if (revealObserver) {
+    revealObserver.disconnect();
+    revealObserver = null;
+  }
   const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const elements = document.querySelectorAll('.landing__reveal');
   for (const el of elements) el.classList.add('is-visible');
@@ -296,98 +291,49 @@ function setupRevealObserver() {
   revealObserver.observe(statementSectionRef.value);
 }
 
-const displayName = computed(() => {
-  const raw = auth.user?.name?.trim();
-  if (!raw || raw === 'candidate' || raw === 'employer') return auth.isEmployer ? 'İşveren' : 'Aday';
-  return raw.split(' ')[0];
-});
-
-const isProfileComplete = computed(() => {
-  const p = profile.value;
-  if (!p) return false;
-  return Boolean(
-    p.headline?.trim() ||
-    p.summary?.trim() ||
-    p.skills?.length ||
-    p.experiences?.length ||
-    p.educations?.length
-  );
-});
-const shortlistedCount = computed(
-  () => applications.value.filter((item) => ['shortlisted', 'interview'].includes(item.status)).length
-);
-const interviewCount = computed(
-  () => applications.value.filter((item) => item.status === 'interview').length
-);
-const ownJobs = computed(() => jobs.value.filter((job) => job.employerId === auth.user?.id));
-const openOwnJobs = computed(() => ownJobs.value.filter((job) => job.status === 'open').length);
-const closedOwnJobs = computed(() => ownJobs.value.filter((job) => job.status === 'closed').length);
-const latestJobs = computed(() => jobs.value.slice(0, 4));
-const recentApplications = computed(() => applications.value.slice(0, 4));
-
-async function loadCandidate() {
-  const [profileRes, appRes, jobRes] = await Promise.allSettled([
-    getProfile(),
-    listApplications(),
-    listJobs()
-  ]);
-  const errors = [];
-  if (profileRes.status === 'fulfilled') profile.value = profileRes.value;
-  else errors.push(profileRes.reason);
-  if (appRes.status === 'fulfilled') applications.value = appRes.value;
-  else errors.push(appRes.reason);
-  if (jobRes.status === 'fulfilled') jobs.value = jobRes.value;
-  else errors.push(jobRes.reason);
-
-  if (errors.length === 3) {
-    throw errors[0];
-  }
-  if (errors.length) {
-    loadError.value = errors[0]?.message || 'Bazı özet veriler yüklenemedi.';
+async function activateLandingUi() {
+  await nextTick();
+  if (auth.isAuthenticated) return;
+  setupRevealObserver();
+  syncCollapsedCategoriesHeight();
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', syncCollapsedCategoriesHeight);
+    window.addEventListener('resize', syncCollapsedCategoriesHeight);
   }
 }
 
-async function loadEmployer() {
-  jobs.value = await listJobs();
-}
-
-async function loadDashboard() {
-  if (!auth.isAuthenticated) return;
-  loading.value = true;
-  loadError.value = '';
-  try {
-    if (auth.isCandidate) await loadCandidate();
-    else await loadEmployer();
-  } catch (error) {
-    loadError.value = error?.message || 'Ana sayfa verileri yüklenemedi.';
-    ElMessage.error(loadError.value);
-  } finally {
-    loading.value = false;
+function deactivateLandingUi() {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', syncCollapsedCategoriesHeight);
+  }
+  if (revealObserver) {
+    revealObserver.disconnect();
+    revealObserver = null;
   }
 }
 
 onMounted(async () => {
   if (!auth.isAuthenticated) {
-    setupRevealObserver();
-    await nextTick();
-    syncCollapsedCategoriesHeight();
-    window.addEventListener('resize', syncCollapsedCategoriesHeight);
-    return;
+    await activateLandingUi();
   }
-  await loadDashboard();
 });
 
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', syncCollapsedCategoriesHeight);
+watch(
+  () => auth.isAuthenticated,
+  async (isAuthenticated) => {
+    if (!isAuthenticated) {
+      await activateLandingUi();
+    } else {
+      deactivateLandingUi();
+    }
   }
+);
+
+onBeforeUnmount(() => {
+  deactivateLandingUi();
   if (categoriesAnimTimer) {
     window.clearTimeout(categoriesAnimTimer);
     categoriesAnimTimer = null;
-  }
-  if (revealObserver) {
-    revealObserver.disconnect();
-    revealObserver = null;
   }
 });
 
@@ -767,351 +713,7 @@ const { t } = useLocale();
     />
   </div>
 
-  <div v-else-if="auth.isCandidate" class="page">
-    <section class="hero">
-      <div class="hero__head">
-        <div>
-          <h1>Hoş geldin, {{ displayName }}</h1>
-        </div>
-        <div class="hero__actions">
-          <router-link to="/profile" class="btn btn--primary">Profilim</router-link>
-          <router-link to="/jobs" class="btn">{{ t('help.exploreJobs') }}</router-link>
-        </div>
-      </div>
-      <div class="hero__foot">
-        <p class="lede" style="margin-top: 0">
-          Profil bilgilerinizi güncel tutun, ilan uyum skorlarını görün ve başvurularınızı takip edin.
-        </p>
-      </div>
-    </section>
+  <CandidateDashboard v-else-if="auth.isCandidate" />
 
-    <div class="workflow-strip">
-      <router-link to="/profile" class="workflow-step">
-        <span class="workflow-step__index">Adım 1</span>
-        <strong>Profilini tamamla</strong>
-        <small>Yetkinlik, deneyim ve eğitim bilgilerinizi ekleyin.</small>
-      </router-link>
-      <router-link to="/jobs" class="workflow-step">
-        <span class="workflow-step__index">Adım 2</span>
-        <strong>{{ t('ui.uygun_ilanlari_bul_19m0') }}</strong>
-        <small>Açık pozisyonları uyum skoruna göre inceleyin.</small>
-      </router-link>
-      <router-link to="/applications" class="workflow-step">
-        <span class="workflow-step__index">Adım 3</span>
-        <strong>{{ t('ui.sureci_takip_et_1qdz') }}</strong>
-        <small>Mülakat, teknik test ve işveren mesajlarını anlık izleyin.</small>
-      </router-link>
-    </div>
-
-    <div v-if="loading" class="stack-sm" style="margin-top: 20px">
-      <div class="skeleton skeleton--line" style="width: 100%"></div>
-      <div class="skeleton skeleton--row"></div>
-      <div class="skeleton skeleton--row"></div>
-    </div>
-
-    <EmptyState
-      v-else-if="loadError && !profile && !applications.length && !jobs.length"
-      title="Ana sayfa verileri yüklenemedi."
-      :text="loadError"
-      style="margin-top: 20px"
-    >
-      <button type="button" class="btn btn--primary" @click="loadDashboard">Tekrar dene</button>
-    </EmptyState>
-
-    <template v-else>
-      <div v-if="loadError" class="session-banner" role="status" style="margin: 20px 0 0">
-        <span>{{ loadError }}</span>
-        <button type="button" class="btn btn--sm btn--ghost" @click="loadDashboard">Tekrar dene</button>
-      </div>
-      <div class="stats">
-        <div class="stat">
-          <p class="stat__label">Profil Durumu</p>
-          <p class="stat__value">{{ isProfileComplete ? 'Hazır' : 'Eksik' }}</p>
-          <p class="stat__note">{{ isProfileComplete ? 'Eşleştirme aktif' : 'Profilini tamamla' }}</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">{{ t('nav.applications') }}</p>
-          <p class="stat__value">{{ applications.length }}</p>
-          <p class="stat__note">{{ t('ui.toplam_basvuru_pjxk') }}</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">{{ t('ui.kisa_liste_axr7') }}</p>
-          <p class="stat__value">{{ shortlistedCount }}</p>
-          <p class="stat__note">{{ t('ui.olumlu_ilerleyen_ty6q') }}</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">Mülakat</p>
-          <p class="stat__value">{{ interviewCount }}</p>
-          <p class="stat__note">{{ t('ui.planlanan_gorusme_dfyp') }}</p>
-        </div>
-      </div>
-
-      <div class="split" style="margin-top: 24px">
-        <div class="stack-lg">
-          <section>
-            <div class="section__head">
-              <h2 class="section__title">{{ t('ui.son_basvurular_oa1s') }}</h2>
-              <router-link to="/applications" class="text-link small">{{ t('ui.tumunu_gor_e1ki') }}</router-link>
-            </div>
-
-            <div v-if="recentApplications.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
-              <div
-                v-for="application in recentApplications"
-                :key="application.id"
-                class="ledger__row"
-              >
-                <span class="ledger__index">{{ application.matchScore }}</span>
-                <span class="ledger__body">
-                  <router-link
-                    class="ledger__title"
-                    :to="{ name: 'job-detail', params: { id: application.jobId } }"
-                  >
-                    {{ application.job?.title ?? 'İlan bulunamadı' }}
-                  </router-link>
-                  <span class="ledger__meta">
-                    <span>{{ application.job?.company ?? '—' }}</span>
-                    <span>{{ application.job?.city ?? '—' }}</span>
-                    <span>{{ formatDate(application.appliedAt) }}</span>
-                  </span>
-                  <span v-if="application.interview?.meetLink" style="display: block; margin-top: 8px">
-                    <a
-                      v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
-                      :href="application.interview.meetLink"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="btn btn--sm btn--success"
-                    >
-                      Meet mülakatına katıl
-                    </a>
-                    <span v-else-if="application.interview.joinStatus === 'pending'" class="small muted">
-                      Meet katılımı işveren onayı bekliyor
-                    </span>
-                    <span v-else class="small muted">Meet katılımı onaylanmadı</span>
-                  </span>
-                </span>
-                <span class="ledger__aside">
-                  <StatusPill :status="application.status" />
-                  <span class="mono small muted">{{ application.matchScore }}/100</span>
-                </span>
-              </div>
-            </div>
-
-            <EmptyState
-              v-else
-              :title="t('ui.henuz_basvurunuz_yok_15qi')"
-              text="İlanları inceleyin, aktif CV’nizle eşleşin ve ilk başvurunuzu gönderin."
-            >
-              <router-link to="/jobs" class="btn btn--primary">{{ t('ui.ilanlara_goz_at_1jws') }}</router-link>
-            </EmptyState>
-          </section>
-
-          <section>
-            <div class="section__head">
-              <h2 class="section__title">{{ t('ui.one_cikan_ilanlar_1ass') }}</h2>
-              <router-link to="/jobs" class="text-link small">{{ t('ui.tum_ilanlar_1qec') }}</router-link>
-            </div>
-
-            <div v-if="latestJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
-              <router-link
-                v-for="(job, index) in latestJobs"
-                :key="job.id"
-                class="ledger__row"
-                :to="{ name: 'job-detail', params: { id: job.id } }"
-              >
-                <span class="ledger__index">{{ String(index + 1).padStart(2, '0') }}</span>
-                <span class="ledger__body">
-                  <span class="ledger__title">{{ job.title }}</span>
-                  <span class="ledger__meta">
-                    <span>{{ job.company }}</span>
-                    <span>{{ job.city || 'Uzaktan' }}</span>
-                    <span>{{ formatDate(job.postedAt) }}</span>
-                  </span>
-                </span>
-                <span class="ledger__aside">
-                  <StatusPill :status="job.status" />
-                  <span class="mono small muted">{{ (job.skills ?? []).slice(0, 2).join(' · ') }}</span>
-                </span>
-              </router-link>
-            </div>
-            <p v-else class="muted">{{ t('ui.henuz_ilan_bulunmuyor_b7ia') }}</p>
-          </section>
-        </div>
-
-        <aside class="rail">
-          <div class="rail-card">
-            <p class="rail-card__label">Profil Özeti</p>
-            <template v-if="isProfileComplete">
-              <h3>{{ profile.firstName ? `${profile.firstName} ${profile.lastName ?? ''}`.trim() : displayName }}</h3>
-              <p class="muted small" style="margin-top: 6px">{{ profile.headline || 'Başlık eklenmedi.' }}</p>
-              <div class="skills" style="margin-top: 14px">
-                <span v-for="skill in (profile.skills ?? []).slice(0, 4)" :key="skill" class="skill">{{ skill }}</span>
-              </div>
-              <router-link
-                to="/profile"
-                class="btn btn--primary btn--sm btn--block"
-                style="margin-top: 16px"
-              >
-                Profili görüntüle
-              </router-link>
-            </template>
-            <template v-else>
-              <h3>Profiliniz henüz eksik</h3>
-              <p class="muted small" style="margin-top: 6px">Başvuru yapabilmek ve uyum skoru görmek için profilinizi tamamlayın.</p>
-              <router-link to="/profile" class="btn btn--primary btn--sm btn--block" style="margin-top: 16px">
-                Profilini tamamla
-              </router-link>
-            </template>
-          </div>
-
-          <div class="rail-card">
-            <p class="rail-card__label">Kariyer Özeti</p>
-            <dl class="meta-list">
-              <div class="meta-list__row"><dt>Yetkinlik</dt><dd class="mono">{{ profile?.skills?.length ?? 0 }}</dd></div>
-              <div class="meta-list__row"><dt>Başvuru</dt><dd class="mono">{{ applications.length }}</dd></div>
-              <div class="meta-list__row"><dt>{{ t('ui.kisa_liste_axr7') }}</dt><dd class="mono">{{ shortlistedCount }}</dd></div>
-              <div class="meta-list__row"><dt>Açık İlan</dt><dd class="mono">{{ jobs.length }}</dd></div>
-            </dl>
-            <router-link to="/profile" class="text-link small" style="display: inline-block; margin-top: 14px">
-              Profili düzenle
-            </router-link>
-          </div>
-        </aside>
-      </div>
-    </template>
-  </div>
-
-  <div v-else class="page">
-    <section class="hero">
-      <div class="hero__head">
-        <div>
-          <h1>İşe alım süreçleriniz tek merkezde</h1>
-        </div>
-        <div class="hero__actions">
-          <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
-          <router-link to="/employer/applications" class="btn">Başvuruları incele</router-link>
-        </div>
-      </div>
-      <div class="hero__foot">
-        <p class="lede" style="margin-top: 0">
-          İlanlarınızı yayınlayın, adayları uyum skoruna göre sıralayın ve mülakatları planlayın.
-        </p>
-      </div>
-    </section>
-
-    <div class="workflow-strip">
-      <router-link to="/jobs/new" class="workflow-step">
-        <span class="workflow-step__index">Adım 1</span>
-        <strong>İlan yayınla</strong>
-        <small>Formla veya AI asistan ile hızlıca yeni pozisyon açın.</small>
-      </router-link>
-      <router-link to="/employer/applications" class="workflow-step">
-        <span class="workflow-step__index">Adım 2</span>
-        <strong>Adayları değerlendir</strong>
-        <small>Tüm başvuruları uyum skoruna göre tek listede inceleyin.</small>
-      </router-link>
-      <router-link to="/meet" class="workflow-step">
-        <span class="workflow-step__index">Adım 3</span>
-        <strong>Mülakat planla</strong>
-        <small>Google Meet bağlantısı ile görüşme takvimi oluşturun.</small>
-      </router-link>
-    </div>
-
-    <div v-if="loading" class="stack-sm" style="margin-top: 20px">
-      <div class="skeleton skeleton--line" style="width: 100%"></div>
-      <div class="skeleton skeleton--row"></div>
-    </div>
-
-    <EmptyState
-      v-else-if="loadError && !jobs.length"
-      title="İlanlar yüklenemedi."
-      :text="loadError"
-      style="margin-top: 20px"
-    >
-      <button type="button" class="btn btn--primary" @click="loadDashboard">Tekrar dene</button>
-    </EmptyState>
-
-    <template v-else>
-      <div class="stats stats--three">
-        <div class="stat">
-          <p class="stat__label">Toplam İlan</p>
-          <p class="stat__value">{{ ownJobs.length }}</p>
-          <p class="stat__note">Açık pozisyon</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">Açık İlan</p>
-          <p class="stat__value">{{ openOwnJobs }}</p>
-          <p class="stat__note">Başvuruya açık</p>
-        </div>
-        <div class="stat">
-          <p class="stat__label">Kapalı İlan</p>
-          <p class="stat__value">{{ closedOwnJobs }}</p>
-          <p class="stat__note">Arşivlenen</p>
-        </div>
-      </div>
-
-      <div class="split" style="margin-top: 24px">
-        <div class="stack-lg">
-          <section>
-            <div class="section__head">
-              <h2 class="section__title">İlanlarınız</h2>
-              <router-link to="/jobs/new" class="text-link small">{{ t('ui.yeni_ilan_1wq2') }}</router-link>
-            </div>
-
-            <div v-if="ownJobs.length" v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger">
-              <router-link
-                v-for="job in ownJobs"
-                :key="job.id"
-                class="ledger__row"
-                :to="{ name: 'employer-job-detail', params: { id: job.id } }"
-              >
-                <span class="ledger__index">{{ job.status === 'open' ? 'AÇIK' : 'KAPALI' }}</span>
-                <span class="ledger__body">
-                  <span class="ledger__title">{{ job.title }}</span>
-                  <span class="ledger__meta">
-                    <span>{{ job.company }}</span>
-                    <span>{{ job.city || 'Uzaktan' }}</span>
-                    <span>{{ formatDate(job.postedAt) }}</span>
-                  </span>
-                </span>
-                <span class="ledger__aside">
-                  <StatusPill :status="job.status" />
-                  <span class="mono small muted">{{ job.skills?.length ?? 0 }} yetkinlik</span>
-                </span>
-              </router-link>
-            </div>
-
-            <EmptyState
-              v-else
-              title="Henüz ilan oluşturmadınız"
-              text="İlk ilanınızı açın; adaylar uyum skoruna göre otomatik sıralansın."
-            >
-              <router-link to="/jobs/new" class="btn btn--primary">Yeni ilan aç</router-link>
-            </EmptyState>
-          </section>
-        </div>
-
-        <aside class="rail">
-          <div class="rail-card">
-            <p class="rail-card__label">AI İlan & Aday Asistanı</p>
-            <h3>Hızlı işe alım akışı</h3>
-            <p class="muted small" style="margin-top: 8px">
-              Sağ alttaki JoBridge Asistan ile doğal dille ilan açabilir, adayları sıralayabilir ve Meet mülakatı planlayabilirsiniz.
-            </p>
-            <div class="rail-actions" style="margin-top: 14px">
-              <router-link to="/employer/jobs" class="btn btn--primary btn--sm btn--block">{{ t('nav.myJobs') }}</router-link>
-              <router-link to="/jobs/new" class="btn btn--sm btn--block">Formla ilan aç</router-link>
-            </div>
-          </div>
-
-          <div class="rail-card">
-            <p class="rail-card__label">Hızlı İşlemler</p>
-            <div class="rail-actions">
-              <router-link to="/employer/applications" class="btn btn--sm btn--block">Başvuru havuzu</router-link>
-              <router-link to="/meet" class="btn btn--sm btn--block">Google Meet ayarları</router-link>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </template>
-  </div>
+  <EmployerDashboard v-else />
 </template>

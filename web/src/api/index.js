@@ -553,10 +553,6 @@ export function clearNotifications() {
   return apiFetch('/notifications', { method: 'DELETE' });
 }
 
-export function getAnalyticsOverview() {
-  return apiFetch('/analytics/overview');
-}
-
 export function getAdminOverview() {
   return apiFetch('/admin/overview');
 }
@@ -768,6 +764,14 @@ export function listEmployerResearch() {
 
 export function createResearchOpportunity(data) {
   return apiFetch('/research/employer/opportunities', { method: 'POST', body: data });
+}
+
+export function updateResearchOpportunity(id, data) {
+  return apiFetch(`/research/employer/opportunities/${id}`, { method: 'PATCH', body: data });
+}
+
+export function deleteResearchOpportunity(id) {
+  return apiFetch(`/research/employer/opportunities/${id}`, { method: 'DELETE' });
 }
 
 export function searchAcademicAuthors(name, orcid = '') {

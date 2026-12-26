@@ -8,6 +8,7 @@ const props = defineProps({
   emptyText: { type: String, default: 'Görseli buraya sürükle veya seç' },
   emptyHint: { type: String, default: 'JPG, PNG, WEBP · maks 3 MB' },
   sliderLabel: { type: String, default: 'Daire boyutu' },
+  shape: { type: String, default: 'circle' },
   accept: { type: String, default: 'image/jpeg,image/png,image/webp' },
   flipId: { type: String, default: '' },
   disabled: { type: Boolean, default: false }
@@ -87,6 +88,7 @@ const { t } = useLocale();
         />
         <div
           class="crop-circle"
+          :class="{ 'crop-circle--square': shape === 'square' }"
           :style="{
             left: `${cropRect.x}px`,
             top: `${cropRect.y}px`,
@@ -207,6 +209,10 @@ const { t } = useLocale();
   cursor: grabbing;
 }
 
+.crop-circle--square {
+  border-radius: 14px;
+}
+
 .crop-circle__resize {
   position: absolute;
   right: 8%;
@@ -218,6 +224,11 @@ const { t } = useLocale();
   border: 2px solid #ffffff;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
   cursor: nwse-resize;
+}
+
+.crop-circle--square .crop-circle__resize {
+  right: -7px;
+  bottom: -7px;
 }
 
 .photo-editor__empty {

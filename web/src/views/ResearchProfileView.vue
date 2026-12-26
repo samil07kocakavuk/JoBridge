@@ -8,7 +8,7 @@ import { getResearchProfile, updateResearchProfile, listAcademicWorks } from '..
 import PublicationPicker from '../components/PublicationPicker.vue';
 
 const auth = useAuthStore();
-defineProps({ career: Object });
+const props = defineProps({ career: Object });
 const sections = [
   {
     id: 'identity',
@@ -137,7 +137,47 @@ function pdf() {
   return academicPdfBlob();
 }
 
-defineExpose({ checklist, reset, pdf, importFiles, busy, loading });
+async function preview({ refresh = false } = {}) {
+  if (dirty.value) throw new Error('CV’yi görüntülemek için önce akademik değişiklikleri kaydet veya geri al.');
+  if (refresh) await reload();
+  const name =
+    [auth.user?.firstName, auth.user?.lastName].filter(Boolean).join(' ').trim() ||
+    auth.user?.name ||
+    'Aday';
+  const data = saved.value;
+  const academicSections = [
+    ['Akademik unvan', data.academicTitle],
+    ['Kurum', data.institution],
+    ['Bölüm', data.department],
+    ['Derece', data.degreeLevel],
+    ['Araştırma alanı', data.field],
+    ['Araştırma ilgileri', data.researchInterests],
+    ['Yöntemler', data.methods],
+    ['Diller', data.languages],
+    ['ORCID', data.orcid],
+    ['Google Scholar', data.scholarUrl],
+    ['Araştırma çıktıları', data.publications],
+    ['Akademik yayınlar', (works.value ?? []).map((w) => [w.title, w.venue, w.year, w.doi].filter(Boolean).join(' · ')).join('\n\n')]
+  ];
+  const experiences = (props.career?.experiences ?? []).map((exp) => ({
+    company: exp.company,
+    role: exp.title,
+    location: exp.location || '',
+    startDate: exp.startMonth,
+    endDate: exp.isCurrent ? null : exp.endMonth || null,
+    isCurrent: Boolean(exp.isCurrent),
+    description: exp.description || ''
+  }));
+  return {
+    name,
+    summary: data.biography || '',
+    academicSections,
+    skills: props.career?.skills ?? [],
+    experiences
+  };
+}
+
+defineExpose({ checklist, reset, pdf, preview, importFiles, busy, loading });
 
 async function reload() {
   try {

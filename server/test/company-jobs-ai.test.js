@@ -22,7 +22,6 @@ import { jobsRepository } from '../src/modules/jobs/jobs.repository.js';
 import { jobsRepository as memoryJobsRepository } from '../src/modules/jobs/jobs.repository.memory.js';
 import { normalizeJoobleJob } from '../src/integrations/jooble/jooble.normalizer.js';
 import { normalizeLeverJob } from '../src/integrations/lever/lever.client.js';
-import { analyticsOverview } from '../src/modules/analytics/analytics.service.js';
 import { profileService } from '../src/modules/profile/profile.service.js';
 import { applicationsRepository } from '../src/modules/applications/applications.repository.js';
 import { cvRepository } from '../src/modules/cv/cv.repository.js';
@@ -805,28 +804,6 @@ test('parseJobFromText heuristic extracts all 5 listed skills with "İstanbul, T
   for (const skill of ['TypeScript', 'Redux', 'Vite', 'Sass', 'Figma']) {
     assert.ok(res.skills.includes(skill), `Expected extracted skills to include ${skill}`);
   }
-});
-
-test('analyticsOverview excludes virtual work-mode labels like "Evden çalışmak" and "Uzaktan" from citySkill', async (t) => {
-  t.mock.method(pool, 'query', async (sql) => {
-    const query = String(sql);
-    if (query.includes('SELECT city, skill, demand')) {
-      return [
-        [
-          { city: 'Evden çalışmak', skill: 'React', demand: 12 },
-          { city: 'Uzaktan', skill: 'Node.js', demand: 9 },
-          { city: 'İstanbul', skill: 'TypeScript', demand: 15 }
-        ]
-      ];
-    }
-    if (query.includes('SELECT skill, SUM(demand)')) {
-      return [[{ skill: 'TypeScript', demand: 15 }]];
-    }
-    return [[]];
-  });
-
-  const overview = await analyticsOverview({ sub: 'admin-1', role: 'admin' });
-  assert.deepEqual(overview.citySkill, [{ city: 'İstanbul', skill: 'TypeScript', demand: 15 }]);
 });
 
 test('POST /api/jobs/lever/import and /jooble/import accept empty POST body using schema defaults', async (t) => {

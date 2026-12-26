@@ -163,6 +163,23 @@ function suggestionsForMessage(message) {
 
   const data = message.data;
   const type = data?.type;
+  const isReadDataCard = [
+    'employer_jobs',
+    'jobs',
+    'jobs_search',
+    'applicants',
+    'applications',
+    'profile',
+    'interviews',
+    'conversations',
+    'employer_research',
+    'employer_research_applications',
+    'research',
+    'academic_works',
+    'academic_profile',
+    'created_job',
+    'navigation'
+  ].includes(type);
 
   if (type === 'job_draft') {
     return [
@@ -182,10 +199,13 @@ function suggestionsForMessage(message) {
 
   if (Array.isArray(message.suggestions) && message.suggestions.length) {
     const normalized = message.suggestions.map(normalizeChip).filter(Boolean).slice(0, 4);
-    if (normalized.length) return normalized;
+    const hasOnlyYesNo = normalized.length > 0 && normalized.every((chip) => chip.tone === 'positive' || chip.tone === 'negative');
+    if (normalized.length && !(isReadDataCard && hasOnlyYesNo)) {
+      return normalized;
+    }
   }
 
-  if (isYesNoPrompt(message.text)) {
+  if (!isReadDataCard && isYesNoPrompt(message.text)) {
     return yesNoChipsForPrompt(message.text).map(normalizeChip);
   }
 
@@ -204,6 +224,14 @@ function suggestionsForMessage(message) {
     return (data.jobs?.length
       ? ['Yeni ilan taslağı hazırla', 'Mülakatlarımı göster', 'Mesajlarımı göster']
       : ['İstanbul’da Node.js backend ilanı aç', 'Bana ilan metni yaz']).map(normalizeChip);
+  }
+  if (type === 'employer_research') {
+    return (data.opportunities?.length
+      ? ['Akademik başvurularımı göster', 'Akademik ilan aç', 'İlanlarımı göster']
+      : ['Akademik ilan aç', 'İlanlarımı göster']).map(normalizeChip);
+  }
+  if (type === 'employer_research_applications') {
+    return ['Akademik ilanlarımı göster', 'Akademik ilan aç', 'İlanlarımı göster'].map(normalizeChip);
   }
   if (type === 'applicants') {
     const count = data.candidates?.length ?? 0;
@@ -379,6 +407,21 @@ async function scrollToEnd() {
   if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight;
 }
 
+function extractSuggestions(result) {
+  if (Array.isArray(result?.suggestions)) return result.suggestions;
+  if (Array.isArray(result?.data?.suggestions)) return result.data.suggestions;
+  return [];
+}
+
+function resetChat() {
+  if (sending.value) return;
+  input.value = '';
+  confirming.value = '';
+  publishing.value = false;
+  applyingProfile.value = false;
+  messages.value = [{ role: 'assistant', text: greeting() }];
+}
+
 async function send(text = input.value) {
   const message = String(text ?? '').trim();
   if (!message || sending.value) return;
@@ -409,7 +452,7 @@ async function send(text = input.value) {
       role: 'assistant',
       text: result.reply,
       data: result.data,
-      suggestions: Array.isArray(result.suggestions) ? result.suggestions : [],
+      suggestions: extractSuggestions(result),
       plan
     });
   } catch (error) {
@@ -485,7 +528,7 @@ async function executePlan(message) {
       role: 'assistant',
       text: result.reply,
       data: result.data,
-      suggestions: Array.isArray(result.suggestions) ? result.suggestions : []
+      suggestions: extractSuggestions(result)
     });
     const results = result.data?.results ?? [];
     if (results.some(item => item.ok && ['update_academic_profile', 'import_works', 'remove_work'].includes(item.step.tool))) {
@@ -891,12 +934,27 @@ onBeforeUnmount(() => {
           </div>
           <span class="assistant__head-context">{{ contextLabel }}</span>
         </div>
-        <button type="button" class="assistant__close" :aria-label="t('common.close')" @click="closeAssistant">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
+        <div class="assistant__head-actions">
+          <button
+            type="button"
+            class="assistant__reset"
+            aria-label="Yeni sohbet"
+            title="Yeni sohbet"
+            :disabled="sending || messages.length <= 1"
+            @click="resetChat"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
+          <button type="button" class="assistant__close" :aria-label="t('common.close')" @click="closeAssistant">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <div ref="contentRef" class="assistant__content">
@@ -1077,6 +1135,36 @@ onBeforeUnmount(() => {
               <span>{{ item.title }}</span>
               <span class="mono small">{{ item.country }}</span>
               <small>{{ item.institution.name }} · {{ item.type }} · {{ item.deadline ? item.deadline.slice(0, 10) : 'Son tarih yok' }}</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'employer_research'" class="assistant__list">
+            <p v-if="!message.data.opportunities?.length" class="small muted">Henüz açtığın bir akademik ilan yok.</p>
+            <router-link
+              v-for="item in message.data.opportunities"
+              :key="item.id"
+              :to="{ name: 'research-edit', params: { id: item.id } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ item.title }}</span>
+              <span class="mono small">{{ item.status === 'closed' ? 'KAPALI' : 'AÇIK' }}</span>
+              <small>{{ item.type }} · {{ item.field }}<template v-if="item.deadline"> · Son: {{ String(item.deadline).slice(0, 10) }}</template></small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'employer_research_applications'" class="assistant__list">
+            <p v-if="!message.data.applications?.length" class="small muted">Akademik ilanlarına henüz başvuru yok.</p>
+            <router-link
+              v-for="app in message.data.applications"
+              :key="app.id"
+              :to="{ name: 'employer-jobs', query: { scope: 'academy' } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ app.applicantName || 'Aday' }}</span>
+              <span class="mono small">Akademik</span>
+              <small>{{ app.title }}<template v-if="app.note"> · {{ app.note }}</template></small>
             </router-link>
           </div>
 
@@ -1410,6 +1498,40 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 2;
   flex-shrink: 0;
+}
+
+.assistant__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.assistant__reset {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), opacity 150ms var(--ease);
+}
+
+.assistant__reset:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.assistant__reset:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.assistant__quick {
+  animation-delay: 40ms;
+  animation-duration: 180ms;
 }
 
 .assistant__head-context {

@@ -49,6 +49,11 @@ export const researchApplicationSchema = z.object({
   note: z.string().trim().max(2000).optional()
 });
 
+const optionalDeadline = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-MM-DD olmalı').optional()
+);
+
 export const researchOpportunitySchema = z.object({
   institutionName: z.string().trim().min(2).max(200),
   institutionCountry: z.string().trim().min(2).max(100),
@@ -68,6 +73,14 @@ export const researchOpportunitySchema = z.object({
   degreeLevel: z.string().trim().max(60).optional(),
   language: z.string().trim().max(100).optional(),
   funding: z.string().trim().max(200).optional(),
-  deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-MM-DD olmalı').optional(),
+  deadline: optionalDeadline,
   officialUrl: optionalHttpUrl(500)
+});
+
+export const researchOpportunityUpdateSchema = researchOpportunitySchema.partial().extend({
+  deadline: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-MM-DD olmalı').nullable().optional()
+  ),
+  status: z.enum(['open', 'closed']).optional()
 });
