@@ -172,6 +172,9 @@ function suggestionsForMessage(message) {
     'profile',
     'company_profile',
     'notifications',
+    'meet_status',
+    'test_summary',
+    'admin_overview',
     'gap_report',
     'interviews',
     'conversations',
@@ -1085,6 +1088,26 @@ onBeforeUnmount(() => {
               <span v-if="!note.readAt" class="mono small">Yeni</span>
               <small v-if="note.body">{{ note.body }}</small>
             </component>
+          </div>
+
+          <div v-if="message.data?.type === 'meet_status'" class="assistant__list">
+            <router-link to="/meet" class="assistant__row" @click="open = false">
+              <span>Google Meet Durumu</span>
+              <span class="mono small">{{ message.data.connected ? 'Bağlı' : message.data.configured ? 'Bağlı değil' : 'Yapılandırılmamış' }}</span>
+              <small v-if="message.data.organizer">{{ message.data.organizer }}</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'test_summary' && message.data.test" class="assistant__list">
+            <div class="assistant__row">
+              <span>Teknik Test Özeti</span>
+              <span v-if="message.data.test.score !== null && message.data.test.score !== undefined" class="mono small">
+                Skor %{{ Math.round(Number(message.data.test.score)) }}
+              </span>
+              <small>
+                {{ [message.data.test.status, message.data.test.questionCount ? `${message.data.test.questionCount} soru` : null].filter(Boolean).join(' · ') }}
+              </small>
+            </div>
           </div>
 
           <div v-if="message.data?.type === 'academic_authors'" class="assistant__list">

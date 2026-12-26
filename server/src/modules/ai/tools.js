@@ -9,6 +9,8 @@ import * as jobActivitiesService from '../jobs/job-activities.service.js';
 import * as companiesService from '../companies/companies.service.js';
 import { companyUpdateSchema } from '../companies/companies.schemas.js';
 import * as notificationsService from '../notifications/notifications.service.js';
+import * as technicalTestService from '../tests/technical-test.service.js';
+import * as adminService from '../admin/admin.service.js';
 import * as meetService from '../meet/meet.service.js';
 import * as researchService from '../research/research.service.js';
 import * as aiService from './ai.service.js';
@@ -115,6 +117,24 @@ const notificationIdArgs = z.object({
 
 const listNotificationsArgs = z.object({
   unreadOnly: z.boolean().optional().default(false)
+}).strict();
+
+const adminListUsersArgs = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  role: z.enum(['', 'candidate', 'employer', 'admin']).optional().default(''),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(20)
+}).strict();
+
+const adminListJobsArgs = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  status: z.enum(['', 'open', 'closed']).optional().default(''),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(20)
+}).strict();
+
+const adminListApplicationsArgs = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  status: z.string().trim().max(40).optional().default(''),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(20)
 }).strict();
 
 const toIso = (value, field) => {
@@ -845,6 +865,87 @@ const TOOLS = {
     parameters: { conversationId: 'uuid' },
     schema: conversationIdArgs,
     run: async ({ user, args }) => messagesService.unblockConversationCandidate(user, args.conversationId)
+  },
+
+  get_meet_status: {
+    roles: ['employer'],
+    sideEffect: false,
+    description: 'İşverenin Google Meet entegrasyon durumunu (yapılandırma, bağlantı ve bağlı hesap) getirir.',
+    parameters: {},
+    schema: emptyArgs,
+    run: async ({ user }) => {
+      const status = await meetService.getMeetStatusForUser(user.sub);
+      return {
+        configured: Boolean(status?.configured),
+        connected: Boolean(status?.connected),
+        organizer: status?.organizer ?? null
+      };
+    }
+  },
+
+  get_test_summary: {
+    roles: ['candidate', 'employer'],
+    sideEffect: false,
+    description: 'Bir başvuruya ait teknik test durumunu ve skor özetini getirir.',
+    parameters: { applicationId: 'uuid' },
+    schema: applicationIdArgs,
+    run: async ({ user, args }) => {
+      if (user.role === 'employer') {
+        const result = await technicalTestService.getTestResultForEmployer(user.sub, args.applicationId);
+        return { applicationId: args.applicationId, test: result };
+      }
+      const test = await technicalTestService.getTestForCandidate(user.sub, args.applicationId);
+      return {
+        applicationId: args.applicationId,
+        test: test
+          ? {
+              id: test.id,
+              status: test.status,
+              score: test.score ?? null,
+              questionCount: Array.isArray(test.questions) ? test.questions.length : 0,
+              startedAt: test.startedAt ?? null,
+              submittedAt: test.submittedAt ?? null,
+              expiresAt: test.expiresAt ?? null
+            }
+          : null
+      };
+    }
+  },
+
+  admin_platform_overview: {
+    roles: ['admin'],
+    sideEffect: false,
+    description: 'Platform genel özet istatistiklerini getirir (yalnızca admin).',
+    parameters: {},
+    schema: emptyArgs,
+    run: async () => ({ overview: await adminService.overview() })
+  },
+
+  admin_list_users: {
+    roles: ['admin'],
+    sideEffect: false,
+    description: 'Platform kullanıcılarını arama/rol filtresiyle listeler (yalnızca admin).',
+    parameters: { q: 'string?', role: 'candidate|employer|admin?', limit: 'number 1-50?' },
+    schema: adminListUsersArgs,
+    run: async ({ args }) => ({ users: await adminService.listUsers(args) })
+  },
+
+  admin_list_jobs: {
+    roles: ['admin'],
+    sideEffect: false,
+    description: 'Platform ilanlarını arama/durum filtresiyle listeler (yalnızca admin).',
+    parameters: { q: 'string?', status: 'open|closed?', limit: 'number 1-50?' },
+    schema: adminListJobsArgs,
+    run: async ({ args }) => ({ jobs: await adminService.listJobs(args) })
+  },
+
+  admin_list_applications: {
+    roles: ['admin'],
+    sideEffect: false,
+    description: 'Platform başvurularını arama/durum filtresiyle listeler (yalnızca admin).',
+    parameters: { q: 'string?', status: 'string?', limit: 'number 1-50?' },
+    schema: adminListApplicationsArgs,
+    run: async ({ args }) => ({ applications: await adminService.listApplications(args) })
   },
 
   apply_to_job: {

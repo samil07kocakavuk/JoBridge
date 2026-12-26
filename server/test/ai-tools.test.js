@@ -345,3 +345,34 @@ test('P1 batch 2: notifications, block/unblock, and academic update/delete tools
     (error) => error.code === 'AI_TOOL_FORBIDDEN'
   );
 });
+
+test('meet status, test summary, and admin read tools enforce roles and schemas', () => {
+  const admin = { sub: '99999999-9999-4999-8999-999999999999', role: 'admin' };
+  const empNames = getToolCatalog('employer', employer).map((tool) => tool.name);
+  const candNames = getToolCatalog('candidate', candidate).map((tool) => tool.name);
+  const adminNames = getToolCatalog('admin', admin).map((tool) => tool.name);
+
+  assert.ok(empNames.includes('get_meet_status'));
+  assert.equal(candNames.includes('get_meet_status'), false);
+  assert.equal(isSideEffectTool('get_meet_status'), false);
+
+  assert.ok(empNames.includes('get_test_summary'));
+  assert.ok(candNames.includes('get_test_summary'));
+  assert.equal(isSideEffectTool('get_test_summary'), false);
+
+  for (const name of ['admin_platform_overview', 'admin_list_users', 'admin_list_jobs', 'admin_list_applications']) {
+    assert.ok(adminNames.includes(name), `admin missing ${name}`);
+    assert.equal(empNames.includes(name), false, `employer should not have ${name}`);
+    assert.equal(candNames.includes(name), false, `candidate should not have ${name}`);
+    assert.equal(isSideEffectTool(name), false);
+  }
+
+  assert.throws(
+    () => validateToolStep(employer, { tool: 'admin_platform_overview', args: {} }),
+    (error) => error.code === 'AI_TOOL_FORBIDDEN'
+  );
+  assert.throws(
+    () => validateToolStep(candidate, { tool: 'get_test_summary', args: { applicationId: 'bad-id' } }),
+    (error) => error.code === 'AI_TOOL_ARGS_INVALID'
+  );
+});

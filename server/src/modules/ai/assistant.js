@@ -112,6 +112,12 @@ function toAssistantData(tool, result, args) {
   if (tool === 'list_saved_research') return { type: 'research', ...result };
   if (tool === 'get_company_profile') return { type: 'company_profile', ...result };
   if (tool === 'list_notifications') return { type: 'notifications', ...result };
+  if (tool === 'get_meet_status') return { type: 'meet_status', ...result };
+  if (tool === 'get_test_summary') return { type: 'test_summary', ...result };
+  if (tool === 'admin_platform_overview') return { type: 'admin_overview', ...result };
+  if (tool === 'admin_list_users') return { type: 'records', items: result.users ?? [] };
+  if (tool === 'admin_list_jobs') return { type: 'jobs', jobs: result.jobs ?? [] };
+  if (tool === 'admin_list_applications') return { type: 'applications', applications: result.applications ?? [] };
   if (tool === 'navigate') return { type: 'navigation', path: result.path };
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
@@ -193,6 +199,24 @@ function summarizeCompletedRead(data) {
     return count
       ? `Toplam ${count} bildirim listelendi (${unread} okunmamış).`
       : 'Şu an gösterilecek bildiriminiz bulunmuyor.';
+  }
+  if (data.type === 'meet_status') {
+    if (data.connected) {
+      return `Google Meet bağlı${data.organizer ? ` (${data.organizer})` : ''}. Doğrudan mülakat planlayabilirsiniz.`;
+    }
+    return data.configured
+      ? 'Google Meet yapılandırılmış ancak hesabınız henüz bağlı değil.'
+      : 'Google Meet entegrasyonu henüz yapılandırılmamış.';
+  }
+  if (data.type === 'test_summary') {
+    const score = data.test?.score;
+    if (score !== null && score !== undefined) {
+      return `Teknik test özeti: skor %${Math.round(Number(score))}.`;
+    }
+    return data.test ? 'Teknik test kaydı bulundu; detayları aşağıda paylaştım.' : 'Bu başvuru için teknik test kaydı bulunmuyor.';
+  }
+  if (data.type === 'admin_overview') {
+    return 'Platform genel özet istatistiklerini aşağıda paylaştım.';
   }
   if (data.type === 'gap_report') {
     const score = Number.isFinite(Number(data.score)) ? `%${Math.round(Number(data.score))}` : '-';
