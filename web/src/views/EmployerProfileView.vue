@@ -19,6 +19,7 @@ import AddressFields from '../components/AddressFields.vue';
 import ImageCropperModal from '../components/ImageCropperModal.vue';
 
 const auth = useAuthStore();
+const isEmailVerified = computed(() => auth.user?.emailVerified === true);
 const router = useRouter();
 
 const COMPANY_SIZE_OPTIONS = [
@@ -696,7 +697,18 @@ const { t } = useLocale();
                       <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
                     </template>
                     <template v-else>
-                      <h1 class="identity-hero__name">{{ auth.user?.name || company.name }}</h1>
+                      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+                        <h1 class="identity-hero__name">{{ auth.user?.name || company.name }}</h1>
+                        <span
+                          v-if="isEmailVerified"
+                          style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; color: var(--success, #16a34a)"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          Doğrulanmış Hesap
+                        </span>
+                      </div>
                       <p v-if="company.name" class="identity-hero__headline">{{ company.name }}</p>
                       <p v-if="company.tagline" class="muted small" style="margin: 4px 0 0">{{ company.tagline }}</p>
                       <p v-if="company.industry || company.companySize || company.foundedYear" class="muted small" style="margin: 6px 0 0">

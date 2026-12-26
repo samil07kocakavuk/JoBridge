@@ -2428,7 +2428,18 @@ onBeforeUnmount(() => {
                         />
                       </template>
                       <template v-else>
-                        <h1 class="identity-hero__name">{{ displayFullName }}</h1>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+                          <h1 class="identity-hero__name">{{ displayFullName }}</h1>
+                          <span
+                            v-if="isEmailVerified"
+                            style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; color: var(--success, #16a34a)"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                            Doğrulanmış Hesap
+                          </span>
+                        </div>
                         <p v-if="academic || profile?.headline" class="identity-hero__headline">{{ academic ? 'Akademik özgeçmiş' : profile.headline }}</p>
                       </template>
                     </div>

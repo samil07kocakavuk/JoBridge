@@ -134,6 +134,38 @@ const meetBadge = computed(() => {
   };
 });
 
+const statusLineItems = computed(() => {
+  const items = [];
+  if (!isEmailVerified.value) {
+    items.push({
+      key: 'verify',
+      label: 'E-posta doğrulaması bekliyor',
+      tone: 'warning',
+      to: '/verify-email',
+      title: 'E-posta adresinizi doğrulayın'
+    });
+  }
+  if (!meetStatus.value?.connected) {
+    items.push({
+      key: 'meet',
+      label: meetBadge.value.text,
+      tone: 'warning',
+      to: '/meet',
+      title: meetBadge.value.title
+    });
+  }
+  if (company.value && typeof company.value.completeness === 'number' && company.value.completeness < 100) {
+    items.push({
+      key: 'profile',
+      label: `Profil %${company.value.completeness}`,
+      tone: 'muted',
+      to: '/employer/profile',
+      title: 'Şirket profilinizi tamamlayın'
+    });
+  }
+  return items;
+});
+
 const currentUserId = computed(() => auth.user?.id ?? auth.user?.sub ?? '');
 
 const ownJobs = computed(() =>
@@ -608,43 +640,22 @@ onMounted(loadCockpit);
           <div class="cmd-header__copy">
             <div class="cmd-header__title-row">
               <h1 class="cmd-header__title">{{ headerTitle }}</h1>
-              <div class="cmd-header__badges">
-                <span
-                  v-if="isEmailVerified"
-                  class="cockpit-badge cockpit-badge--success"
-                >
-                  <i class="cockpit-badge__dot" aria-hidden="true"></i>
-                  Doğrulanmış Hesap
-                </span>
-                <router-link
-                  v-else
-                  to="/verify-email"
-                  class="cockpit-badge cockpit-badge--warning"
-                >
-                  <i class="cockpit-badge__dot" aria-hidden="true"></i>
-                  E-posta doğrulaması bekliyor
-                </router-link>
-
-                <router-link
-                  to="/meet"
-                  class="cockpit-badge"
-                  :class="`cockpit-badge--${meetBadge.tone}`"
-                  :title="meetBadge.title"
-                >
-                  <i class="cockpit-badge__dot" aria-hidden="true"></i>
-                  {{ meetBadge.text }}
-                </router-link>
-
-                <router-link
-                  v-if="company && typeof company.completeness === 'number' && company.completeness < 100"
-                  to="/employer/profile"
-                  class="cockpit-badge cockpit-badge--accent"
-                >
-                  Profil %{{ company.completeness }}
-                </router-link>
-              </div>
             </div>
             <p class="cmd-header__sub">{{ headerSubtitle }}</p>
+            <div v-if="statusLineItems.length" class="cmd-status-line" aria-label="Hesap durumu">
+              <template v-for="(item, idx) in statusLineItems" :key="item.key">
+                <span v-if="idx > 0" class="cmd-status-sep" aria-hidden="true">·</span>
+                <router-link
+                  :to="item.to"
+                  class="cmd-status-item"
+                  :class="`is-${item.tone}`"
+                  :title="item.title"
+                >
+                  <i class="cmd-status-dot" aria-hidden="true"></i>
+                  <span>{{ item.label }}</span>
+                </router-link>
+              </template>
+            </div>
           </div>
         </div>
 
@@ -671,9 +682,9 @@ onMounted(loadCockpit);
         <router-link to="/employer/jobs" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">Açık İlanlar</span>
-            <span class="kpi-card__icon kpi-card__icon--accent" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="7" width="20" height="14" rx="2" />
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="7" width="18" height="13" rx="2" />
                 <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
               </svg>
             </span>
@@ -690,12 +701,10 @@ onMounted(loadCockpit);
         <router-link to="/employer/applications" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">İncelenmeyi Bekleyen</span>
-            <span class="kpi-card__icon kpi-card__icon--warning" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
               </svg>
             </span>
           </div>
@@ -711,10 +720,13 @@ onMounted(loadCockpit);
         <router-link to="/employer/applications" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">Mülakat & Kısa Liste</span>
-            <span class="kpi-card__icon kpi-card__icon--success" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+                <path d="m9 16 2 2 4-4" />
               </svg>
             </span>
           </div>
@@ -731,8 +743,8 @@ onMounted(loadCockpit);
           <router-link to="/messages" class="kpi-card__stretch" aria-label="Mesajlara git"></router-link>
           <div class="kpi-card__head">
             <span class="kpi-card__label">Mesajlar / Takvim</span>
-            <span class="kpi-card__icon kpi-card__icon--info" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
             </span>

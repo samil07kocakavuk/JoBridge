@@ -330,6 +330,43 @@ const headerStatusBadge = computed(() => {
   return null;
 });
 
+const isEmailVerified = computed(() => auth.user?.emailVerified !== false);
+
+const statusLineItems = computed(() => {
+  const items = [];
+  if (!isEmailVerified.value) {
+    items.push({
+      key: 'verify',
+      label: 'E-posta doğrulaması bekliyor',
+      tone: 'warning',
+      to: '/verify-email'
+    });
+  }
+  items.push({
+    key: 'seeking',
+    label: isSeekingJob.value ? 'İş arıyor' : 'Pasif mod',
+    tone: isSeekingJob.value ? 'success' : 'muted',
+    to: ''
+  });
+  if (headerStatusBadge.value) {
+    items.push({
+      key: 'interview',
+      label: headerStatusBadge.value.label,
+      tone: headerStatusBadge.value.tone === 'warning' ? 'warning' : 'accent',
+      to: '/applications'
+    });
+  }
+  if (profileReadiness.value < 100) {
+    items.push({
+      key: 'profile',
+      label: `Profil %${profileReadiness.value}`,
+      tone: 'muted',
+      to: '/profile'
+    });
+  }
+  return items;
+});
+
 const openRadarJobsTotal = computed(
   () => jobs.value.filter((job) => job.status !== 'closed').length
 );
@@ -668,21 +705,6 @@ onBeforeUnmount(() => {
         <div class="cc-header__identity">
           <div class="cc-header__title-row">
             <h1 class="cc-header__title">Hoş geldin, {{ displayName }}</h1>
-            <div class="cc-header__pills">
-              <StatusPill
-                :status="isSeekingJob ? 'active' : 'passive'"
-                :label="isSeekingJob ? 'İş arıyor' : 'Pasif mod'"
-              />
-              <StatusPill
-                v-if="headerStatusBadge"
-                :tone="headerStatusBadge.tone"
-                :label="headerStatusBadge.label"
-              />
-              <StatusPill
-                :tone="profileReadiness >= 80 ? 'success' : profileReadiness >= 40 ? 'info' : 'warning'"
-                :label="`Profil %${profileReadiness}`"
-              />
-            </div>
           </div>
           <p class="cc-header__sub">
             {{
@@ -690,6 +712,28 @@ onBeforeUnmount(() => {
               'Yetenek eşleşmelerini, aktif başvurularını ve görüşmelerini tek komuta merkezinden yönet.'
             }}
           </p>
+          <div v-if="statusLineItems.length" class="cc-status-line" aria-label="Hesap durumu">
+            <template v-for="(item, idx) in statusLineItems" :key="item.key">
+              <span v-if="idx > 0" class="cc-status-sep" aria-hidden="true">·</span>
+              <router-link
+                v-if="item.to"
+                :to="item.to"
+                class="cc-status-item cc-status-item--link"
+                :class="`is-${item.tone}`"
+              >
+                <i class="cc-status-dot" aria-hidden="true"></i>
+                <span>{{ item.label }}</span>
+              </router-link>
+              <span
+                v-else
+                class="cc-status-item"
+                :class="`is-${item.tone}`"
+              >
+                <i class="cc-status-dot" aria-hidden="true"></i>
+                <span>{{ item.label }}</span>
+              </span>
+            </template>
+          </div>
         </div>
 
         <div class="cc-header__actions">
@@ -793,7 +837,13 @@ onBeforeUnmount(() => {
         <router-link to="/profile" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">Profil Gücü &amp; ATS CV</span>
-            <span class="kpi-card__arrow" aria-hidden="true">→</span>
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <path d="m9 15 2 2 4-4" />
+              </svg>
+            </span>
           </div>
           <div class="kpi-card__value">%{{ profileReadiness }}</div>
           <div
@@ -822,7 +872,13 @@ onBeforeUnmount(() => {
         <router-link to="/applications" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">Aktif Başvurular</span>
-            <span class="kpi-card__arrow" aria-hidden="true">→</span>
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m12 2 9 5-9 5-9-5 9-5Z" />
+                <path d="m3 12 9 5 9-5" />
+                <path d="m3 17 9 5 9-5" />
+              </svg>
+            </span>
           </div>
           <div class="kpi-card__value">{{ activeApplicationsCount }}</div>
           <p class="kpi-card__meta">
@@ -844,7 +900,15 @@ onBeforeUnmount(() => {
         >
           <div class="kpi-card__head">
             <span class="kpi-card__label">Yaklaşan Mülakatlar</span>
-            <span class="kpi-card__arrow" aria-hidden="true">→</span>
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+                <path d="m9 16 2 2 4-4" />
+              </svg>
+            </span>
           </div>
           <div class="kpi-card__value">{{ upcomingInterviews.length }}</div>
           <div class="kpi-card__foot">
@@ -877,7 +941,11 @@ onBeforeUnmount(() => {
         <router-link :to="{ name: 'jobs', query: { scope: 'academy' } }" class="kpi-card">
           <div class="kpi-card__head">
             <span class="kpi-card__label">Akademi &amp; Kayıtlı</span>
-            <span class="kpi-card__arrow" aria-hidden="true">→</span>
+            <span class="kpi-card__icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+              </svg>
+            </span>
           </div>
           <div class="kpi-card__value">{{ savedTotalCount }}</div>
           <p class="kpi-card__meta">
