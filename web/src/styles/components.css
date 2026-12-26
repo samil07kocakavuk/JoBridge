@@ -847,6 +847,21 @@ html.dark .skill--missing .skill__mark {
   font-size: 1.25rem;
 }
 
+.profile-avatar.profile-avatar--initials,
+.person-avatar.profile-avatar--initials {
+  background: var(--avatar-bg, var(--surface-2));
+  color: var(--avatar-fg, var(--muted));
+  border-color: color-mix(in srgb, var(--avatar-fg, var(--line)) 18%, transparent);
+  letter-spacing: 0.02em;
+}
+
+html.dark .profile-avatar.profile-avatar--initials,
+html.dark .person-avatar.profile-avatar--initials {
+  background: var(--avatar-dark-bg, var(--surface-2));
+  color: var(--avatar-dark-fg, var(--muted));
+  border-color: color-mix(in srgb, var(--avatar-dark-fg, var(--line)) 22%, transparent);
+}
+
 /* Skeletons */
 .skeleton {
   border-radius: var(--radius-control);

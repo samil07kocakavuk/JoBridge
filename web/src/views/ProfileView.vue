@@ -96,6 +96,7 @@ import {
   uploadProfilePhoto
 } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { getAvatarStyle, getInitials } from '../utils/avatar';
 import { useDateFormat } from '../composables/useDateFormat';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { useLocationCascade } from '../composables/useLocationCascade';
@@ -2475,7 +2476,13 @@ onBeforeUnmount(() => {
                         class="profile-avatar profile-avatar--hero"
                         @error="avatarLoadError = true"
                       />
-                      <div v-else class="profile-avatar profile-avatar--hero profile-avatar--empty">{{ (profile?.name || displayFullName || 'A').slice(0, 1) }}</div>
+                      <div
+                        v-else
+                        class="profile-avatar profile-avatar--hero profile-avatar--empty profile-avatar--initials"
+                        :style="getAvatarStyle(profile?.name || displayFullName)"
+                      >
+                        {{ getInitials(profile?.name || displayFullName) }}
+                      </div>
                       <span class="profile-avatar-btn__overlay" aria-hidden="true">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M12 20h9" />

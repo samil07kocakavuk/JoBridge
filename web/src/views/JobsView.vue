@@ -456,12 +456,6 @@ const filteredJobs = computed(() => {
   });
 });
 
-function academyInitials(item) {
-  const words = String(item?.institution?.name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  return String(words[0] ?? 'AK').slice(0, 2).toUpperCase();
-}
-
 function academyLocationText(item) {
   const loc = [item?.city, item?.country].filter(Boolean).join(', ');
   const mode = item?.remote ? 'Uzaktan' : 'İş yerinde';
@@ -2066,7 +2060,18 @@ onBeforeUnmount(() => {
         >
           <div class="job-card__top">
             <div class="job-card__lead">
-              <span class="job-card__logo job-card__logo--mono" aria-hidden="true">{{ academyInitials(item) }}</span>
+              <span class="job-card__logo job-card__logo--mono" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="2" width="16" height="20" rx="2" />
+                  <path d="M9 22v-4h6v4" />
+                  <path d="M8 6h.01" />
+                  <path d="M16 6h.01" />
+                  <path d="M8 10h.01" />
+                  <path d="M16 10h.01" />
+                  <path d="M8 14h.01" />
+                  <path d="M16 14h.01" />
+                </svg>
+              </span>
               <div class="job-card__heading">
                 <h3 class="job-card__title">{{ item.title }}</h3>
                 <p class="job-card__company">
@@ -2146,7 +2151,16 @@ onBeforeUnmount(() => {
               <div class="slot-stage" style="flex-shrink: 0">
                 <Transition name="slot-crossfade">
                   <span :key="selectedAcademyItem.institution?.name || 'inst'" class="jobs-detail-card__logo jobs-detail-card__logo--mono" aria-hidden="true">
-                    {{ academyInitials(selectedAcademyItem) }}
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="4" y="2" width="16" height="20" rx="2" />
+                      <path d="M9 22v-4h6v4" />
+                      <path d="M8 6h.01" />
+                      <path d="M16 6h.01" />
+                      <path d="M8 10h.01" />
+                      <path d="M16 10h.01" />
+                      <path d="M8 14h.01" />
+                      <path d="M16 14h.01" />
+                    </svg>
                   </span>
                 </Transition>
               </div>
@@ -2359,11 +2373,24 @@ onBeforeUnmount(() => {
             <div class="job-card__lead">
               <img
                 v-if="job.companyLogoUrl"
+                :key="job.companyLogoUrl"
                 :src="job.companyLogoUrl"
                 :alt="job.company"
                 class="job-card__logo"
                 loading="lazy"
               />
+              <span v-else key="card-logo-fallback" class="job-card__logo job-card__logo--mono" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="2" width="16" height="20" rx="2" />
+                  <path d="M9 22v-4h6v4" />
+                  <path d="M8 6h.01" />
+                  <path d="M16 6h.01" />
+                  <path d="M8 10h.01" />
+                  <path d="M16 10h.01" />
+                  <path d="M8 14h.01" />
+                  <path d="M16 14h.01" />
+                </svg>
+              </span>
               <div class="job-card__heading">
                 <h3 class="job-card__title">{{ job.title }}</h3>
                 <p class="job-card__company">{{ job.company }}</p>
@@ -2478,14 +2505,27 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="jobs-detail-card__brand">
-              <div v-if="selectedJob.companyLogoUrl" class="slot-stage" style="flex-shrink: 0">
+              <div class="slot-stage" style="flex-shrink: 0">
                 <Transition name="slot-crossfade">
                   <img
+                    v-if="selectedJob.companyLogoUrl"
                     :key="selectedJob.companyLogoUrl"
                     :src="selectedJob.companyLogoUrl"
                     :alt="selectedJob.company"
                     class="jobs-detail-card__logo"
                   />
+                  <span v-else key="logo-fallback" class="jobs-detail-card__logo jobs-detail-card__logo--mono" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="4" y="2" width="16" height="20" rx="2" />
+                      <path d="M9 22v-4h6v4" />
+                      <path d="M8 6h.01" />
+                      <path d="M16 6h.01" />
+                      <path d="M8 10h.01" />
+                      <path d="M16 10h.01" />
+                      <path d="M8 14h.01" />
+                      <path d="M16 14h.01" />
+                    </svg>
+                  </span>
                 </Transition>
               </div>
               <div class="jobs-detail-card__brand-copy">

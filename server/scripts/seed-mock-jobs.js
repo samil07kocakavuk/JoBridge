@@ -1,13 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { pool } from '../src/db.js';
 import { normalizeSkill } from '../src/lib/skills.js';
 import { computeMatch } from '../src/modules/matching/matching.service.js';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const companyUploadDir = path.resolve(here, '../uploads/company');
-fs.mkdirSync(companyUploadDir, { recursive: true });
 
 function toSqlDate(date) {
   return date.toISOString().slice(0, 23).replace('T', ' ');
@@ -15,20 +8,6 @@ function toSqlDate(date) {
 
 function hoursAgo(hours) {
   return new Date(Date.now() - hours * 60 * 60 * 1000);
-}
-
-function buildCompanySvg({ bg, accent, initials }) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="${initials}">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="${bg}"/>
-      <stop offset="100%" stop-color="${accent}"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="28" fill="url(#g)"/>
-  <circle cx="96" cy="30" r="18" fill="rgba(255,255,255,0.16)"/>
-  <text x="64" y="76" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="44" font-weight="800" fill="#ffffff" letter-spacing="-1">${initials}</text>
-</svg>`;
 }
 
 const MOCK_COMPANIES = [
@@ -1324,9 +1303,7 @@ async function ensureEmployerUser(connection, company) {
 
 async function ensureCompany(connection, company, cityId) {
   const now = toSqlDate(new Date());
-  const logoFilename = `mock-${company.slug}.svg`;
-  fs.writeFileSync(path.join(companyUploadDir, logoFilename), buildCompanySvg(company.logoColors), 'utf8');
-  const logoPath = `uploads/company/${logoFilename}`;
+  const logoPath = null;
 
   await connection.execute(
     `INSERT INTO companies (

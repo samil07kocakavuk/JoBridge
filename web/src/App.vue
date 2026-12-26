@@ -30,6 +30,7 @@ import BrandLogo from './components/BrandLogo.vue';
 import EmailVerificationModal from './components/EmailVerificationModal.vue';
 import ApplyPrivacyModal from './components/ApplyPrivacyModal.vue';
 import NotificationsPopover from './components/NotificationsPopover.vue';
+import { getAvatarStyle, getInitials } from './utils/avatar';
 
 const SIDEBAR_STORAGE_KEY = 'jobridge-sidebar-collapsed';
 
@@ -107,10 +108,8 @@ const avatarRingTone = computed(() => {
   return isSeekingJob.value ? 'user-avatar-ring--seeking' : 'user-avatar-ring--passive';
 });
 
-const userInitial = computed(() => {
-  const source = displayName.value?.trim() || 'K';
-  return source.slice(0, 1).toUpperCase();
-});
+const userInitials = computed(() => getInitials(displayName.value, 'K'));
+const userAvatarStyle = computed(() => (auth.isCandidate ? getAvatarStyle(displayName.value) : null));
 
 const profileRoute = computed(() =>
   auth.isCandidate ? '/profile' : auth.isEmployer ? '/employer/profile' : '/account'
@@ -1012,7 +1011,23 @@ onBeforeUnmount(() => {
                 class="user-avatar-ring__img"
                 @error="avatarBroken = true"
               />
-              <span v-else class="user-avatar-ring__fallback">{{ userInitial }}</span>
+              <span v-else-if="auth.isEmployer" class="user-avatar-ring__fallback" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="2" width="16" height="20" rx="2" />
+                  <path d="M9 22v-4h6v4" />
+                  <path d="M8 6h.01" />
+                  <path d="M16 6h.01" />
+                  <path d="M8 10h.01" />
+                  <path d="M16 10h.01" />
+                  <path d="M8 14h.01" />
+                  <path d="M16 14h.01" />
+                </svg>
+              </span>
+              <span
+                v-else
+                class="user-avatar-ring__fallback profile-avatar--initials"
+                :style="userAvatarStyle"
+              >{{ userInitials }}</span>
             </span>
 
             <span class="sidebar__user-meta">

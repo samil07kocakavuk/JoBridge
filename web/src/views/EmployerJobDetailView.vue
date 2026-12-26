@@ -6,6 +6,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { deleteJob, getJob, listApplicants, updateApplicationStatus } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useDateFormat } from '../composables/useDateFormat';
+import { getAvatarStyle, getInitials } from '../utils/avatar';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import PageHeader from '../components/PageHeader.vue';
 import SkillList from '../components/SkillList.vue';
@@ -56,11 +57,7 @@ function displayName(applicant) {
 }
 
 function initialsOf(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 'A';
-  return parts.length === 1
-    ? parts[0].slice(0, 2).toUpperCase()
-    : `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  return getInitials(name);
 }
 
 async function load() {
@@ -249,7 +246,11 @@ const { t } = useLocale();
                       alt="Aday fotoğrafı"
                       class="person-avatar person-avatar--sm"
                     />
-                    <span v-else class="person-avatar person-avatar--sm person-avatar--fallback">
+                    <span
+                      v-else
+                      class="person-avatar person-avatar--sm person-avatar--fallback profile-avatar--initials"
+                      :style="getAvatarStyle(displayName(applicant))"
+                    >
                       {{ initialsOf(displayName(applicant)) }}
                     </span>
                     <div class="job-applicant-card__identity">
