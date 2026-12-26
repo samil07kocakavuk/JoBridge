@@ -229,11 +229,7 @@ const { t } = useLocale();
     <PageHeader
       :title="t('role.admin')"
       lead="Kullanıcı, ilan ve başvuru moderasyonu; kritik işlemler audit log'a yazılır."
-    >
-      <template #actions>
-        <router-link to="/analytics" class="btn btn--ghost">{{ t('nav.analytics') }}</router-link>
-      </template>
-    </PageHeader>
+    />
 
     <div v-if="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>
