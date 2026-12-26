@@ -12,6 +12,7 @@ import {
   normalizeSuggestions
 } from '../src/modules/ai/suggestions.js';
 import { buildAcademicDraftFromAuthor } from '../src/modules/ai/planner.js';
+import { isEmptyReadData, summarizeCompletedRead } from '../src/modules/ai/assistant.js';
 import { sanitizeAcademicAiDraft } from '../src/modules/research/academic-ai.service.js';
 
 const employer = { sub: '11111111-1111-4111-8111-111111111111', role: 'employer' };
@@ -375,4 +376,36 @@ test('meet status, test summary, and admin read tools enforce roles and schemas'
     () => validateToolStep(candidate, { tool: 'get_test_summary', args: { applicationId: 'bad-id' } }),
     (error) => error.code === 'AI_TOOL_ARGS_INVALID'
   );
+});
+
+test('isEmptyReadData and summarizeCompletedRead return friendly direct empty messages instead of listing zero items', () => {
+  assert.equal(isEmptyReadData({ type: 'employer_jobs', jobs: [] }), true);
+  assert.equal(isEmptyReadData({ type: 'employer_jobs', jobs: [{ id: '1' }] }), false);
+  assert.match(summarizeCompletedRead({ type: 'employer_jobs', jobs: [] }), /ilan bulunmuyor/i);
+
+  assert.equal(isEmptyReadData({ type: 'applications', emptyKind: 'trash', applications: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'applications', emptyKind: 'trash', applications: [] }), /çöp kutun şu an boş/i);
+
+  assert.equal(isEmptyReadData({ type: 'jobs', emptyKind: 'saved_jobs', jobs: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'jobs', emptyKind: 'saved_jobs', jobs: [] }), /kaydettiğin bir iş ilanı yok/i);
+
+  assert.equal(isEmptyReadData({ type: 'research', emptyKind: 'saved_research', opportunities: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'research', emptyKind: 'saved_research', opportunities: [] }), /kaydettiğin bir akademik fırsat yok/i);
+
+  assert.equal(isEmptyReadData({ type: 'applicants', candidates: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'applicants', candidates: [] }), /henüz başvuru gelmemiş/i);
+
+  assert.equal(isEmptyReadData({ type: 'interviews', interviews: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'interviews', interviews: [] }), /planlanmış bir mülakatın bulunmuyor/i);
+
+  assert.equal(isEmptyReadData({ type: 'notifications', notifications: [], unreadCount: 0 }), true);
+  assert.match(summarizeCompletedRead({ type: 'notifications', notifications: [], unreadCount: 0 }), /yeni bir bildirimin yok/i);
+
+  assert.equal(isEmptyReadData({ type: 'test_summary', test: null }), true);
+  assert.match(summarizeCompletedRead({ type: 'test_summary', test: null }), /teknik test kaydı yok/i);
+
+  assert.equal(isEmptyReadData({ type: 'records', emptyKind: 'admin_users', items: [] }), true);
+  assert.match(summarizeCompletedRead({ type: 'records', emptyKind: 'admin_users', items: [] }), /kullanıcı bulunamadı/i);
+
+  assert.doesNotMatch(summarizeCompletedRead({ type: 'employer_jobs', jobs: [] }), /listelendi|0 ilan/i);
 });

@@ -1565,17 +1565,17 @@ a.assistant__work-title:hover {
 }
 
 .assistant__quick button.is-positive {
-  border-color: rgba(16, 185, 129, 0.48);
-  background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .assistant__quick button.is-negative {
-  border-color: rgba(239, 68, 68, 0.42);
-  background: rgba(239, 68, 68, 0.09);
-  color: #dc2626;
-  font-weight: 600;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-weight: 500;
 }
 
 @media (hover: hover) {
@@ -1586,28 +1586,16 @@ a.assistant__work-title:hover {
   }
 
   .assistant__quick button.is-positive:hover {
-    border-color: #10b981;
-    background: rgba(16, 185, 129, 0.22);
-    color: #047857;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
   }
 
   .assistant__quick button.is-negative:hover {
-    border-color: #ef4444;
-    background: rgba(239, 68, 68, 0.18);
-    color: #b91c1c;
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+    color: var(--ink);
   }
-}
-
-html.dark .assistant__quick button.is-positive {
-  border-color: rgba(52, 211, 153, 0.45);
-  background: rgba(16, 185, 129, 0.16);
-  color: #6ee7b7;
-}
-
-html.dark .assistant__quick button.is-negative {
-  border-color: rgba(248, 113, 113, 0.45);
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
 }
 
 .assistant__compose {

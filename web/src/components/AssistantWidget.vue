@@ -33,8 +33,8 @@ const assistantRoleLabel = computed(() =>
   auth.isEmployer ? 'İşveren Asistanı' : auth.isCandidate ? 'Kariyer Asistanı' : 'Asistan'
 );
 const greeting = () => auth.isEmployer
-  ? 'Merhaba, ben JoBot. İlan açabilir, başvuruları sıralayabilir, Meet mülakatı planlayabilir, mülakatı yeniden planlayabilir veya iptal edebilir, mesajlarınızı ve başvurularınızı özetleyebilirim.'
-  : 'Merhaba, ben JoBot. Profilinizi inceleyebilir, ilana göre profil önerisi alabilir, size uygun ilanları ve akademik araştırma fırsatlarını bulabilir, ilanlara başvurabilir, başvuru geri çekebilir, başvurularınızı ve mülakatlarınızı gösterebilirim.';
+  ? 'Selam, ben JoBot! İlan açmana, adayları sıralamana, Meet mülakatı planlamana ve mesajlarını takip etmene yardım edebilirim. Bugün ne yapalım?'
+  : 'Selam, ben JoBot! Sana uygun ilanları ve akademik fırsatları bulmana, profilini güçlendirmene, başvurularını ve mülakatlarını takip etmene yardım edebilirim. Nereden başlayalım?';
 const messages = ref([{ role: 'assistant', text: greeting() }]);
 
 const context = computed(() => {
@@ -1074,8 +1074,7 @@ onBeforeUnmount(() => {
             </router-link>
           </div>
 
-          <div v-if="message.data?.type === 'notifications'" class="assistant__list">
-            <p v-if="!message.data.notifications?.length" class="small muted">Yeni bildirim yok.</p>
+          <div v-if="message.data?.type === 'notifications' && message.data.notifications?.length" class="assistant__list">
             <component
               :is="note.link ? 'router-link' : 'div'"
               v-for="note in (message.data.notifications || []).slice(0, 6)"
@@ -1399,8 +1398,7 @@ onBeforeUnmount(() => {
           </div>
 
           <router-link v-if="message.data?.type === 'navigation'" class="text-link" :to="message.data.path">Sayfayı aç</router-link>
-          <div v-if="message.data?.type === 'records'" class="assistant__list">
-            <p v-if="!message.data.items.length">Kayıt bulunamadı.</p>
+          <div v-if="message.data?.type === 'records' && message.data.items?.length" class="assistant__list">
             <details v-for="(record, index) in message.data.items" :key="index" :open="message.data.items.length === 1">
               <summary>{{ record.title || record.name || record.headline || `Sonuç ${index + 1}` }}</summary>
               <div v-for="(value, key) in record" :key="key" style="overflow-wrap:anywhere">
