@@ -25,7 +25,7 @@
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: translateY(0) scale(0.97);
   box-shadow: none;
 }
 
@@ -33,6 +33,12 @@
   .btn:hover:not(:disabled) {
     background: var(--surface-2);
     border-color: var(--muted);
+    transform: translateY(-1px);
+  }
+
+  .btn--icon-only:hover:not(:disabled),
+  .btn--ghost:hover:not(:disabled) {
+    transform: none;
   }
 }
 

@@ -595,8 +595,10 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
+            <Transition name="panel-expand" mode="out-in">
             <ImageCropperModal
               v-if="editingCard === 'logo'"
+              key="logo-edit"
               :cropper="logoCrop"
               shape="square"
               slider-label="Kare boyutu"
@@ -643,6 +645,7 @@ const { t } = useLocale();
             <component
               :is="editingCard === 'heroName' ? 'form' : 'div'"
               v-else
+              :key="editingCard === 'heroName' ? 'hero-edit' : 'hero-view'"
               class="stack"
               @submit.prevent="editingCard === 'heroName' && saveHeroName()"
             >
@@ -740,6 +743,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </component>
+            </Transition>
           </div>
         </section>
 
@@ -759,7 +763,8 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'identity'" class="address-hero__view">
+            <Transition name="panel-expand" mode="out-in">
+            <div v-if="editingCard !== 'identity'" key="identity-view" class="address-hero__view">
               <span class="field__label">Şirket Bilgileri</span>
               <div class="section-box section-box--has-actions">
                 <div class="section-box__actions">
@@ -800,7 +805,7 @@ const { t } = useLocale();
                 </dl>
               </div>
             </div>
-            <form v-else class="stack editing-form" novalidate @submit.prevent="saveCard('identity')">
+            <form v-else key="identity-edit" class="stack editing-form" novalidate @submit.prevent="saveCard('identity')">
               <span class="field__label">Şirket Bilgileri</span>
               <div class="field-grid">
                 <label class="field">
@@ -848,6 +853,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
@@ -880,7 +886,8 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'about'" class="summary-hero__view">
+            <Transition name="panel-expand" mode="out-in">
+            <div v-if="editingCard !== 'about'" key="about-view" class="summary-hero__view">
               <span class="field__label">Şirket Hakkında</span>
               <div
                 class="section-box"
@@ -925,7 +932,7 @@ const { t } = useLocale();
                 <p v-else class="muted small" style="margin: 0">Henüz şirket hakkında bilgi eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack editing-form" @submit.prevent="saveCard('about')">
+            <form v-else key="about-edit" class="stack editing-form" @submit.prevent="saveCard('about')">
               <label class="field">
                 <span class="field__label">Şirket Hakkında</span>
                 <textarea v-model="form.about" class="textarea" rows="4" maxlength="4000" placeholder="Şirket kültürü, ekip, ürünler ve çalışma ortamı..."></textarea>
@@ -937,6 +944,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
@@ -969,7 +977,8 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'location'" class="address-hero__view">
+            <Transition name="panel-expand" mode="out-in">
+            <div v-if="editingCard !== 'location'" key="location-view" class="address-hero__view">
               <span class="field__label">Konum &amp; İş Yeri Adresleri</span>
 
               <div v-if="savedAddresses.length" class="stack-sm">
@@ -1034,7 +1043,7 @@ const { t } = useLocale();
               </div>
             </div>
 
-            <form v-else class="stack editing-form" @submit.prevent="saveAddressForm">
+            <form v-else key="location-edit" class="stack editing-form" @submit.prevent="saveAddressForm">
               <span class="field__label">{{ editingAddressId === '__new__' ? 'Yeni İş Yeri Adresi' : 'Adresi Düzenle' }}</span>
               <label class="field">
                 <span class="field__label">Konum adı (opsiyonel)</span>
@@ -1061,6 +1070,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
@@ -1093,7 +1103,8 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'contact'" class="contact-hero__view">
+            <Transition name="panel-expand" mode="out-in">
+            <div v-if="editingCard !== 'contact'" key="contact-view" class="contact-hero__view">
               <span class="field__label">Kurumsal İletişim</span>
               <div
                 class="section-box"
@@ -1147,7 +1158,7 @@ const { t } = useLocale();
                 <p v-else class="muted small" style="margin: 0">Henüz kurumsal iletişim bilgisi eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack editing-form" @submit.prevent="saveCard('contact')">
+            <form v-else key="contact-edit" class="stack editing-form" @submit.prevent="saveCard('contact')">
               <span class="field__label">Kurumsal İletişim</span>
               <div class="field-grid">
                 <label class="field">
@@ -1166,6 +1177,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 
@@ -1198,7 +1210,8 @@ const { t } = useLocale();
           </button>
 
           <div class="identity-hero__body">
-            <div v-if="editingCard !== 'links'" class="links-hero__view">
+            <Transition name="panel-expand" mode="out-in">
+            <div v-if="editingCard !== 'links'" key="links-view" class="links-hero__view">
               <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <div
                 class="section-box"
@@ -1268,7 +1281,7 @@ const { t } = useLocale();
                 <p v-else class="muted small" style="margin: 0">Henüz bağlantı eklenmedi.</p>
               </div>
             </div>
-            <form v-else class="stack editing-form" @submit.prevent="saveCard('links')">
+            <form v-else key="links-edit" class="stack editing-form" @submit.prevent="saveCard('links')">
               <span class="field__label">{{ t('ui.baglantilar_1kpi') }}</span>
               <label class="field">
                 <span class="field__label">Web Sitesi</span>
@@ -1316,6 +1329,7 @@ const { t } = useLocale();
                 </button>
               </div>
             </form>
+            </Transition>
           </div>
         </section>
 

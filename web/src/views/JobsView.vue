@@ -2061,6 +2061,7 @@ onBeforeUnmount(() => {
         </article>
       </div>
 
+      <Transition name="panel-slide-right">
       <aside
         v-if="selectedAcademyItem"
         ref="detailPanelRef"
@@ -2239,6 +2240,7 @@ onBeforeUnmount(() => {
                   </a>
                 </TransitionGroup>
 
+                <Transition name="panel-expand">
                 <div v-if="researchNoteOpen && auth.isCandidate && !selectedAcademyItem.applicationStatus" class="academy-note-box">
                   <label class="field">
                     <span class="field__label">Kısa motivasyon notu (isteğe bağlı)</span>
@@ -2251,6 +2253,7 @@ onBeforeUnmount(() => {
                     ></textarea>
                   </label>
                 </div>
+                </Transition>
               </div>
 
               <MatchGauge
@@ -2309,6 +2312,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </aside>
+      </Transition>
     </div>
 
     <div v-else class="jobs-split">
@@ -2381,6 +2385,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <Transition name="panel-slide-right">
       <aside
         v-if="selectedJob"
         ref="detailPanelRef"
@@ -2619,6 +2624,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </aside>
+      </Transition>
     </div>
     </div>
 

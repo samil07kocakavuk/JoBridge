@@ -214,12 +214,13 @@ onMounted(load);
       </template>
     </PageHeader>
 
-    <div v-if="loading" class="stack-sm">
+    <Transition name="page-fade" mode="out-in">
+    <div v-if="loading" key="loading" class="stack-sm">
       <div class="skeleton skeleton--row"></div>
       <div class="skeleton skeleton--row"></div>
     </div>
 
-    <template v-else-if="isAcademyScope">
+    <div v-else-if="isAcademyScope" key="academy">
       <AcademicApplications v-if="auth.user?.role === 'employer'" />
 
       <EmptyState
@@ -244,7 +245,7 @@ onMounted(load);
         <router-link to="/employer/research/new" class="btn btn--primary">İlk akademik ilanı aç</router-link>
       </EmptyState>
 
-      <div v-else class="ledger ledger--employer-jobs">
+      <div v-else v-sliding-menu="{ selector: '.ledger__row', radius: '12px', insetX: 6, insetY: 4 }" class="ledger ledger--employer-jobs">
         <div
           v-for="item in researchItems"
           :key="item.id"
@@ -298,9 +299,9 @@ onMounted(load);
           </div>
         </div>
       </div>
-    </template>
+    </div>
 
-    <template v-else>
+    <div v-else key="jobs">
       <EmptyState
         v-if="loadError"
         title="İlanlar yüklenemedi."
@@ -348,7 +349,8 @@ onMounted(load);
           </span>
         </router-link>
       </div>
-    </template>
+    </div>
+    </Transition>
   </div>
 </template>
 

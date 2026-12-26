@@ -220,7 +220,8 @@ onMounted(load);
         </div>
       </div>
 
-      <template v-if="viewMode === 'trash'">
+      <Transition name="page-fade" mode="out-in">
+      <div v-if="viewMode === 'trash'" key="trash">
         <div class="employer-apps-subbar">
           <p class="muted small" style="margin: 0">
             Reddedilen başvurular 30 gün boyunca burada saklanır; süre dolunca otomatik olarak kalıcı silinir.
@@ -305,9 +306,9 @@ onMounted(load);
             </tbody>
           </table>
         </div>
-      </template>
+      </div>
 
-      <template v-else>
+      <div v-else key="active">
         <div class="filter-row filter-row--employer-apps">
           <label class="field">
             <span class="field__label">Ara</span>
@@ -433,7 +434,8 @@ onMounted(load);
             </tbody>
           </table>
         </div>
-      </template>
+      </div>
+      </Transition>
     </template>
   </div>
 </template>

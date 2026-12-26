@@ -302,6 +302,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
         </div>
       </section>
 
+      <Transition name="panel-expand">
       <section v-if="picker" id="picker" class="identity-hero identity-hero--editing">
         <button
           type="button"
@@ -319,6 +320,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
           <PublicationPicker :initial="orcidQuery || form.orcid || auth.user?.name" :works="works" @fill="fill" @imported="reload" />
         </div>
       </section>
+      </Transition>
 
       <section
         v-for="{ id, title, emptyHint, fields } in sections"
@@ -372,7 +374,8 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
         </button>
 
         <div class="identity-hero__body">
-          <div v-if="editing !== id" class="section-view">
+          <Transition name="panel-expand" mode="out-in">
+          <div v-if="editing !== id" key="view" class="section-view">
             <span class="field__label">{{ title }}</span>
             <div
               class="section-box"
@@ -401,7 +404,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
             </div>
           </div>
 
-          <form v-else class="stack editing-form" @submit.prevent="save(fields)">
+          <form v-else key="edit" class="stack editing-form" @submit.prevent="save(fields)">
             <span class="field__label">{{ title }}</span>
             <div class="field-grid">
               <label
@@ -429,6 +432,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
               </button>
             </div>
           </form>
+          </Transition>
         </div>
       </section>
 
@@ -478,6 +482,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </button>
+                <Transition name="panel-expand">
                 <div v-if="worksOpen" class="papers-accordion-body stack-sm">
                   <input
                     v-model="query"
@@ -521,6 +526,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
                     </div>
                   </div>
                 </div>
+                </Transition>
               </template>
               <p
                 v-else
@@ -538,6 +544,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
         </div>
       </section>
 
+      <Transition name="panel-expand">
       <section v-if="dirty && !editing" class="identity-hero save-bar-wrap">
         <div class="section-box save-bar">
           <span class="muted small">Kaydedilmemiş akademik değişiklikler var.</span>
@@ -547,6 +554,7 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
           </div>
         </div>
       </section>
+      </Transition>
     </template>
   </div>
 </template>

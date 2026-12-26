@@ -583,7 +583,11 @@ onBeforeUnmount(() => {
 <template>
   <el-config-provider :locale="elementLocale">
     <div v-if="!auth.isAuthenticated || shouldAllowAuthenticatedLoginRoute(route)" class="public">
-      <router-view v-if="(!route.meta.requiresAuth || route.name === 'login') && !loggingOut" />
+      <router-view v-if="(!route.meta.requiresAuth || route.name === 'login') && !loggingOut" v-slot="{ Component, route: viewRoute }">
+        <Transition name="page-fade" mode="out-in">
+          <component :is="Component" :key="viewRoute.matched[0]?.path || viewRoute.path" />
+        </Transition>
+      </router-view>
     </div>
 
     <div v-else class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
@@ -917,40 +921,48 @@ onBeforeUnmount(() => {
         </div>
       </aside>
 
-      <button
-        v-if="navOpen"
-        type="button"
-        class="sidebar-scrim"
-        :aria-label="t('menu.close')"
-        @click="navOpen = false"
-      ></button>
+      <Transition name="fade-soft">
+        <button
+          v-if="navOpen"
+          type="button"
+          class="sidebar-scrim"
+          :aria-label="t('menu.close')"
+          @click="navOpen = false"
+        ></button>
+      </Transition>
 
       <div class="main">
         <div class="workspace-island">
           <div ref="islandRef" class="workspace-island__scroll">
-            <div v-if="sessionWarning" class="session-banner" role="status">
-              <span>{{ sessionWarning }}</span>
-              <div class="session-banner__actions">
-                <button
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  :disabled="retryingSession"
-                  @click="verifySession"
-                >
-                  {{ retryingSession ? 'Deneniyor…' : 'Tekrar dene' }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  :aria-label="t('common.close')"
-                  @click="sessionWarning = ''"
-                >
-                  ×
-                </button>
+            <Transition name="panel-expand">
+              <div v-if="sessionWarning" class="session-banner" role="status">
+                <span>{{ sessionWarning }}</span>
+                <div class="session-banner__actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    :disabled="retryingSession"
+                    @click="verifySession"
+                  >
+                    {{ retryingSession ? 'Deneniyor…' : 'Tekrar dene' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    :aria-label="t('common.close')"
+                    @click="sessionWarning = ''"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
-            </div>
+            </Transition>
             <main>
-              <router-view />
+              <router-view v-slot="{ Component, route: viewRoute }">
+                <Transition name="page-fade" mode="out-in">
+                  <component :is="Component" :key="viewRoute.matched[0]?.path || viewRoute.path" />
+                </Transition>
+              </router-view>
             </main>
           </div>
         </div>
