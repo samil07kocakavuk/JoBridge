@@ -170,6 +170,7 @@ function suggestionsForMessage(message) {
     'applicants',
     'applications',
     'profile',
+    'gap_report',
     'interviews',
     'conversations',
     'employer_research',
@@ -244,6 +245,9 @@ function suggestionsForMessage(message) {
   }
   if (type === 'profile') {
     return ['Profilimi güçlendir', 'Profilime uygun ilanları bul'].map(normalizeChip);
+  }
+  if (type === 'gap_report') {
+    return ['Bu ilana göre profilimi uyarla', 'Bana uygun ilanları bul', 'Profilimi göster'].map(normalizeChip);
   }
   if (type === 'cv') {
     return ['Özetimi daha teknik yap', 'Yetkinliklerimi geliştir', 'Bana uygun ilanları bul'].map(normalizeChip);
@@ -1028,6 +1032,28 @@ onBeforeUnmount(() => {
               <span>{{ message.data.profile?.headline || 'Profil özeti' }}</span>
               <span class="mono small">{{ message.data.profile?.skills?.length ?? 0 }} yetkinlik</span>
               <small>{{ message.data.profile?.experienceCount ?? 0 }} deneyim · {{ message.data.profile?.educationCount ?? 0 }} eğitim · {{ message.data.profile?.projectCount ?? 0 }} proje</small>
+            </router-link>
+          </div>
+
+          <div v-if="message.data?.type === 'gap_report'" class="assistant__list">
+            <router-link
+              v-if="message.data.jobId"
+              :to="{ name: 'job-gap', params: { id: message.data.jobId } }"
+              class="assistant__row"
+              @click="open = false"
+            >
+              <span>{{ message.data.jobTitle || 'Eksik Yetkinlik (Gap) Raporu' }}</span>
+              <span class="mono small">Uyum %{{ Math.round(Number(message.data.score || 0)) }}</span>
+              <small>
+                {{ message.data.matchedSkills?.length ?? 0 }} eşleşen ·
+                {{ message.data.missingSkills?.length ?? 0 }} eksik yetkinlik
+                <template v-if="message.data.totalApplicants">
+                  · Sıra {{ message.data.rank }}/{{ message.data.totalApplicants }}
+                </template>
+              </small>
+              <small v-if="message.data.missingSkills?.length">
+                Eksik: {{ message.data.missingSkills.slice(0, 6).join(', ') }}
+              </small>
             </router-link>
           </div>
 

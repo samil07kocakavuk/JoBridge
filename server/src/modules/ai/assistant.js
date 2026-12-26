@@ -110,7 +110,7 @@ function toAssistantData(tool, result, args) {
   if (tool === 'navigate') return { type: 'navigation', path: result.path };
   if (tool === 'list_my_interviews') return { type: 'interviews', ...result };
   if (tool === 'get_job_detail') return { type: 'job_detail', ...result };
-  if (tool === 'get_my_profile') return { type: 'profile', ...result };
+  if (tool === 'get_gap_report') return { type: 'gap_report', ...result };
   if (tool === 'list_my_conversations') return { type: 'conversations', ...result };
   if (tool === 'search_research_opportunities') return { type: 'research', ...result };
   if (tool === 'list_employer_research') return { type: 'employer_research', ...result };
@@ -176,6 +176,13 @@ function summarizeCompletedRead(data) {
   }
   if (data.type === 'profile') {
     return 'Profil özetinizi aşağıda paylaştım.';
+  }
+  if (data.type === 'gap_report') {
+    const score = Number.isFinite(Number(data.score)) ? `%${Math.round(Number(data.score))}` : '-';
+    const missingCount = Array.isArray(data.missingSkills) ? data.missingSkills.length : 0;
+    return missingCount
+      ? `Bu ilanla uyum skorunuz ${score}. ${missingCount} eksik yetkinlik tespit ettim; detayları aşağıda paylaştım.`
+      : `Bu ilanla uyum skorunuz ${score}. Belirgin bir eksik yetkinlik görünmüyor.`;
   }
   return 'İstediğiniz bilgileri aşağıda listeledim.';
 }

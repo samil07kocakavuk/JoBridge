@@ -79,10 +79,16 @@ const rescheduleInterviewArgs = z.object({
 
 const statusArgs = z.object({
   applicationId: uuid,
-  status: z.enum(['shortlisted', 'rejected', 'interview'])
+  status: z.enum(['shortlisted', 'rejected', 'interview']),
+  rejectionReason: z.string().trim().max(1000).optional()
 }).strict();
 
 const applyArgs = z.object({
+  jobId: uuid,
+  cvId: uuid.optional()
+}).strict();
+
+const gapReportArgs = z.object({
   jobId: uuid,
   cvId: uuid.optional()
 }).strict();
@@ -207,6 +213,15 @@ const TOOLS = {
     }
   },
 
+  get_gap_report: {
+    roles: ['candidate'],
+    sideEffect: false,
+    description: 'Adayın profili ile belirli bir ilan arasındaki uyum skorunu, sıralamasını, eşleşen ve eksik yetkinlikleri (gap raporu) analiz eder.',
+    parameters: { jobId: 'uuid', cvId: 'uuid?' },
+    schema: gapReportArgs,
+    run: async ({ user, args }) => applicationsService.previewMatch(user.sub, args.jobId, args.cvId)
+  },
+
   list_my_interviews: {
     roles: ['candidate', 'employer'],
     sideEffect: false,
@@ -319,11 +334,15 @@ const TOOLS = {
 
   list_employer_research: {
     roles: ['employer'],
+    requiresAcademic: true,
     sideEffect: false,
-    description: 'İşverenin kendi açtığı akademik araştırma ilanlarını listeler.',
+    description: 'Akademik hesap sahibinin kendi açtığı akademik araştırma ilanlarını listeler (yalnızca Akademik Hesap).',
     parameters: {},
     schema: emptyArgs,
     run: async ({ user }) => {
+      if (user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+        throw new AppError('FORBIDDEN', 'Akademik ilan işlemleri yalnızca Akademik Hesaplar için kullanılabilir.', 403);
+      }
       const opportunities = await researchService.listEmployerOpportunities(user.sub);
       return {
         opportunities: opportunities.slice(0, 30).map((item) => ({
@@ -343,11 +362,15 @@ const TOOLS = {
 
   list_employer_research_applications: {
     roles: ['employer'],
+    requiresAcademic: true,
     sideEffect: false,
-    description: 'İşverenin akademik ilanlarına gelen başvuruları listeler.',
+    description: 'Akademik hesap sahibinin akademik ilanlarına gelen başvuruları listeler (yalnızca Akademik Hesap).',
     parameters: {},
     schema: emptyArgs,
     run: async ({ user }) => {
+      if (user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+        throw new AppError('FORBIDDEN', 'Akademik başvuru işlemleri yalnızca Akademik Hesaplar için kullanılabilir.', 403);
+      }
       const rows = await researchService.employerApplications(user.sub);
       return {
         applications: rows.slice(0, 30).map((row) => ({
@@ -547,14 +570,16 @@ const TOOLS = {
   update_application_status: {
     roles: ['employer'],
     sideEffect: true,
-    description: 'Bir başvurunun durumunu kısa liste, red veya mülakat olarak günceller.',
-    parameters: { applicationId: 'uuid', status: 'shortlisted|rejected|interview' },
+    description: 'Bir başvurunun durumunu kısa liste, red (opsiyonel rejectionReason açıklamasıyla) veya mülakat olarak günceller.',
+    parameters: { applicationId: 'uuid', status: 'shortlisted|rejected|interview', rejectionReason: 'string? (yalnızca rejected durumunda)' },
     schema: statusArgs,
     run: async ({ user, args }) => ({
       application: await applicationsService.updateApplicationStatus(
         user.sub,
         args.applicationId,
-        args.status
+        args.status,
+        undefined,
+        args.status === 'rejected' ? (args.rejectionReason ?? null) : null
       )
     })
   },
@@ -590,9 +615,14 @@ export function isSideEffectTool(name) {
   return Boolean(toolFor(name)?.sideEffect);
 }
 
-export function getToolCatalog(role) {
+export function getToolCatalog(role, user = null) {
+  const isAcademicPublisher = role === 'admin' || Boolean(user?.isAcademic);
   return Object.entries(TOOLS)
-    .filter(([, tool]) => tool.roles.includes(role))
+    .filter(([, tool]) => {
+      if (!tool.roles.includes(role)) return false;
+      if (tool.requiresAcademic && user && !isAcademicPublisher) return false;
+      return true;
+    })
     .map(([name, tool]) => ({
       name,
       description: tool.description,

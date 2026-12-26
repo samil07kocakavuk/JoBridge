@@ -17,17 +17,21 @@ import { sanitizeAcademicAiDraft } from '../src/modules/research/academic-ai.ser
 const employer = { sub: '11111111-1111-4111-8111-111111111111', role: 'employer' };
 const candidate = { sub: '22222222-2222-4222-8222-222222222222', role: 'candidate' };
 
-test('employer catalog exposes interview and message tools but not candidate apply', () => {
-  const names = getToolCatalog('employer').map((tool) => tool.name);
+test('employer catalog exposes interview and message tools and hides academic-only tools for non-academic employers', () => {
+  const names = getToolCatalog('employer', employer).map((tool) => tool.name);
   assert.ok(names.includes('list_my_jobs'));
   assert.ok(names.includes('schedule_interview'));
   assert.ok(names.includes('send_application_message'));
   assert.ok(names.includes('create_job'));
   assert.ok(names.includes('reschedule_interview'));
   assert.ok(names.includes('cancel_interview'));
-  assert.ok(names.includes('list_employer_research'));
-  assert.ok(names.includes('list_employer_research_applications'));
+  assert.equal(names.includes('list_employer_research'), false);
+  assert.equal(names.includes('list_employer_research_applications'), false);
   assert.equal(names.includes('apply_to_job'), false);
+
+  const academicEmployerNames = getToolCatalog('employer', { ...employer, isAcademic: true }).map((tool) => tool.name);
+  assert.ok(academicEmployerNames.includes('list_employer_research'));
+  assert.ok(academicEmployerNames.includes('list_employer_research_applications'));
 });
 
 test('candidate catalog exposes apply but not interview scheduling', () => {
@@ -201,4 +205,61 @@ test('valid message step passes and keeps side-effect marker', () => {
   assert.equal(step.tool, 'send_application_message');
   assert.equal(step.sideEffect, true);
   assert.equal(step.args.body, 'Mülakata katılımınız zorunludur.');
+});
+
+test('update_application_status accepts optional rejectionReason and rejects overly long text', () => {
+  const step = validateToolStep(employer, {
+    tool: 'update_application_status',
+    args: {
+      applicationId: '33333333-3333-4333-8333-333333333333',
+      status: 'rejected',
+      rejectionReason: 'Pozisyon için daha kıdemli bir aday seçildi.'
+    },
+    label: 'Başvuruyu reddet'
+  });
+  assert.equal(step.tool, 'update_application_status');
+  assert.equal(step.sideEffect, true);
+  assert.equal(step.args.rejectionReason, 'Pozisyon için daha kıdemli bir aday seçildi.');
+
+  assert.throws(
+    () => validateToolStep(employer, {
+      tool: 'update_application_status',
+      args: {
+        applicationId: '33333333-3333-4333-8333-333333333333',
+        status: 'rejected',
+        rejectionReason: 'x'.repeat(1001)
+      }
+    }),
+    (error) => error.code === 'AI_TOOL_ARGS_INVALID'
+  );
+});
+
+test('get_gap_report is candidate-only, read-only, and validates jobId UUID', () => {
+  assert.ok(getToolCatalog('candidate', candidate).some((tool) => tool.name === 'get_gap_report'));
+  assert.equal(getToolCatalog('employer', employer).some((tool) => tool.name === 'get_gap_report'), false);
+  assert.equal(isSideEffectTool('get_gap_report'), false);
+
+  const step = validateToolStep(candidate, {
+    tool: 'get_gap_report',
+    args: { jobId: '44444444-4444-4444-8444-444444444444' },
+    label: 'Gap raporu getir'
+  });
+  assert.equal(step.tool, 'get_gap_report');
+  assert.equal(step.sideEffect, false);
+
+  assert.throws(
+    () => validateToolStep(employer, {
+      tool: 'get_gap_report',
+      args: { jobId: '44444444-4444-4444-8444-444444444444' }
+    }),
+    (error) => error.code === 'AI_TOOL_FORBIDDEN'
+  );
+
+  assert.throws(
+    () => validateToolStep(candidate, {
+      tool: 'get_gap_report',
+      args: { jobId: 'not-a-uuid' }
+    }),
+    (error) => error.code === 'AI_TOOL_ARGS_INVALID'
+  );
 });
