@@ -1672,8 +1672,26 @@ onBeforeUnmount(() => {
       </div>
 
       <form class="assistant__compose" @submit.prevent="send()">
-        <input v-model="input" class="input" placeholder="Bir şey yaz…" :disabled="sending" />
-        <button type="submit" class="btn btn--accent" :disabled="sending || !input.trim()">{{ t('ui.gonder_11fg') }}</button>
+        <div class="assistant__compose-box">
+          <input
+            v-model="input"
+            class="assistant__compose-input"
+            placeholder="Bir şey yaz…"
+            :disabled="sending"
+          />
+          <button
+            type="submit"
+            class="composer-send-btn"
+            :disabled="sending || !input.trim()"
+            :aria-label="sending ? 'Gönderiliyor…' : t('ui.gonder_11fg')"
+          >
+            <span>{{ t('ui.gonder_11fg') }}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 2 11 13" />
+              <path d="m22 2-7 20-4-9-9-4Z" />
+            </svg>
+          </button>
+        </div>
       </form>
       </div>
     </section>

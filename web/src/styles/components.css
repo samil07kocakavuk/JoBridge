@@ -486,6 +486,35 @@ textarea.input {
     color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@media (hover: hover) {
+  .job-card:hover .skill {
+    background: color-mix(in srgb, var(--surface) 78%, var(--surface-2));
+    border-color: var(--line-strong);
+  }
+}
+
+.skill-more {
+  display: inline-block;
+  align-self: center;
+  padding: 0 2px 1px;
+  border: 0;
+  border-bottom: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+  transition: color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.skill-more:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
 .skill-morph-move {
   transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1611,13 +1640,58 @@ a.assistant__work-title:hover {
 }
 
 .assistant__compose {
-  padding: 12px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--line);
   background: var(--surface);
-  display: flex;
-  gap: 8px;
   animation: assistantContentIn 380ms var(--ease) both;
   animation-delay: 260ms;
+}
+
+.assistant__compose-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 5px 5px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 150ms var(--ease),
+    box-shadow 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.assistant__compose-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-xs), 0 0 0 3px var(--accent-soft);
+}
+
+.assistant__compose-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.assistant__compose-input::placeholder {
+  color: var(--muted);
+}
+
+.assistant__compose-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.assistant__compose-box .composer-send-btn {
+  flex-shrink: 0;
 }
 
 .assistant__rewrite {

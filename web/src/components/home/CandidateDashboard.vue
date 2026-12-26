@@ -23,7 +23,7 @@ import EmptyState from '../EmptyState.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
-const { locale } = useLocale();
+const { locale, t } = useLocale();
 const { formatDate, formatDateTime, formatTime, formatConversationDate, formatSmartDayLabel } = useDateFormat();
 
 const loading = ref(true);
@@ -502,11 +502,24 @@ function safeScore(raw) {
   return Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
 }
 
-function scoreBarTone(raw) {
-  const score = safeScore(raw);
-  if (score >= 75) return 'is-high';
-  if (score >= 45) return 'is-mid';
-  return 'is-low';
+const PIPELINE_STATUS_TONES = {
+  applied: 'info',
+  reviewing: 'info',
+  shortlisted: 'success',
+  interview: 'success',
+  rejected: 'danger',
+  withdrawn: 'withdrawn',
+  offer: 'success'
+};
+
+function pipelineStatusLabel(status) {
+  if (!status) return '';
+  if (status === 'offer') return 'Teklif';
+  return t(`status.${status}`);
+}
+
+function pipelineStatusTone(status) {
+  return PIPELINE_STATUS_TONES[status] || 'muted';
 }
 
 function isTechnicalTestPending(app) {
@@ -1008,9 +1021,6 @@ onBeforeUnmount(() => {
                   <div class="radar-row__main">
                     <div class="radar-row__title-line">
                       <span class="radar-row__title">{{ job.title }}</span>
-                      <span v-if="appliedJobIds.has(job.id)" class="radar-tag radar-tag--applied">
-                        Başvuruldu
-                      </span>
                     </div>
                     <div class="radar-row__meta">
                       <span>{{ job.company || 'Şirket belirtilmedi' }}</span>
@@ -1038,21 +1048,26 @@ onBeforeUnmount(() => {
                       </span>
                       <span
                         v-if="job.skillMatch.matched.length > 3 || job.skillMatch.missing.length > 2"
-                        class="skill-chip skill-chip--more"
-                      >
-                        +{{
-                          Math.max(0, job.skillMatch.matched.length - 3) +
-                          Math.max(0, job.skillMatch.missing.length - 2)
-                        }}
-                      </span>
+                        class="skill-more"
+                        :title="
+                          [
+                            ...job.skillMatch.matched.slice(3),
+                            ...job.skillMatch.missing.slice(2)
+                          ].join(', ')
+                        "
+                      >{{ `+${Math.max(0, job.skillMatch.matched.length - 3) + Math.max(0, job.skillMatch.missing.length - 2)}` }}</span>
                     </div>
                   </div>
 
-                  <div class="radar-row__aside" title="Bileşik uyum: yetkinlik, metin ve deneyim eşleşmesine dayalı 10 üzerinden skor">
+                  <div class="radar-row__aside radar-row__aside--stack" title="Bileşik uyum: yetkinlik, metin ve deneyim eşleşmesine dayalı 10 üzerinden skor">
                     <span v-if="(job.match?.score ?? job.skillMatch?.percent) != null" class="job-card__score">
                       <span class="job-card__score-num" :style="scoreNumberStyle(job.match?.score ?? job.skillMatch?.percent)">{{ formatScoreOutOfTen(job.match?.score ?? job.skillMatch?.percent) }}</span><span class="job-card__score-suffix">/10 uyum</span>
                     </span>
                     <span v-else class="small muted">Yetkinlik yok</span>
+                    <span v-if="appliedJobIds.has(job.id)" class="radar-applied-inline">
+                      <i class="radar-applied-dot" aria-hidden="true"></i>
+                      Başvuruldu
+                    </span>
                   </div>
                 </router-link>
               </div>
@@ -1224,8 +1239,10 @@ onBeforeUnmount(() => {
           <section class="cc-panel" aria-labelledby="pipeline-heading">
             <div class="cc-panel__head">
               <div class="cc-panel__title-group">
-                <h2 id="pipeline-heading" class="cc-panel__title">Aktif Başvuru Hattı</h2>
-                <span class="cc-count-badge">{{ applications.length }}</span>
+                <h2 id="pipeline-heading" class="cc-panel__title">
+                  Aktif Başvuru Hattı
+                  <span class="cc-panel__count">({{ applications.length }})</span>
+                </h2>
               </div>
               <router-link to="/applications" class="cc-link">Tüm başvurular</router-link>
             </div>
@@ -1252,16 +1269,24 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="pipeline-row__metrics">
-                  <StatusPill :status="app.status" />
-                  <div class="match-mini" :title="`Uyum skoru: %${safeScore(app.matchScore)}`">
+                  <span class="pipeline-status" :class="`is-${pipelineStatusTone(app.status)}`">
+                    <i class="pipeline-status__dot" aria-hidden="true"></i>
+                    <span>{{ pipelineStatusLabel(app.status) }}</span>
+                  </span>
+                  <div
+                    class="match-mini"
+                    :style="scoreNumberStyle(app.matchScore)"
+                    :title="`Uyum skoru: ${formatScoreOutOfTen(app.matchScore)}/10`"
+                  >
                     <div class="match-mini__head">
                       <span>Uyum</span>
-                      <strong>%{{ safeScore(app.matchScore) }}</strong>
+                      <strong>
+                        <span class="match-mini__num">{{ formatScoreOutOfTen(app.matchScore) }}</span><span class="match-mini__denom">/10</span>
+                      </strong>
                     </div>
                     <div class="match-mini__bar" aria-hidden="true">
                       <span
                         class="match-mini__fill"
-                        :class="scoreBarTone(app.matchScore)"
                         :style="{ width: `${safeScore(app.matchScore)}%` }"
                       ></span>
                     </div>
@@ -1462,23 +1487,21 @@ onBeforeUnmount(() => {
               <div class="cc-quick-links">
                 <router-link :to="{ name: 'profile', query: { panel: 'academic' } }" class="cc-quick-link">
                   <span>Akademik Profili Yönet</span>
-                  <span aria-hidden="true">→</span>
                 </router-link>
                 <router-link :to="{ name: 'research-applications' }" class="cc-quick-link">
                   <span>Akademik Başvurularım ({{ researchApplications.length }})</span>
-                  <span aria-hidden="true">→</span>
                 </router-link>
               </div>
+            </div>
 
-              <div class="cc-jobot-hint">
-                <div class="cc-jobot-hint__head">
-                  <span class="cc-jobot-hint__badge">JoBot İpucu</span>
-                  <button type="button" class="cc-jobot-hint__btn" @click="openJobotWithHint">
-                    JoBot’u Aç ↗
-                  </button>
-                </div>
-                <p class="cc-jobot-hint__text">“{{ jobotHintPrompt }}”</p>
+            <div class="cc-jobot-foot">
+              <div class="cc-jobot-foot__body">
+                <span class="cc-jobot-foot__title">JoBot’a sor</span>
+                <span class="cc-jobot-foot__text">{{ jobotHintPrompt }}</span>
               </div>
+              <button type="button" class="cc-link" @click="openJobotWithHint">
+                JoBot’u aç
+              </button>
             </div>
           </section>
         </aside>

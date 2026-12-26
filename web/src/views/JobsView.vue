@@ -2344,7 +2344,11 @@ onBeforeUnmount(() => {
 
           <div v-if="(job.skills ?? []).length" class="skills" style="margin-top: 10px">
             <span v-for="skill in (job.skills ?? []).slice(0, 4)" :key="skill" class="skill">{{ skill }}</span>
-            <span v-if="(job.skills ?? []).length > 4" class="skill mono">+{{ job.skills.length - 4 }}</span>
+            <span
+              v-if="(job.skills ?? []).length > 4"
+              class="skill-more"
+              :title="(job.skills ?? []).slice(4).join(', ')"
+            >+{{ job.skills.length - 4 }}</span>
           </div>
 
           <div class="job-card__foot">
