@@ -426,20 +426,20 @@
 }
 
 .cockpit-badge--success {
-  background: var(--success-soft);
-  border-color: color-mix(in srgb, var(--success) 26%, transparent);
+  background: var(--surface-2);
+  border-color: var(--line);
   color: var(--success);
 }
 
 .cockpit-badge--warning {
-  background: var(--warning-soft);
-  border-color: color-mix(in srgb, var(--warning) 26%, transparent);
+  background: var(--surface-2);
+  border-color: var(--line);
   color: var(--warning);
 }
 
 .cockpit-badge--accent {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--surface-2);
+  border-color: var(--line);
   color: var(--accent);
 }
 
@@ -1017,8 +1017,8 @@
 }
 
 .count-pill--accent {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--surface-2);
+  border-color: var(--line);
   color: var(--accent);
   font-weight: 600;
 }

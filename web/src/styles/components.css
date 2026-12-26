@@ -350,27 +350,27 @@ textarea.input {
 }
 
 .pill--success {
-  background: var(--success-soft);
+  background: var(--surface-2);
   color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 22%, transparent);
+  border-color: var(--line);
 }
 
 .pill--warning {
-  background: var(--warning-soft);
+  background: var(--surface-2);
   color: var(--warning);
-  border-color: color-mix(in srgb, var(--warning) 22%, transparent);
+  border-color: var(--line);
 }
 
 .pill--danger {
-  background: var(--danger-soft);
+  background: var(--surface-2);
   color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 22%, transparent);
+  border-color: var(--line);
 }
 
 .pill--info {
-  background: var(--info-soft);
+  background: var(--surface-2);
   color: var(--info);
-  border-color: color-mix(in srgb, var(--info) 22%, transparent);
+  border-color: var(--line);
 }
 
 .pill--muted {
@@ -380,9 +380,9 @@ textarea.input {
 }
 
 .pill--accent {
-  background: var(--accent-soft);
+  background: var(--surface-2);
   color: var(--accent);
-  border-color: var(--accent-border);
+  border-color: var(--line);
 }
 
 /* Score Meter */

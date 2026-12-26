@@ -23,6 +23,7 @@ import {
 } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useLocale } from '../composables/useLocale';
+import { formatScoreOutOfTen, scoreNumberStyle } from '../utils/matchScore';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { confirmApplyPrivacyDisclosure } from '../composables/useApplyPrivacyPrompt';
 import { useUnitSystem } from '../composables/useUnitSystem';
@@ -872,16 +873,6 @@ function isOwner(job) {
 
 function relativeDate(value) {
   return formatRelativeDate(value, locale.value || 'tr');
-}
-
-function formatScoreOutOfTen(score) {
-  const num = Math.max(0, Math.min(100, Number(score) || 0)) / 10;
-  return num.toFixed(1).replace(/\.0$/, '');
-}
-
-function scoreNumberStyle(score) {
-  const ratio = Math.max(0, Math.min(100, Number(score) || 0)) / 100;
-  return { '--score-hue': String(Math.round(ratio * 138)) };
 }
 
 const EMPLOYMENT_LABELS = {

@@ -17,6 +17,7 @@ import {
 import { formatRelativeDate, useDateFormat } from '../../composables/useDateFormat';
 import { useLocale } from '../../composables/useLocale';
 import { useSlidingIndicator } from '../../composables/useSlidingIndicator';
+import { formatScoreOutOfTen, scoreNumberStyle } from '../../utils/matchScore';
 import StatusPill from '../StatusPill.vue';
 import EmptyState from '../EmptyState.vue';
 
@@ -496,19 +497,6 @@ const jobotHintPrompt = computed(() => {
   }
   return 'Profilime en uygun açık iş ve akademi fırsatlarını bul';
 });
-
-function skillMatchTone(skillMatch) {
-  if (!skillMatch || skillMatch.percent === null) return 'muted';
-  if (skillMatch.percent >= 70) return 'success';
-  if (skillMatch.percent >= 40) return 'info';
-  return 'muted';
-}
-
-function skillMatchLabel(skillMatch) {
-  if (!skillMatch || !skillMatch.total) return 'Yetkinlik yok';
-  if (skillMatch.percent === null) return `${skillMatch.total} yetkinlik`;
-  return `${skillMatch.matched.length}/${skillMatch.total} (%${skillMatch.percent})`;
-}
 
 function safeScore(raw) {
   return Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
@@ -1035,14 +1023,18 @@ onBeforeUnmount(() => {
                         :key="`m-${skill}`"
                         class="skill-chip skill-chip--match"
                       >
-                        ✓ {{ skill }}
+                        <span class="skill-mark" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.2 6.2 2.5 2.5 5.1-5.4" /></svg>
+                        </span>{{ skill }}
                       </span>
                       <span
                         v-for="skill in job.skillMatch.missing.slice(0, 2)"
                         :key="`x-${skill}`"
                         class="skill-chip skill-chip--missing"
                       >
-                        + {{ skill }}
+                        <span class="skill-mark skill-mark--missing" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5 9.5 9.5" /><path d="M9.5 2.5 2.5 9.5" /></svg>
+                        </span>{{ skill }}
                       </span>
                       <span
                         v-if="job.skillMatch.matched.length > 3 || job.skillMatch.missing.length > 2"
@@ -1056,12 +1048,11 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
 
-                  <div class="radar-row__aside" title="Yetenek eşleşmesi: profilinle birebir eşleşen ilan yetkinlik oranı">
-                    <StatusPill
-                      :tone="skillMatchTone(job.skillMatch)"
-                      :label="skillMatchLabel(job.skillMatch)"
-                    />
-                    <span class="radar-row__go" aria-hidden="true">→</span>
+                  <div class="radar-row__aside" title="Bileşik uyum: yetkinlik, metin ve deneyim eşleşmesine dayalı 10 üzerinden skor">
+                    <span v-if="(job.match?.score ?? job.skillMatch?.percent) != null" class="job-card__score">
+                      <span class="job-card__score-num" :style="scoreNumberStyle(job.match?.score ?? job.skillMatch?.percent)">{{ formatScoreOutOfTen(job.match?.score ?? job.skillMatch?.percent) }}</span><span class="job-card__score-suffix">/10 uyum</span>
+                    </span>
+                    <span v-else class="small muted">Yetkinlik yok</span>
                   </div>
                 </router-link>
               </div>
@@ -1105,28 +1096,27 @@ onBeforeUnmount(() => {
                         :key="`am-${skill}`"
                         class="skill-chip skill-chip--match"
                       >
-                        ✓ {{ skill }}
+                        <span class="skill-mark" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.2 6.2 2.5 2.5 5.1-5.4" /></svg>
+                        </span>{{ skill }}
                       </span>
                       <span
                         v-for="skill in (opp.match.missingSkills || []).slice(0, 2)"
                         :key="`ax-${skill}`"
                         class="skill-chip skill-chip--missing"
                       >
-                        + {{ skill }}
+                        <span class="skill-mark skill-mark--missing" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5 9.5 9.5" /><path d="M9.5 2.5 2.5 9.5" /></svg>
+                        </span>{{ skill }}
                       </span>
                     </div>
                   </div>
 
                   <div class="radar-row__aside">
-                    <StatusPill
-                      :tone="opp.match?.score != null ? (opp.match.score >= 70 ? 'success' : 'info') : 'muted'"
-                      :label="
-                        opp.match?.score != null
-                          ? `%${Math.round(opp.match.score)} uyum`
-                          : opp.field || 'Akademi'
-                      "
-                    />
-                    <span class="radar-row__go" aria-hidden="true">→</span>
+                    <span v-if="opp.match?.score != null" class="job-card__score">
+                      <span class="job-card__score-num" :style="scoreNumberStyle(opp.match.score)">{{ formatScoreOutOfTen(opp.match.score) }}</span><span class="job-card__score-suffix">/10 uyum</span>
+                    </span>
+                    <span v-else class="small muted">{{ opp.field || 'Akademi' }}</span>
                   </div>
                 </router-link>
               </div>
@@ -1183,24 +1173,27 @@ onBeforeUnmount(() => {
                         :key="`sm-${skill}`"
                         class="skill-chip skill-chip--match"
                       >
-                        ✓ {{ skill }}
+                        <span class="skill-mark" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.2 6.2 2.5 2.5 5.1-5.4" /></svg>
+                        </span>{{ skill }}
                       </span>
                       <span
                         v-for="skill in item.skillMatch.missing.slice(0, 2)"
                         :key="`sx-${skill}`"
                         class="skill-chip skill-chip--missing"
                       >
-                        + {{ skill }}
+                        <span class="skill-mark skill-mark--missing" aria-hidden="true">
+                          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5 9.5 9.5" /><path d="M9.5 2.5 2.5 9.5" /></svg>
+                        </span>{{ skill }}
                       </span>
                     </div>
                   </div>
 
                   <div class="radar-row__aside">
-                    <StatusPill
-                      v-if="item.kind === 'job'"
-                      :tone="skillMatchTone(item.skillMatch)"
-                      :label="skillMatchLabel(item.skillMatch)"
-                    />
+                    <span v-if="item.kind === 'job' && (item.match?.score ?? item.skillMatch?.percent) != null" class="job-card__score">
+                      <span class="job-card__score-num" :style="scoreNumberStyle(item.match?.score ?? item.skillMatch?.percent)">{{ formatScoreOutOfTen(item.match?.score ?? item.skillMatch?.percent) }}</span><span class="job-card__score-suffix">/10 uyum</span>
+                    </span>
+                    <span v-else-if="item.kind === 'job'" class="small muted">Yetkinlik yok</span>
                     <StatusPill
                       v-else
                       :tone="item.opp.match?.score != null ? 'info' : 'muted'"
@@ -1210,7 +1203,6 @@ onBeforeUnmount(() => {
                           : item.opp.field || 'Kayıtlı'
                       "
                     />
-                    <span class="radar-row__go" aria-hidden="true">→</span>
                   </div>
                 </router-link>
               </div>
