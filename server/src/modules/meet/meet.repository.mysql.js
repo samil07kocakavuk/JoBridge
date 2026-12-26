@@ -18,6 +18,7 @@ function rowToInterview(row) {
     attendees: parseJson(row.attendees, []),
     status: row.status,
     joinStatus: row.join_status || 'approved',
+    candidateJoinedAt: toIso(row.candidate_joined_at),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at)
   };
@@ -200,5 +201,24 @@ export const meetRepository = {
         )
       : await pool.execute('SELECT * FROM interviews ORDER BY start_at DESC LIMIT 50');
     return rows.map(rowToInterview);
+  },
+
+  async markCandidateJoined(id) {
+    const ts = toSqlDate(new Date());
+    await pool.execute(
+      `UPDATE interviews
+       SET candidate_joined_at = COALESCE(candidate_joined_at, ?), updated_at = ?
+       WHERE id = ?`,
+      [ts, ts, id]
+    );
+    return this.findById(id);
+  },
+
+  async deleteInterview(id, employerId) {
+    const [result] = await pool.execute(
+      'DELETE FROM interviews WHERE id = ? AND (? IS NULL OR employer_id = ?)',
+      [id, employerId, employerId]
+    );
+    return Boolean(result.affectedRows);
   }
 };

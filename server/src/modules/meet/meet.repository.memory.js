@@ -87,5 +87,23 @@ export const meetRepository = {
     return [...interviewStore.values()]
       .filter((item) => !employerId || item.employerId === employerId)
       .sort((a, b) => b.startAt.localeCompare(a.startAt));
+  },
+
+  async markCandidateJoined(id) {
+    const item = interviewStore.get(id);
+    if (!item) return null;
+    if (!item.candidateJoinedAt) {
+      item.candidateJoinedAt = new Date().toISOString();
+    }
+    item.updatedAt = new Date().toISOString();
+    return { ...item };
+  },
+
+  async deleteInterview(id, employerId) {
+    const item = interviewStore.get(id);
+    if (!item) return false;
+    if (employerId && item.employerId !== employerId) return false;
+    interviewStore.delete(id);
+    return true;
   }
 };

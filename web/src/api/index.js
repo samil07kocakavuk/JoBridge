@@ -529,6 +529,12 @@ export function deleteMessage(conversationId, messageId) {
   });
 }
 
+export function deleteConversation(conversationId) {
+  return apiFetch(`/conversations/${conversationId}`, {
+    method: 'DELETE'
+  });
+}
+
 export function markConversationRead(conversationId) {
   return apiFetch(`/conversations/${conversationId}/read`, { method: 'POST' });
 }
@@ -700,6 +706,18 @@ export function disconnectMeet() {
 
 export function listMeetInterviews() {
   return apiFetch('/meet/interviews');
+}
+
+export function deleteMeetInterview(interviewId) {
+  return apiFetch(`/meet/interviews/${interviewId}`, {
+    method: 'DELETE'
+  });
+}
+
+export function markInterviewJoined(interviewId) {
+  return apiFetch(`/meet/interviews/${interviewId}/join`, {
+    method: 'POST'
+  });
 }
 
 export function createMeet(data) {

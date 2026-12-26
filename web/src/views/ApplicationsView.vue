@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { listApplications, withdrawApplication } from '../api';
+import { listApplications, markInterviewJoined, withdrawApplication } from '../api';
 import { useEmailVerifyPrompt } from '../composables/useEmailVerifyPrompt';
 import { useDateFormat } from '../composables/useDateFormat';
 import StatusPill from '../components/StatusPill.vue';
@@ -25,6 +25,33 @@ const interviewCount = computed(
 const rejectedCount = computed(
   () => applications.value.filter((item) => item.status === 'rejected').length
 );
+
+function isInterviewPast(interview) {
+  if (!interview?.startAt) return false;
+  const endMs = new Date(interview.endAt || interview.startAt).getTime();
+  return Number.isFinite(endMs) && endMs < Date.now();
+}
+
+function isInterviewMissed(interview) {
+  if (!interview?.startAt) return false;
+  if (interview.status === 'cancelled' || interview.joinStatus === 'rejected') return false;
+  return !interview.candidateJoinedAt && isInterviewPast(interview);
+}
+
+async function handleJoinMeet(application) {
+  const interview = application?.interview;
+  if (!interview?.id) return;
+  try {
+    const updated = await markInterviewJoined(interview.id);
+    if (updated?.candidateJoinedAt) {
+      application.interview = { ...interview, ...updated };
+    } else if (!interview.candidateJoinedAt) {
+      application.interview = { ...interview, candidateJoinedAt: new Date().toISOString() };
+    }
+  } catch {
+    // Non-blocking: candidate still proceeds to Google Meet in the new tab.
+  }
+}
 
 async function load() {
   loading.value = true;
@@ -170,35 +197,34 @@ onMounted(load);
               <p class="small" style="margin: 0; white-space: pre-line">{{ application.rejectionReason }}</p>
             </div>
 
+            <!-- Mülakat Kartı: Katıldı / Kaçırıldı / Planlandı -->
             <div
-              v-if="application.interview?.meetLink"
+              v-if="application.interview?.candidateJoinedAt"
               style="
                 margin-top: 12px;
-                padding: 10px 12px;
+                padding: 12px 14px;
                 border-radius: var(--radius-control);
-                border: 1px solid color-mix(in srgb, var(--success) 32%, var(--line));
-                background: var(--success-soft);
+                border: 1px solid var(--line);
+                background: var(--surface-2);
               "
             >
-              <p class="mono small" style="color: var(--success)">
-                İŞVEREN MÜLAKAT DAVETİ · {{ formatDateTime(application.interview.startAt) }}
-                <template v-if="application.interview.joinStatus === 'pending'"> · KATILIM ONAYI BEKLİYOR</template>
-                <template v-else-if="application.interview.joinStatus === 'rejected'"> · KATILIM REDDEDİLDİ</template>
+              <p class="small" style="margin: 0; font-weight: 600; color: var(--ink)">
+                Mülakata katıldın · {{ formatDateTime(application.interview.candidateJoinedAt) }}
               </p>
-              <p v-if="application.interview.organizer" class="mono small muted" style="margin-top: 4px">
-                İşveren (Meet sahibi): {{ application.interview.organizer }}
+              <p class="small muted" style="margin: 4px 0 0">
+                Görüşme tamamlandıysa işverenden gelecek dönüşü bu sayfadan takip edebilirsin.
               </p>
               <div
-                v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
+                v-if="application.interview.meetLink && !isInterviewPast(application.interview)"
                 style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px"
               >
                 <a
                   :href="application.interview.meetLink"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="btn btn--sm btn--success"
+                  class="btn btn--sm btn--primary"
                 >
-                  İşverenin Google Meet'ine katıl →
+                  Görüşmeye geri dön
                 </a>
                 <a
                   v-if="application.interview.htmlLink"
@@ -210,10 +236,84 @@ onMounted(load);
                   Takvim detayı
                 </a>
               </div>
-              <p v-else-if="application.interview.joinStatus === 'pending'" class="small muted" style="margin-top: 8px">
+            </div>
+
+            <div
+              v-else-if="isInterviewMissed(application.interview)"
+              style="
+                margin-top: 12px;
+                padding: 12px 14px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--line-strong);
+                background: var(--surface-2);
+              "
+            >
+              <p class="small" style="margin: 0; font-weight: 600; color: var(--ink)">
+                Mülakatı kaçırdın · {{ formatDateTime(application.interview.startAt) }}
+              </p>
+              <p class="small muted" style="margin: 4px 0 0">
+                Planlanan saatte görüşmeye katılım görünmüyor. İstersen işverene mesaj gönderip yeni tarih talep edebilirsin.
+              </p>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+                <button
+                  type="button"
+                  class="btn btn--sm"
+                  @click="router.push({ name: 'messages', query: { applicationId: application.id } })"
+                >
+                  Yeni tarih talep et
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-else-if="application.interview?.meetLink"
+              style="
+                margin-top: 12px;
+                padding: 12px 14px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--line);
+                background: var(--surface-2);
+              "
+            >
+              <p class="small" style="margin: 0; font-weight: 600; color: var(--ink)">
+                Mülakat daveti · {{ formatDateTime(application.interview.startAt) }}
+                <template v-if="application.interview.joinStatus === 'pending'">
+                  <span class="muted" style="font-weight: 500"> · Katılım onayı bekliyor</span>
+                </template>
+                <template v-else-if="application.interview.joinStatus === 'rejected'">
+                  <span class="muted" style="font-weight: 500"> · Katılım reddedildi</span>
+                </template>
+              </p>
+              <p v-if="application.interview.organizer" class="small muted" style="margin: 4px 0 0">
+                Düzenleyen: {{ application.interview.organizer }}
+              </p>
+              <div
+                v-if="!application.interview.joinStatus || application.interview.joinStatus === 'approved'"
+                style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px"
+              >
+                <a
+                  :href="application.interview.meetLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn--sm btn--primary"
+                  @click="handleJoinMeet(application)"
+                >
+                  Google Meet'e katıl
+                </a>
+                <a
+                  v-if="application.interview.htmlLink"
+                  :href="application.interview.htmlLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn--sm btn--ghost"
+                >
+                  Takvim detayı
+                </a>
+              </div>
+              <p v-else-if="application.interview.joinStatus === 'pending'" class="small muted" style="margin: 8px 0 0">
                 İşveren katılımını onayladığında Meet bağlantısı burada açılacak.
               </p>
-              <p v-else class="small muted" style="margin-top: 8px">
+              <p v-else class="small muted" style="margin: 8px 0 0">
                 İşveren bu mülakat için katılımını onaylamadı. Durum değişirse tekrar kontrol et.
               </p>
             </div>

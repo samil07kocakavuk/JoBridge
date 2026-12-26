@@ -363,18 +363,7 @@ const { t } = useLocale();
 }
 
 .job-detail-back {
-  position: absolute;
-  left: -44px;
-  top: 0;
-  bottom: 0;
-  margin: auto 0;
-}
-
-@media (max-width: 1120px) {
-  .job-detail-back {
-    position: static;
-    margin: 0;
-  }
+  flex-shrink: 0;
 }
 
 .job-stats-strip {

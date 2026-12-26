@@ -294,6 +294,40 @@ export async function setInterviewJoinStatus({ interviewId, employerId, joinStat
   return updated;
 }
 
+export async function markInterviewCandidateJoined({ interviewId, candidateId }) {
+  const interview = await meetRepository.findById(interviewId);
+  if (!interview || !interview.applicationId) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı', 404);
+  }
+  const application = await applicationsRepository.findById(interview.applicationId);
+  if (!application || application.candidateId !== candidateId) {
+    throw new AppError('FORBIDDEN', 'Bu mülakata erişim yetkiniz yok', 403);
+  }
+  const updated = await meetRepository.markCandidateJoined(interviewId);
+  return updated ?? interview;
+}
+
+export async function deleteInterview({ interviewId, employerId }) {
+  const interview = await meetRepository.findById(interviewId);
+  if (!interview || (employerId && interview.employerId !== employerId)) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı veya yetkiniz yok', 404);
+  }
+  const endMs = new Date(interview.endAt || interview.startAt).getTime();
+  const isPast = Number.isFinite(endMs) && endMs < Date.now();
+  if (!isPast && interview.status !== 'cancelled') {
+    throw new AppError(
+      'INTERVIEW_STILL_ACTIVE',
+      'Sadece tarihi geçmiş veya iptal edilmiş mülakatlar silinebilir.',
+      409
+    );
+  }
+  const deleted = await meetRepository.deleteInterview(interviewId, employerId);
+  if (!deleted) {
+    throw new AppError('INTERVIEW_NOT_FOUND', 'Mülakat bulunamadı veya yetkiniz yok', 404);
+  }
+  return { deleted: true, interviewId };
+}
+
 export async function getInterviewsMapByApplicationIds(applicationIds) {
   try {
     return await meetRepository.findInterviewsByApplicationIds(applicationIds);

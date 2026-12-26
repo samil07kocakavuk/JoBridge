@@ -475,6 +475,24 @@ export async function deleteMessage(user, conversationId, messageId) {
   return payload;
 }
 
+export async function deleteConversation(user, conversationId) {
+  const conversation = await getConversationForUser(conversationId, user.sub);
+  await pool.execute('DELETE FROM messages WHERE conversation_id = ?', [conversationId]);
+  await pool.execute('DELETE FROM conversations WHERE id = ?', [conversationId]);
+
+  const recipient = conversation.candidate_id === user.sub
+    ? conversation.employer_id
+    : conversation.candidate_id;
+  const payload = { deleted: true, conversationId };
+
+  if (recipient) {
+    publishToUser(recipient, 'conversation.deleted', payload);
+  }
+  publishToUser(user.sub, 'conversation.deleted', payload);
+
+  return payload;
+}
+
 function canEmployerSeeField(visibility) {
   return visibility === 'employers' || visibility === 'everyone';
 }

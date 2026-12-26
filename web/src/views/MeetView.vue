@@ -1,9 +1,10 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   createMeet,
+  deleteMeetInterview,
   getApplicantDetail,
   getMeetOauthUrl,
   getMeetStatus,
@@ -29,6 +30,44 @@ const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt()
 const loadingStatus = ref(false);
 const connecting = ref(false);
 const creating = ref(false);
+const deletingInterviewId = ref('');
+
+function isInterviewPast(item) {
+  if (!item) return false;
+  if (item.status === 'cancelled') return true;
+  const endMs = new Date(item.endAt || item.startAt).getTime();
+  return Number.isFinite(endMs) && endMs < Date.now();
+}
+
+async function removePastInterview(item) {
+  if (!item?.id || !isInterviewPast(item) || deletingInterviewId.value) return;
+  try {
+    await ElMessageBox.confirm(
+      `“${item.title || 'Mülakat'}” kaydı kalıcı olarak silinecek. Devam etmek istiyor musun?`,
+      'Geçmiş mülakatı sil',
+      {
+        confirmButtonText: 'Sil',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning'
+      }
+    );
+  } catch {
+    return;
+  }
+
+  deletingInterviewId.value = item.id;
+  try {
+    await deleteMeetInterview(item.id);
+    interviews.value = interviews.value.filter((entry) => entry.id !== item.id);
+    ElMessage.success('Geçmiş mülakat silindi');
+  } catch (error) {
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error?.message || 'Mülakat silinemedi');
+    }
+  } finally {
+    deletingInterviewId.value = '';
+  }
+}
 const createPanelOpen = ref(false);
 const selectedDateKey = ref('');
 
@@ -1018,9 +1057,9 @@ onBeforeUnmount(() => {
                     </p>
                   </div>
 
-                  <div v-if="item.meetLink || item.htmlLink" class="meet-item-card__actions">
+                  <div v-if="item.meetLink || item.htmlLink || isInterviewPast(item)" class="meet-item-card__actions">
                     <a
-                      v-if="item.meetLink"
+                      v-if="item.meetLink && !isInterviewPast(item)"
                       :href="item.meetLink"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1029,7 +1068,7 @@ onBeforeUnmount(() => {
                       Katıl
                     </a>
                     <button
-                      v-if="item.meetLink"
+                      v-if="item.meetLink && !isInterviewPast(item)"
                       type="button"
                       class="btn btn--sm btn--ghost"
                       @click="copyMeetLink(item.meetLink)"
@@ -1045,6 +1084,15 @@ onBeforeUnmount(() => {
                     >
                       Takvim
                     </a>
+                    <button
+                      v-if="isInterviewPast(item)"
+                      type="button"
+                      class="btn btn--sm btn--danger"
+                      :disabled="deletingInterviewId === item.id"
+                      @click="removePastInterview(item)"
+                    >
+                      Sil
+                    </button>
                   </div>
                 </article>
               </div>

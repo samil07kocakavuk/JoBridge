@@ -97,6 +97,33 @@ meetApiRouter.patch(
   })
 );
 
+meetApiRouter.post(
+  '/interviews/:id/join',
+  requireAuth,
+  requireRole('candidate'),
+  asyncHandler(async (req, res) => {
+    const interview = await meetService.markInterviewCandidateJoined({
+      interviewId: req.params.id,
+      candidateId: req.user.sub
+    });
+    res.json({ data: interview });
+  })
+);
+
+meetApiRouter.delete(
+  '/interviews/:id',
+  requireAuth,
+  requireRole('employer', 'admin'),
+  requireVerifiedEmail,
+  asyncHandler(async (req, res) => {
+    const result = await meetService.deleteInterview({
+      interviewId: req.params.id,
+      employerId: req.user.role === 'admin' ? null : req.user.sub
+    });
+    res.json({ data: result });
+  })
+);
+
 function escapeHtml(text) {
   return String(text ?? '')
     .replace(/&/g, '&amp;')

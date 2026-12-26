@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   blockConversationCandidate,
+  deleteConversation as deleteConversationRequest,
   deleteMessage as deleteMessageRequest,
   getConversationCandidateProfile,
   listConversations,
@@ -687,6 +688,42 @@ async function openCandidateProfile(conv) {
 }
 
 const blockingBusy = ref(false);
+const deletingConversation = ref(false);
+
+async function removeConversation(conv) {
+  if (!conv?.id || conv.id === '__draft__' || deletingConversation.value) return;
+  try {
+    await ElMessageBox.confirm(
+      'Bu kişiyle olan tüm mesaj geçmişi kalıcı olarak silinecek. Devam etmek istiyor musun?',
+      'Konuşmayı sil',
+      {
+        confirmButtonText: 'Sil',
+        cancelButtonText: 'Vazgeç',
+        type: 'warning'
+      }
+    );
+  } catch {
+    return;
+  }
+
+  deletingConversation.value = true;
+  try {
+    await deleteConversationRequest(conv.id);
+    conversations.value = conversations.value.filter((item) => item.id !== conv.id);
+    messages.value = [];
+    selectedId.value = conversations.value[0]?.id || '';
+    if (selectedId.value) {
+      await loadThread();
+    }
+    ElMessage.success('Konuşma silindi');
+  } catch (error) {
+    if (error?.code !== 'EMAIL_VERIFICATION_REQUIRED') {
+      ElMessage.error(error?.message || 'Konuşma silinemedi');
+    }
+  } finally {
+    deletingConversation.value = false;
+  }
+}
 
 async function toggleBlockCandidate(conv) {
   if (!auth.isEmployer || !conv?.id || conv.id === '__draft__' || blockingBusy.value) return;
@@ -974,31 +1011,43 @@ const { t } = useLocale();
                 </div>
               </div>
             </div>
-            <div v-if="auth.isEmployer" style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0">
+            <div style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0">
+              <template v-if="auth.isEmployer">
+                <button
+                  v-if="selected.isBlockedByEmployer"
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  :disabled="blockingBusy"
+                  @click="toggleBlockCandidate(selected)"
+                >
+                  Engeli kaldır
+                </button>
+                <button
+                  v-else-if="selected.applicationStatus === 'rejected'"
+                  type="button"
+                  class="btn btn--sm btn--danger"
+                  :disabled="blockingBusy"
+                  @click="toggleBlockCandidate(selected)"
+                >
+                  Engelle
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  @click="openCandidateProfile(selected)"
+                >
+                  Profili gör
+                </button>
+              </template>
               <button
-                v-if="selected.isBlockedByEmployer"
+                v-if="selected.id !== '__draft__'"
                 type="button"
                 class="btn btn--sm btn--ghost"
-                :disabled="blockingBusy"
-                @click="toggleBlockCandidate(selected)"
+                :disabled="deletingConversation"
+                title="Konuşmayı sil"
+                @click="removeConversation(selected)"
               >
-                Engeli kaldır
-              </button>
-              <button
-                v-else-if="selected.applicationStatus === 'rejected'"
-                type="button"
-                class="btn btn--sm btn--danger"
-                :disabled="blockingBusy"
-                @click="toggleBlockCandidate(selected)"
-              >
-                Engelle
-              </button>
-              <button
-                type="button"
-                class="btn btn--sm btn--ghost"
-                @click="openCandidateProfile(selected)"
-              >
-                Profili gör
+                Konuşmayı sil
               </button>
             </div>
           </header>

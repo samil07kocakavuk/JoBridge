@@ -100,4 +100,13 @@ router.delete(
   })
 );
 
+router.delete(
+  '/:id',
+  requireVerifiedEmail,
+  asyncHandler(async (req, res) => {
+    const result = await messagesService.deleteConversation(req.user, req.params.id);
+    res.json({ data: result });
+  })
+);
+
 export default router;
