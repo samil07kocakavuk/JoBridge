@@ -15,10 +15,12 @@ import GoogleAuthButton from '../components/GoogleAuthButton.vue';
 import OtpCodeInput from '../components/OtpCodeInput.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
 import { hasFirstAndLastName, normalizeFullName } from '../utils/nameRules';
+import { shouldAllowAuthenticatedLoginRoute } from '../router/loginGuard';
 
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
+const isAddAccountMode = computed(() => route.query.mode === 'add');
 
 const mode = ref(route.query.mode === 'register' ? 'register' : 'login');
 const loading = ref(false);
@@ -37,7 +39,7 @@ function homeRouteForRole(role) {
 watch(
   () => [auth.isAuthenticated, auth.user?.role],
   ([authenticated, role]) => {
-    if (!authenticated || loading.value || route.name !== 'login') return;
+    if (!authenticated || loading.value || route.name !== 'login' || shouldAllowAuthenticatedLoginRoute(route)) return;
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect ? route.query.redirect : null;
     router.replace(redirect || homeRouteForRole(role));
   },
@@ -50,7 +52,11 @@ function openLegal(key) {
 }
 
 onMounted(async () => {
-  if (isRegister.value && form.email.trim().toLowerCase() === readRememberedEmail().trim().toLowerCase()) {
+  if (typeof route.query.email === 'string' && route.query.email.trim()) {
+    form.email = route.query.email.trim();
+  } else if (route.query.mode === 'add') {
+    form.email = '';
+  } else if (isRegister.value && form.email.trim().toLowerCase() === readRememberedEmail().trim().toLowerCase()) {
     form.email = '';
   }
   if (typeof route.query.google_error === 'string' && route.query.google_error) {
@@ -80,12 +86,11 @@ onMounted(async () => {
     await auth.completeExternalLogin(googleToken, parsedHint);
     ElMessage.success('Google ile giriş yapıldı');
     if (redirect) {
-      router.push(redirect);
+      router.replace(redirect);
     } else {
-      router.push(homeRouteForRole(auth.user?.role));
+      router.replace(homeRouteForRole(auth.user?.role));
     }
   } catch (requestError) {
-    auth.logout();
     error.value = requestError.message;
   } finally {
     loading.value = false;
@@ -991,6 +996,9 @@ const { t } = useLocale();
               :role="isRegister ? form.role : 'candidate'"
               :redirect="typeof route.query.redirect === 'string' ? route.query.redirect : ''"
               :disabled="loading"
+              :enable-one-tap="!isAddAccountMode"
+              :allow-when-authenticated="isAddAccountMode"
+              :prefer-account-picker="isAddAccountMode"
               @error="error = $event"
               @loading="loading = $event"
             />

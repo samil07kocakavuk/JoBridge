@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
+import { shouldAllowAuthenticatedLoginRoute } from './loginGuard';
 const HomeView = () => import('../views/HomeView.vue');
 const LoginView = () => import('../views/LoginView.vue');
 const VerifyEmailView = () => import('../views/VerifyEmailView.vue');
@@ -149,7 +150,7 @@ router.beforeEach((to) => {
     return { name: 'home' };
   }
 
-  if (((to.name === 'login' && to.query.mode !== 'add') || to.name === 'employer-start') && auth.isAuthenticated) {
+  if (((to.name === 'login' && !shouldAllowAuthenticatedLoginRoute(to)) || to.name === 'employer-start') && auth.isAuthenticated) {
     if (auth.isAdmin) return { name: 'admin' };
     return auth.isCandidate ? { name: 'candidate-home' } : { name: 'employer-home' };
   }

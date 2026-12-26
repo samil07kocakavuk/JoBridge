@@ -81,6 +81,9 @@ export const useAuthStore = defineStore('auth', {
     },
 
     setSession(data, options = {}) {
+      if (this.token && this.user) {
+        this.saveCurrentAccount(true);
+      }
       const remember = options.rememberMe ?? data.rememberMe ?? true;
       this.token = data.token;
       this.user = { ...data.user, id: data.user?.id ?? data.user?.sub };
@@ -139,10 +142,27 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async completeExternalLogin(token, googleHint = null) {
+      if (this.token && this.user) {
+        this.saveCurrentAccount(true);
+      }
+      const prevToken = this.token;
+      const prevUser = this.user;
       this.token = token;
-      setToken(token);
-      if (googleHint) setGoogleHint(googleHint);
-      await this.refreshMe();
+      setToken(token, true);
+      try {
+        await this.refreshMe();
+        if (googleHint) setGoogleHint(googleHint);
+      } catch (error) {
+        this.token = prevToken;
+        this.user = prevUser;
+        if (prevToken) {
+          setToken(prevToken, true);
+          if (prevUser) setStoredUser(prevUser, true);
+        } else {
+          clearToken();
+        }
+        throw error;
+      }
     },
 
     async completeGoogleTokenLogin({ credential, role = 'candidate' }) {
@@ -160,12 +180,15 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async refreshMe() {
+      const requestToken = this.token;
       const user = await me();
+      if (!requestToken || this.token !== requestToken) return this.user;
       // JWT uses `sub`; the UI contract uses `id`.
       this.user = { ...user, id: user.id ?? user.sub };
       setStoredUser(this.user);
       this.saveCurrentAccount(true);
       syncGoogleHintFromSession(this.user);
+      return this.user;
     },
 
     async syncFromStorage() {

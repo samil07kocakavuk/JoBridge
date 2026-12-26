@@ -15,6 +15,8 @@ const props = defineProps({
   variant: { type: String, default: 'default' },
   disabled: { type: Boolean, default: false },
   enableOneTap: { type: Boolean, default: true },
+  allowWhenAuthenticated: { type: Boolean, default: false },
+  preferAccountPicker: { type: Boolean, default: false },
   customConnect: { type: Boolean, default: false },
   connecting: { type: Boolean, default: false },
   connectVerb: { type: String, default: '' },
@@ -35,7 +37,7 @@ const isBusy = computed(() => busy.value || props.connecting);
 const resolvedDefaultLabel = computed(() => props.defaultLabel || t('google.continue'));
 const resolvedSwitchLabel = computed(() => props.switchLabel || t('google.useAnother'));
 
-const hasHint = computed(() => Boolean(googleHint.value?.email));
+const hasHint = computed(() => !props.preferAccountPicker && Boolean(googleHint.value?.email));
 const displayLabel = computed(() => {
   const first = googleHint.value?.firstName || googleHint.value?.name || '';
   return first ? t('google.continueAs', { name: first }) : resolvedDefaultLabel.value;
@@ -68,7 +70,7 @@ async function handleGisCredential(credential) {
     }
     return;
   }
-  if (busy.value || auth.isAuthenticated) return;
+  if (busy.value || (auth.isAuthenticated && !props.allowWhenAuthenticated)) return;
   busy.value = true;
   emit('loading', true);
   try {
@@ -105,7 +107,7 @@ async function startGoogleOAuth({ useHint = true } = {}) {
     const result = await getGoogleAuthUrl({
       role: props.role === 'employer' ? 'employer' : 'candidate',
       redirect: props.redirect,
-      loginHint: useHint && googleHint.value?.email ? googleHint.value.email : ''
+      loginHint: !props.preferAccountPicker && useHint && googleHint.value?.email ? googleHint.value.email : ''
     });
     window.location.href = result.url;
   } catch (error) {
