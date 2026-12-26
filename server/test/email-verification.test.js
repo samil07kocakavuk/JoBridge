@@ -307,7 +307,7 @@ test('shared OTP service powers password reset flow with cooldown, lockout, expi
 
   const issued = await issuePasswordResetCode('ADAY@example.com');
   assert.equal(issued.sent, true);
-  assert.equal(issued.cooldownSeconds, 60);
+  assert.equal(issued.cooldownSeconds, 180);
   assert.match(String(lastResetCode), /^\d{6}$/);
 
   await assert.rejects(
@@ -640,7 +640,7 @@ test('interactive endpoints require verified email while personal endpoints rema
   });
   assert.equal(resend1.status, 200);
   assert.equal(resend1.json?.data?.sent, true);
-  assert.equal(resend1.json?.data?.cooldownSeconds, 60);
+  assert.equal(resend1.json?.data?.cooldownSeconds, 180);
   assert.match(String(lastLoggedCode), /^\d{6}$/);
 
   const resendCooldown = await requestJson(srv.baseUrl, '/api/auth/verify-email/resend', {

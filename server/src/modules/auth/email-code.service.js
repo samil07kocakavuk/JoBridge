@@ -7,10 +7,14 @@ import { toSqlDate } from '../../lib/formatters.js';
 export { toSqlDate };
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
-export const RESEND_COOLDOWN_MS = 60 * 1000;
+export const RESEND_COOLDOWN_MS = 180 * 1000;
 export const MAX_ATTEMPTS = 5;
 
-const ALLOWED_TABLES = new Set(['email_verification_codes', 'password_reset_codes']);
+const ALLOWED_TABLES = new Set([
+  'email_verification_codes',
+  'password_reset_codes',
+  'account_delete_codes'
+]);
 
 function assertTable(table) {
   if (!ALLOWED_TABLES.has(table)) {

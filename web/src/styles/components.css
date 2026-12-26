@@ -1329,13 +1329,114 @@ a.assistant__work-title:hover {
   overflow-wrap: anywhere;
 }
 
-.user-popover__section-label {
-  margin: 4px 10px 2px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.user-popover__accounts-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px 2px;
+}
+
+.user-popover__add-plus {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
   color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.user-popover__add-plus:hover {
+  color: var(--ink);
+}
+
+.user-popover__accounts-sandwich {
+  display: flex;
+  flex-direction: column;
+}
+
+.user-popover__accounts-extra-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms var(--ease);
+}
+
+.user-popover__accounts-extra-wrap.is-open {
+  grid-template-rows: 1fr;
+}
+
+.user-popover__accounts-extra {
+  display: flex;
+  flex-direction: column;
+  max-height: 156px;
+  overflow: hidden;
+}
+
+.user-popover__accounts-extra-wrap.is-open .user-popover__accounts-extra {
+  overflow-y: auto;
+}
+
+.user-popover__account-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.user-popover__item--account {
+  padding: 5px 8px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.user-popover__acc-arrow {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-right: 2px;
+  cursor: pointer;
+}
+
+.user-popover__acc-arrow:hover {
+  color: var(--ink);
+}
+
+.user-popover__acc-arrow.is-open {
+  transform: rotate(180deg);
+  color: var(--ink);
+}
+
+.user-popover__acc-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.user-popover__acc-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .user-popover__item-copy {
@@ -1344,18 +1445,27 @@ a.assistant__work-title:hover {
   align-items: flex-start;
   min-width: 0;
   flex: 1;
+  line-height: 1.2;
+}
+
+.user-popover__acc-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-popover__item-meta {
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   color: var(--muted);
   font-weight: 500;
-}
-
-.user-popover__check {
-  margin-left: auto;
-  font-weight: 700;
-  color: var(--accent);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .assistant__form {

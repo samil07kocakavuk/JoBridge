@@ -149,11 +149,17 @@ test('adding a second Google account via OAuth callback preserves both accounts 
 
   // 1. Initial session: İsmail
   auth.setSession({ token: 'token-ismail', user: ISMAIL });
+  auth.setCurrentAccountPhoto('/uploads/profile/ismail.jpg');
   assert.equal(auth.user.id, ISMAIL.id);
   assert.equal(auth.savedAccounts.length, 1);
+  assert.equal(auth.savedAccounts[0].photoUrl, '/uploads/profile/ismail.jpg');
 
   // 2. OAuth callback returns Ahmet Yıldırım's token while İsmail is still authenticated
-  await auth.completeExternalLogin('token-ahmet', { email: AHMET.email, name: AHMET.name });
+  await auth.completeExternalLogin('token-ahmet', {
+    email: AHMET.email,
+    name: AHMET.name,
+    picture: 'https://lh3.googleusercontent.com/ahmet=s256-c'
+  });
   assert.equal(auth.token, 'token-ahmet');
   assert.equal(auth.user.id, AHMET.id);
   assert.equal(auth.user.email, AHMET.email);
@@ -162,6 +168,8 @@ test('adding a second Google account via OAuth callback preserves both accounts 
     auth.savedAccounts.map((a) => a.email),
     [AHMET.email, ISMAIL.email]
   );
+  assert.equal(auth.savedAccounts[0].photoUrl, 'https://lh3.googleusercontent.com/ahmet=s256-c');
+  assert.equal(auth.savedAccounts[1].photoUrl, '/uploads/profile/ismail.jpg');
 
   // 3. Switch from Ahmet -> İsmail
   const toIsmail = await auth.switchAccount(ISMAIL.id);

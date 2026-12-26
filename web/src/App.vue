@@ -236,6 +236,7 @@ async function refreshProfileAvatar() {
       profilePhotoUrl.value = company?.logoUrl || '';
       avatarBroken.value = false;
       employerCompanyName.value = company?.name || '';
+      auth.setCurrentAccountPhoto(profilePhotoUrl.value);
       syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
     } catch {
       profilePhotoUrl.value = '';
@@ -256,6 +257,7 @@ async function refreshProfileAvatar() {
     profilePhotoUrl.value = profile?.photoUrl || '';
     avatarBroken.value = false;
     isSeekingJob.value = profile?.isSeeking !== false;
+    auth.setCurrentAccountPhoto(profilePhotoUrl.value);
     syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   } catch {
     profilePhotoUrl.value = '';
@@ -269,6 +271,7 @@ function handleProfileUpdated(event) {
   if (!detail) return;
   profilePhotoUrl.value = detail.photoUrl || detail.logoUrl || '';
   avatarBroken.value = false;
+  auth.setCurrentAccountPhoto(profilePhotoUrl.value);
   syncGoogleHintFromSession(auth.user, profilePhotoUrl.value);
   if (auth.isEmployer && detail.name !== undefined) {
     employerCompanyName.value = detail.name || '';
@@ -301,6 +304,8 @@ function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value;
   if (userMenuOpen.value) {
     notificationsOpen.value = false;
+  } else {
+    accountsExpanded.value = false;
   }
 }
 
@@ -310,11 +315,20 @@ function toggleNotifications() {
 }
 
 const switching = ref(false);
+const accountsExpanded = ref(false);
+const brokenAccountAvatars = ref({});
+const otherSavedAccounts = computed(() =>
+  auth.savedAccounts.filter((acc) => acc.id !== auth.user?.id)
+);
+const primaryOtherAccount = computed(() => otherSavedAccounts.value[0] || null);
+const extraSavedAccounts = computed(() => otherSavedAccounts.value.slice(1));
 
-function roleLabelForAccount(role) {
-  if (role === 'employer') return 'İşveren';
-  if (role === 'admin') return 'Yönetici';
-  return 'Aday';
+function accountInitial(acc) {
+  return String(acc?.name || acc?.email || '?').trim().slice(0, 1).toUpperCase();
+}
+
+function markAccountAvatarBroken(id) {
+  brokenAccountAvatars.value = { ...brokenAccountAvatars.value, [id]: true };
 }
 
 async function switchSavedAccount(account) {
@@ -739,8 +753,6 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.settings') }}</span>
               </button>
 
-              <div class="user-popover__divider" aria-hidden="true"></div>
-
               <button type="button" class="user-popover__item" role="menuitem" @click="goFromUserMenu('/help')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
@@ -751,30 +763,105 @@ onBeforeUnmount(() => {
               </button>
 
               <div class="user-popover__divider" aria-hidden="true"></div>
-              <p class="user-popover__section-label">Hesaplar</p>
-              <button
-                v-for="acc in auth.savedAccounts"
-                :key="acc.id"
-                type="button"
-                class="user-popover__item"
-                role="menuitem"
-                :disabled="switching || acc.id === auth.user?.id"
-                @click="switchSavedAccount(acc)"
-              >
-                <span class="user-popover__item-copy">
-                  <span>{{ acc.name }}</span>
-                  <small class="user-popover__item-meta">{{ acc.email }} · {{ roleLabelForAccount(acc.role) }}</small>
-                </span>
-                <span v-if="acc.id === auth.user?.id" class="user-popover__check" aria-hidden="true">✓</span>
-              </button>
-              <button
-                type="button"
-                class="user-popover__item"
-                role="menuitem"
-                @click="goAddAccount"
-              >
-                <span>+ Başka hesap ekle</span>
-              </button>
+              <div v-if="primaryOtherAccount" class="user-popover__accounts-sandwich">
+                <div
+                  class="user-popover__accounts-extra-wrap"
+                  :class="{ 'is-open': accountsExpanded }"
+                >
+                  <div class="user-popover__accounts-extra">
+                    <div class="user-popover__accounts-add-row">
+                      <button
+                        type="button"
+                        class="user-popover__add-plus"
+                        title="Başka hesap ekle"
+                        aria-label="Başka hesap ekle"
+                        @click="goAddAccount"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                      </button>
+                    </div>
+                    <button
+                      v-for="acc in extraSavedAccounts"
+                      :key="acc.id"
+                      type="button"
+                      class="user-popover__item user-popover__item--account"
+                      role="menuitem"
+                      :disabled="switching"
+                      @click="switchSavedAccount(acc)"
+                    >
+                      <span class="user-popover__acc-avatar" aria-hidden="true">
+                        <img
+                          v-if="acc.photoUrl && !brokenAccountAvatars[acc.id]"
+                          :src="acc.photoUrl"
+                          alt=""
+                          referrerpolicy="no-referrer"
+                          @error="markAccountAvatarBroken(acc.id)"
+                        />
+                        <span v-else>{{ accountInitial(acc) }}</span>
+                      </span>
+                      <span class="user-popover__item-copy">
+                        <span class="user-popover__acc-name">{{ acc.name }}</span>
+                        <small class="user-popover__item-meta">{{ acc.email }}</small>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="user-popover__account-row">
+                  <button
+                    type="button"
+                    class="user-popover__item user-popover__item--account"
+                    role="menuitem"
+                    :disabled="switching"
+                    @click="switchSavedAccount(primaryOtherAccount)"
+                  >
+                    <span class="user-popover__acc-avatar" aria-hidden="true">
+                      <img
+                        v-if="primaryOtherAccount.photoUrl && !brokenAccountAvatars[primaryOtherAccount.id]"
+                        :src="primaryOtherAccount.photoUrl"
+                        alt=""
+                        referrerpolicy="no-referrer"
+                        @error="markAccountAvatarBroken(primaryOtherAccount.id)"
+                      />
+                      <span v-else>{{ accountInitial(primaryOtherAccount) }}</span>
+                    </span>
+                    <span class="user-popover__item-copy">
+                      <span class="user-popover__acc-name">{{ primaryOtherAccount.name }}</span>
+                      <small class="user-popover__item-meta">{{ primaryOtherAccount.email }}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="user-popover__acc-arrow"
+                    :class="{ 'is-open': accountsExpanded }"
+                    :aria-expanded="accountsExpanded"
+                    :title="accountsExpanded ? 'Hesapları gizle' : 'Diğer hesaplar ve ekle'"
+                    :aria-label="accountsExpanded ? 'Hesapları gizle' : 'Diğer hesaplar ve ekle'"
+                    @click.stop="accountsExpanded = !accountsExpanded"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="18 15 12 9 6 15" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="user-popover__accounts-add-row">
+                <button
+                  type="button"
+                  class="user-popover__add-plus"
+                  title="Başka hesap ekle"
+                  aria-label="Başka hesap ekle"
+                  @click="goAddAccount"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </div>
               <div class="user-popover__divider" aria-hidden="true"></div>
               <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

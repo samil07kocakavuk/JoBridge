@@ -499,10 +499,10 @@ test('SMTP sendCode failure preserves existing active OTP code and avoids trigge
   assert.equal(issuedVerify.sent, true);
   assert.equal(verificationCodes.has('u-smtp-1'), true);
 
-  // 2) Active password reset code whose 60s cooldown elapsed: resend SMTP failure preserves prior hash & sent_at
+  // 2) Active password reset code whose 180s cooldown elapsed: resend SMTP failure preserves prior hash & sent_at
   const oldCode = '654321';
   const oldHash = hashOtpCode('u-smtp-1', oldCode, 'reset:');
-  const oldSentAt = toSqlDate(Date.now() - 120_000);
+  const oldSentAt = toSqlDate(Date.now() - 240_000);
   const oldExpiresAt = toSqlDate(Date.now() + 8 * 60_000);
   resetCodes.set('u-smtp-1', {
     user_id: 'u-smtp-1',
@@ -540,7 +540,7 @@ test('SMTP sendCode failure preserves existing active OTP code and avoids trigge
     code_hash: hashOtpCode('u-smtp-direct', '111222'),
     expires_at: toSqlDate(Date.now() + 300_000),
     attempts: 1,
-    sent_at: toSqlDate(Date.now() - 90_000),
+    sent_at: toSqlDate(Date.now() - 240_000),
     used_at: null
   };
   verificationCodes.set('u-smtp-direct', { ...failingBefore });
@@ -730,7 +730,7 @@ test('OTP verification uses transactions to persist 5 wrong-attempt lockout, enf
   );
 });
 
-test('POST /api/auth/forgot-password returns uniform { sent: true, cooldownSeconds: 60 } across unknown, inactive, fresh, and cooldown states', async (t) => {
+test('POST /api/auth/forgot-password returns uniform { sent: true, cooldownSeconds: 180 } across unknown, inactive, fresh, and cooldown states', async (t) => {
   const prevMode = config.mail.mode;
   config.mail.mode = 'console';
   t.after(() => {
@@ -762,7 +762,7 @@ test('POST /api/auth/forgot-password returns uniform { sent: true, cooldownSecon
   });
   t.after(() => srv.close());
 
-  const expectedBody = { data: { sent: true, cooldownSeconds: 60 } };
+  const expectedBody = { data: { sent: true, cooldownSeconds: 180 } };
 
   const unknownRes = await requestJson(srv.baseUrl, '/api/auth/forgot-password', {
     method: 'POST',

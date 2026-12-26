@@ -46,10 +46,7 @@ export async function issueAccountDeleteCode(userId, email) {
     userId,
     email,
     hashPrefix: HASH_PREFIX,
-    sendMail: ({ to, code, expiresMinutes }) =>
-      sendAccountDeleteCode({ to, code, expiresMinutes }),
-    cooldownMessage: (remainingSeconds) =>
-      `Yeni kod için lütfen ${remainingSeconds} saniye bekleyin`
+    sendCode: sendAccountDeleteCode
   });
 }
 

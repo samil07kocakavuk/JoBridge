@@ -496,7 +496,7 @@ router.post('/forgot-password', async (req, res, next) => {
         throw error;
       }
     }
-    res.json({ data: { sent: true, cooldownSeconds: 60 } });
+    res.json({ data: { sent: true, cooldownSeconds: 180 } });
   } catch (error) {
     next(error);
   }

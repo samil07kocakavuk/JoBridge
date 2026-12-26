@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { login as loginRequest, register as registerRequest, loginWithGoogleToken, me } from '../api';
 import { clearToken, getStoredUser, getToken, setStoredUser, setToken } from '../api/client';
-import { setGoogleHint, syncGoogleHintFromSession } from '../composables/useGoogleHint';
+import { clearGoogleHint, setGoogleHint, syncGoogleHintFromSession } from '../composables/useGoogleHint';
 
 const SAVED_ACCOUNTS_KEY = 'jobridge-saved-accounts';
 
@@ -23,15 +23,23 @@ function persistSavedAccounts(list) {
   }
 }
 
-function upsertAccount(list, { user, token, rememberMe = true }) {
+function upsertAccount(list, { user, token, rememberMe = true, photoUrl } = {}) {
   const id = user?.id ?? user?.sub;
   if (!id || !user?.email || !token) return list;
+  const existing = list.find(
+    (item) => item.id === id || item.email.toLowerCase() === user.email.toLowerCase()
+  );
+  const resolvedPhoto =
+    photoUrl !== undefined
+      ? String(photoUrl || '')
+      : (user.photoUrl || user.picture || existing?.photoUrl || '');
   const entry = {
     id,
     email: user.email,
     name: user.name || user.email,
     role: user.role,
     isAcademic: Boolean(user.isAcademic),
+    photoUrl: resolvedPhoto,
     token,
     rememberMe: Boolean(rememberMe)
   };
@@ -65,14 +73,20 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
-    saveCurrentAccount(rememberMe = true) {
+    saveCurrentAccount(rememberMe = true, photoUrl) {
       if (!this.token || !this.user) return;
       this.savedAccounts = upsertAccount(this.savedAccounts, {
         user: this.user,
         token: this.token,
-        rememberMe
+        rememberMe,
+        photoUrl
       });
       persistSavedAccounts(this.savedAccounts);
+    },
+
+    setCurrentAccountPhoto(photoUrl) {
+      if (!this.token || !this.user) return;
+      this.saveCurrentAccount(true, photoUrl || '');
     },
 
     removeSavedAccount(accountId) {
@@ -89,7 +103,7 @@ export const useAuthStore = defineStore('auth', {
       this.user = { ...data.user, id: data.user?.id ?? data.user?.sub };
       setToken(data.token, remember);
       setStoredUser(this.user, remember);
-      this.saveCurrentAccount(remember);
+      this.saveCurrentAccount(remember, data.googleHint?.picture);
       if (data.googleHint) {
         setGoogleHint(data.googleHint);
       } else {
@@ -151,7 +165,10 @@ export const useAuthStore = defineStore('auth', {
       setToken(token, true);
       try {
         await this.refreshMe();
-        if (googleHint) setGoogleHint(googleHint);
+        if (googleHint) {
+          setGoogleHint(googleHint);
+          if (googleHint.picture) this.setCurrentAccountPhoto(googleHint.picture);
+        }
       } catch (error) {
         this.token = prevToken;
         this.user = prevUser;
@@ -223,11 +240,26 @@ export const useAuthStore = defineStore('auth', {
       return { changed: false, roleChanged: false, authenticated: true };
     },
 
-    logout() {
+    logout({ clearHint = false } = {}) {
       const hadUser = Boolean(this.user);
       const hadToken = Boolean(this.token);
+      const deletedEmail = String(this.user?.email || '').trim().toLowerCase();
       if (this.user?.id) {
         this.removeSavedAccount(this.user.id);
+      }
+      if (clearHint) {
+        clearGoogleHint();
+        try {
+          const remembered = String(localStorage.getItem('jobridge_remembered_email') || '').trim().toLowerCase();
+          if (remembered && remembered === deletedEmail) {
+            localStorage.removeItem('jobridge_remembered_email');
+          }
+        } catch {
+          // ignore storage errors
+        }
+        if (typeof window !== 'undefined') {
+          window.google?.accounts?.id?.disableAutoSelect?.();
+        }
       }
       this.token = '';
       this.user = null;

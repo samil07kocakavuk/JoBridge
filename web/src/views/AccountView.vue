@@ -708,7 +708,7 @@ function stopDeleteCooldown() {
   }
 }
 
-function startDeleteCooldown(seconds = 60) {
+function startDeleteCooldown(seconds = 180) {
   stopDeleteCooldown();
   deleteCooldown.value = Math.max(0, Number(seconds) || 0);
   if (!deleteCooldown.value) return;
@@ -731,6 +731,9 @@ function openDeleteModal() {
   deleteOtpSent.value = false;
   deleteError.value = '';
   deleteModalOpen.value = true;
+  if (!hasPasswordAccount.value && deleteCooldown.value === 0) {
+    sendDeleteOtpCode();
+  }
 }
 
 async function sendDeleteOtpCode() {
@@ -740,7 +743,7 @@ async function sendDeleteOtpCode() {
   try {
     const res = await requestAccountDeleteCode();
     deleteOtpSent.value = true;
-    startDeleteCooldown(res?.cooldownSeconds ?? 60);
+    startDeleteCooldown(res?.cooldownSeconds ?? 180);
     ElMessage.success(t('account.deleteOtpSent'));
   } catch (error) {
     deleteError.value = error?.message || t('verify.sendFailed');
@@ -772,7 +775,7 @@ async function confirmDeleteAccount() {
   try {
     await deleteAccount(payload);
     deleteModalOpen.value = false;
-    auth.logout();
+    auth.logout({ clearHint: true });
     ElMessage.success(t('account.deleted'));
     router.push({ name: 'login' });
   } catch (error) {
@@ -1161,6 +1164,14 @@ async function confirmDeleteAccount() {
           <p class="delete-reauth__label">
             {{ t('account.deleteOtpPrompt', { email: auth.user?.email || '' }) }}
           </p>
+          <div class="delete-reauth__otp">
+            <OtpCodeInput
+              v-model="deleteOtp"
+              :disabled="deletingAccount"
+              :has-error="Boolean(deleteError)"
+              @complete="confirmDeleteAccount"
+            />
+          </div>
           <button
             type="button"
             class="btn btn--sm btn--ghost delete-reauth__send"
@@ -1177,14 +1188,6 @@ async function confirmDeleteAccount() {
                     : t('verify.sendBtn')
             }}
           </button>
-          <div v-if="deleteOtpSent" class="delete-reauth__otp">
-            <OtpCodeInput
-              v-model="deleteOtp"
-              :disabled="deletingAccount"
-              :has-error="Boolean(deleteError)"
-              @complete="confirmDeleteAccount"
-            />
-          </div>
         </div>
 
         <p v-if="deleteError" class="delete-reauth__error" role="alert">{{ deleteError }}</p>
@@ -1201,7 +1204,7 @@ async function confirmDeleteAccount() {
           <button
             type="button"
             class="delete-btn delete-btn--danger"
-            :disabled="deletingAccount"
+            :disabled="deletingAccount || (hasPasswordAccount ? !deletePassword : !/^\d{6}$/.test(deleteOtp))"
             @click="confirmDeleteAccount"
           >
             {{ deletingAccount ? '...' : deleteCopy.confirm }}
