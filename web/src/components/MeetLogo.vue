@@ -7,18 +7,38 @@ defineProps({
 <template>
   <svg
     :width="size"
-    :height="Math.round((Number(size) * 72) / 87.5)"
-    viewBox="0 0 87.5 72"
+    :height="Math.round((Number(size) * 40) / 48)"
+    viewBox="0 0 48 40"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     style="display: block; flex-shrink: 0"
     aria-hidden="true"
   >
-    <path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z" />
-    <path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z" />
-    <path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z" />
-    <path fill="#2684fc" d="M20.5 20.5H0v31h20.5z" />
-    <path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z" />
-    <path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z" />
+    <!-- Modern Google Meet Camera Mark -->
+    <path
+      d="M27.5 20L32.8 25.9L39 30.2V9.8L32.8 14.1L27.5 20Z"
+      fill="#00832D"
+    />
+    <path
+      d="M0 28.5V35C0 37.761 2.239 40 5 40H11.5L13 33.5L11.5 28.5H0Z"
+      fill="#0066DA"
+    />
+    <path
+      d="M11.5 0L0 11.5L6.5 13L11.5 11.5L13 6.5L11.5 0Z"
+      fill="#EA4335"
+    />
+    <rect x="0" y="11.5" width="11.5" height="17" fill="#2684FC" />
+    <path
+      d="M44.3 4.8L39 9.8V30.2L44.3 35.2C45.9 36.6 48 35.45 48 33.3V6.7C48 4.55 45.9 3.4 44.3 4.8Z"
+      fill="#00AC47"
+    />
+    <path
+      d="M27.5 20V28.5H11.5V40H34C36.761 40 39 37.761 39 35V30.2L27.5 20Z"
+      fill="#00AC47"
+    />
+    <path
+      d="M34 0H11.5V11.5H27.5V20L39 9.8V5C39 2.239 36.761 0 34 0Z"
+      fill="#FFBA00"
+    />
   </svg>
 </template>

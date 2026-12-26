@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   createMeet,
-  disconnectMeet,
   getApplicantDetail,
   getMeetOauthUrl,
   getMeetStatus,
@@ -29,10 +28,8 @@ const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt()
 
 const loadingStatus = ref(false);
 const connecting = ref(false);
-const disconnecting = ref(false);
 const creating = ref(false);
 const createPanelOpen = ref(false);
-const meetingTab = ref('upcoming');
 const selectedDateKey = ref('');
 
 const status = ref({
@@ -485,7 +482,8 @@ const calendarCells = computed(() => {
       isToday: key === todayKey,
       isSelected: selectedDateKey.value === key,
       hasUpcoming: Boolean(counts?.upcoming),
-      hasPast: Boolean(counts?.past)
+      hasPast: Boolean(counts?.past),
+      eventCount: (counts?.upcoming ?? 0) + (counts?.past ?? 0)
     });
   }
   return cells;
@@ -506,18 +504,12 @@ function selectCalendarDay(cell) {
 
 const upcomingMeetings = computed(() =>
   interviews.value
-    .filter((item) => new Date(item.startAt).getTime() >= Date.now() && item.status !== 'cancelled')
+    .filter((item) => item.status !== 'cancelled')
     .sort((a, b) => new Date(a.startAt) - new Date(b.startAt))
 );
 
-const pastMeetings = computed(() =>
-  interviews.value
-    .filter((item) => new Date(item.startAt).getTime() < Date.now() || item.status === 'cancelled')
-    .sort((a, b) => new Date(b.startAt) - new Date(a.startAt))
-);
-
 const displayedMeetings = computed(() => {
-  const base = meetingTab.value === 'upcoming' ? upcomingMeetings.value : pastMeetings.value;
+  const base = upcomingMeetings.value;
   if (!selectedDateKey.value) return base;
   return base.filter((item) => toDayKey(item.startAt) === selectedDateKey.value);
 });
@@ -578,23 +570,6 @@ function handleGoogleAuthButtonConnect({ useHint, email }) {
   startMeetOauth(useHint ? email : '');
 }
 
-async function handleDisconnect() {
-  disconnecting.value = true;
-  try {
-    await disconnectMeet();
-    status.value = {
-      ...status.value,
-      connected: false,
-      organizer: null
-    };
-    ElMessage.success('Google hesabı bağlantısı kaldırıldı');
-  } catch (error) {
-    ElMessage.error(error.message || 'Bağlantı kaldırılamadı');
-  } finally {
-    disconnecting.value = false;
-  }
-}
-
 async function handleSubmit() {
   if (creating.value || verifyPromptOpen.value) return;
   if (!status.value.configured || !status.value.connected) {
@@ -622,7 +597,10 @@ async function handleSubmit() {
     });
     createdMeeting.value = result;
     interviews.value = [result, ...interviews.value.filter((i) => i.id !== result.id)];
-    meetingTab.value = 'upcoming';
+    const createdDate = new Date(result.startAt);
+    if (!Number.isNaN(createdDate.getTime())) {
+      calendarCursor.value = new Date(createdDate.getFullYear(), createdDate.getMonth(), 1);
+    }
     createPanelOpen.value = false;
     ElMessage.success('Google Meet toplantısı oluşturuldu');
   } catch (error) {
@@ -721,8 +699,8 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else class="stack-lg">
-      <!-- Google Meet Hesap Bağlantısı -->
-      <section class="panel meet-connect-panel">
+      <!-- Google Meet Hesap Bağlantısı (sadece bağlı değilken gösterilir) -->
+      <section v-if="!status.connected" class="panel meet-connect-panel">
         <div class="meet-connect-row">
           <div class="meet-brand-head">
             <span class="meet-brand-head__icon" aria-hidden="true">
@@ -739,7 +717,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="status.configured && !status.connected" class="meet-oauth-action">
+          <div v-if="status.configured" class="meet-oauth-action">
             <GoogleAuthButton
               custom-connect
               :connecting="connecting"
@@ -750,39 +728,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="!status.configured || status.connected" class="panel__body meet-connect-extra">
-          <template v-if="!status.configured">
-            <p class="muted small" style="margin: 0">
-              Google Meet bağlantısı için sunucuda OAuth ayarları henüz etkin değil.
-            </p>
-          </template>
-
-          <template v-else>
-            <div class="meet-connected-bar">
-              <div class="meet-connected-bar__info">
-                <span class="meet-connected-bar__label">Aktif hesap:</span>
-                <strong>{{ status.organizer || 'Google hesabı aktif' }}</strong>
-              </div>
-              <div class="meet-connected-bar__actions">
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  :disabled="connecting"
-                  @click="startMeetOauth('')"
-                >
-                  Farklı hesap bağla
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--danger btn--sm"
-                  :disabled="disconnecting"
-                  @click="handleDisconnect"
-                >
-                  {{ disconnecting ? 'Kaldırılıyor…' : 'Bağlantıyı kaldır' }}
-                </button>
-              </div>
-            </div>
-          </template>
+        <div v-if="!status.configured" class="panel__body meet-connect-extra">
+          <p class="muted small" style="margin: 0">
+            Google Meet bağlantısı için sunucuda OAuth ayarları henüz etkin değil.
+          </p>
         </div>
       </section>
 
@@ -791,26 +740,6 @@ onBeforeUnmount(() => {
         <div class="meet-hub__bar">
           <div class="meet-hub__title-wrap">
             <h2 class="meet-hub__title">Toplantılarım</h2>
-            <div class="mode" role="tablist" aria-label="Toplantı görünümü">
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="meetingTab === 'upcoming'"
-                :class="{ 'is-active': meetingTab === 'upcoming' }"
-                @click="meetingTab = 'upcoming'"
-              >
-                Planlananlar ({{ upcomingMeetings.length }})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="meetingTab === 'past'"
-                :class="{ 'is-active': meetingTab === 'past' }"
-                @click="meetingTab = 'past'"
-              >
-                Geçmiş ({{ pastMeetings.length }})
-              </button>
-            </div>
             <button
               v-if="selectedDateKey"
               type="button"
@@ -820,30 +749,6 @@ onBeforeUnmount(() => {
               Tarih filtresi: {{ formatDate(`${selectedDateKey}T12:00:00`) }} ×
             </button>
           </div>
-
-          <button
-            type="button"
-            class="btn"
-            :class="createPanelOpen ? 'btn--ghost' : 'btn--primary'"
-            @click="createPanelOpen ? (createPanelOpen = false) : openCreatePanel()"
-          >
-            <svg
-              v-if="!createPanelOpen"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-            <span>{{ createPanelOpen ? 'Formu gizle' : 'Toplantı oluştur' }}</span>
-          </button>
         </div>
 
         <!-- Animasyonlu Toplantı Oluştur Modülü -->
@@ -1047,69 +952,102 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <!-- Planlanan & Geçmiş Toplantılar Listesi + Takvim Widget -->
+        <!-- Toplantılar Listesi + Takvim Widget -->
         <div class="meet-grid">
           <div class="meet-list-col">
-            <EmptyState
-              v-if="!displayedMeetings.length"
-              :title="selectedDateKey ? 'Seçili günde toplantı yok.' : meetingTab === 'upcoming' ? 'Henüz planlanan toplantı yok.' : 'Geçmiş toplantı kaydı yok.'"
-              :text="meetingTab === 'upcoming' ? 'Yukarıdaki Toplantı oluştur butonunu kullanarak Google Meet daveti planlayabilirsin.' : 'Tamamlanan görüşmeler tarih sırasıyla burada listelenir.'"
-            >
-              <template #icon>
-                <MeetLogo :size="30" />
-              </template>
-              <button v-if="selectedDateKey" type="button" class="btn btn--ghost" @click="selectedDateKey = ''">
-                Tüm günleri göster
-              </button>
-              <button v-else-if="meetingTab === 'upcoming'" type="button" class="btn btn--primary" @click="openCreatePanel">
-                İlk toplantıyı oluştur
-              </button>
-            </EmptyState>
+            <div class="rail-card meet-list-card">
+              <div class="meet-list-card__head">
+                <strong class="meet-list-card__title">
+                  Toplantılar ({{ displayedMeetings.length }})
+                </strong>
+                <button
+                  v-if="upcomingMeetings.length > 0 || createPanelOpen"
+                  type="button"
+                  class="btn btn--sm"
+                  :class="createPanelOpen ? 'btn--ghost' : 'btn--primary'"
+                  :title="createPanelOpen ? 'Formu gizle' : 'Toplantı oluştur / ekle'"
+                  @click="createPanelOpen ? (createPanelOpen = false) : openCreatePanel()"
+                >
+                  <svg
+                    v-if="!createPanelOpen"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                  </svg>
+                  <span>{{ createPanelOpen ? 'Formu gizle' : 'Toplantı ekle' }}</span>
+                </button>
+              </div>
 
-            <div v-else class="stack-sm">
-              <article v-for="item in displayedMeetings" :key="item.id" class="meet-item-card">
-                <div class="meet-item-card__main">
-                  <div class="meet-item-card__top">
-                    <h3 class="meet-item-card__title">{{ item.title }}</h3>
-                    <span class="pill" :class="meetingTab === 'upcoming' ? 'pill--accent' : 'pill--muted'">
-                      {{ formatMeetingWhen(item.startAt) }}
-                    </span>
+              <EmptyState
+                v-if="!displayedMeetings.length"
+                :title="selectedDateKey ? 'Seçili günde toplantı yok.' : 'Henüz planlanan toplantı yok.'"
+                text="Aşağıdaki butonu kullanarak Google Meet daveti planlayabilirsin."
+              >
+                <template #icon>
+                  <MeetLogo :size="30" />
+                </template>
+                <button v-if="selectedDateKey" type="button" class="btn btn--ghost" @click="selectedDateKey = ''">
+                  Tüm günleri göster
+                </button>
+                <button v-else type="button" class="btn btn--primary" @click="openCreatePanel">
+                  İlk toplantıyı oluştur
+                </button>
+              </EmptyState>
+
+              <div v-else class="stack-sm">
+                <article v-for="item in displayedMeetings" :key="item.id" class="meet-item-card">
+                  <div class="meet-item-card__main">
+                    <div class="meet-item-card__top">
+                      <h3 class="meet-item-card__title">{{ item.title }}</h3>
+                      <span class="pill pill--accent">
+                        {{ formatMeetingWhen(item.startAt) }}
+                      </span>
+                    </div>
+                    <p v-if="item.description" class="small muted meet-item-card__desc">{{ item.description }}</p>
+                    <p v-if="item.attendees?.length" class="small muted" style="margin: 6px 0 0">
+                      Katılımcılar: {{ item.attendees.join(', ') }}
+                    </p>
                   </div>
-                  <p v-if="item.description" class="small muted meet-item-card__desc">{{ item.description }}</p>
-                  <p v-if="item.attendees?.length" class="small muted" style="margin: 6px 0 0">
-                    Katılımcılar: {{ item.attendees.join(', ') }}
-                  </p>
-                </div>
 
-                <div v-if="item.meetLink || item.htmlLink" class="meet-item-card__actions">
-                  <a
-                    v-if="item.meetLink"
-                    :href="item.meetLink"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn btn--sm btn--primary"
-                  >
-                    Katıl
-                  </a>
-                  <button
-                    v-if="item.meetLink"
-                    type="button"
-                    class="btn btn--sm btn--ghost"
-                    @click="copyMeetLink(item.meetLink)"
-                  >
-                    Kopyala
-                  </button>
-                  <a
-                    v-if="item.htmlLink"
-                    :href="item.htmlLink"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn btn--sm btn--ghost"
-                  >
-                    Takvim
-                  </a>
-                </div>
-              </article>
+                  <div v-if="item.meetLink || item.htmlLink" class="meet-item-card__actions">
+                    <a
+                      v-if="item.meetLink"
+                      :href="item.meetLink"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn--sm btn--primary"
+                    >
+                      Katıl
+                    </a>
+                    <button
+                      v-if="item.meetLink"
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      @click="copyMeetLink(item.meetLink)"
+                    >
+                      Kopyala
+                    </button>
+                    <a
+                      v-if="item.htmlLink"
+                      :href="item.htmlLink"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn--sm btn--ghost"
+                    >
+                      Takvim
+                    </a>
+                  </div>
+                </article>
+              </div>
             </div>
           </div>
 
@@ -1147,6 +1085,7 @@ onBeforeUnmount(() => {
                       'is-selected': cell.isSelected,
                       'has-event': cell.hasUpcoming || cell.hasPast
                     }"
+                    :title="cell.eventCount ? `${cell.eventCount} toplantı` : undefined"
                     @click="selectCalendarDay(cell)"
                   >
                     <span>{{ cell.day }}</span>
@@ -1586,7 +1525,44 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
+}
+
+.meet-list-col,
+.meet-calendar-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.meet-list-card {
+  padding: 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.meet-list-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.meet-list-card__title {
+  font-size: 0.92rem;
+}
+
+.meet-list-card :deep(.empty) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px 8px;
 }
 
 @media (max-width: 920px) {
@@ -1639,6 +1615,7 @@ onBeforeUnmount(() => {
 
 .meet-calendar-card {
   padding: 14px;
+  flex: 1;
 }
 
 .meet-calendar-head {
@@ -1725,6 +1702,12 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
+.meet-cal-day.has-event:not(.is-selected) {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .meet-cal-day.is-selected {
   background: var(--accent);
   border-color: var(--accent);
@@ -1733,15 +1716,15 @@ onBeforeUnmount(() => {
 
 .meet-cal-dots {
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   display: inline-flex;
   gap: 3px;
 }
 
 .meet-cal-dots i {
   display: block;
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
 }
 
@@ -1755,5 +1738,9 @@ onBeforeUnmount(() => {
 
 .dot-past {
   background: var(--muted);
+}
+
+.meet-cal-day.is-selected .dot-past {
+  background: rgba(255, 255, 255, 0.78);
 }
 </style>

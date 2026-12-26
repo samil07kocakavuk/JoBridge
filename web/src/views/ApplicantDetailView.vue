@@ -1,6 +1,6 @@
 <script setup>
 import { useLocale } from '../composables/useLocale';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
@@ -40,6 +40,58 @@ const loadError = ref('');
 const savingMeta = ref(false);
 const updating = ref(false);
 const downloadingCv = ref(false);
+const cvPreviewOpen = ref(false);
+const cvPreviewLoading = ref(false);
+const cvPreviewError = ref('');
+const cvPdfBlobUrl = ref('');
+
+function revokeCvPreviewUrl() {
+  if (cvPdfBlobUrl.value) {
+    URL.revokeObjectURL(cvPdfBlobUrl.value);
+    cvPdfBlobUrl.value = '';
+  }
+}
+
+async function loadCvPreviewPdf() {
+  if (!application.value?.id) return;
+  cvPreviewLoading.value = true;
+  cvPreviewError.value = '';
+  try {
+    const blob = await downloadApplicantCvPdf(application.value.id);
+    if (!cvPreviewOpen.value) return;
+    revokeCvPreviewUrl();
+    cvPdfBlobUrl.value = URL.createObjectURL(blob);
+  } catch (error) {
+    revokeCvPreviewUrl();
+    cvPreviewError.value = error?.message || 'CV önizlemesi yüklenemedi.';
+    ElMessage.error(cvPreviewError.value);
+  } finally {
+    cvPreviewLoading.value = false;
+  }
+}
+
+async function openCvPreview() {
+  cvPreviewOpen.value = true;
+  if (!cvPdfBlobUrl.value) {
+    await loadCvPreviewPdf();
+  }
+}
+
+function closeCvPreview() {
+  cvPreviewOpen.value = false;
+}
+
+function toggleCvPreview() {
+  if (cvPreviewOpen.value) {
+    closeCvPreview();
+    return;
+  }
+  openCvPreview();
+}
+
+onBeforeUnmount(() => {
+  revokeCvPreviewUrl();
+});
 
 async function downloadApplicantCv() {
   if (!application.value?.id || downloadingCv.value) return;
@@ -253,8 +305,6 @@ const { t } = useLocale();
         <template #meta>
           <div class="detail-sub">
             <span>{{ application.job?.title }}</span>
-            <span>{{ application.cv?.title || 'CV' }}</span>
-            <span>Başvuru {{ formatDate(application.appliedAt) }}</span>
           </div>
         </template>
         <template #actions>
@@ -268,18 +318,18 @@ const { t } = useLocale();
           <button
             type="button"
             class="btn btn--ghost"
-            @click="router.push({ name: 'employer-job-detail', params: { id: application.jobId } })"
+            @click="router.push({ name: 'employer-jobs' })"
           >
-            İlan &amp; Başvurular
+            İlanlarım
           </button>
         </template>
       </PageHeader>
 
-      <div class="split">
+      <div class="split" :class="{ 'split--cv-wide': cvPreviewOpen }">
         <div class="stack-lg">
           <section class="section">
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">01</span> Uyum</h2>
+              <h2 class="section__title">Uyum</h2>
             </div>
             <ScoreMeter
               :score="application.matchScore"
@@ -294,14 +344,14 @@ const { t } = useLocale();
 
           <section class="section">
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">02</span> CV özeti</h2>
+              <h2 class="section__title">CV özeti</h2>
               <button
                 type="button"
                 class="btn btn--sm"
-                :disabled="downloadingCv"
-                @click="downloadApplicantCv"
+                :class="cvPreviewOpen ? 'btn--accent is-active' : ''"
+                @click="toggleCvPreview"
               >
-                {{ downloadingCv ? 'PDF hazırlanıyor…' : 'ATS CV İndir (PDF)' }}
+                {{ cvPreviewOpen ? 'Önizlemeyi Kapat' : 'CV Görüntüle' }}
               </button>
             </div>
             <p v-if="application.cv?.summary" class="detail-body">{{ application.cv.summary }}</p>
@@ -358,7 +408,7 @@ const { t } = useLocale();
 
           <section class="section">
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">03</span> Teknik doğrulama</h2>
+              <h2 class="section__title">Teknik doğrulama</h2>
             </div>
             <template v-if="technical?.state === 'submitted'">
               <div class="stack-lg">
@@ -408,7 +458,7 @@ const { t } = useLocale();
 
           <section class="section">
             <div class="section__head">
-              <h2 class="section__title"><span class="section__index">04</span> İşveren notu</h2>
+              <h2 class="section__title">İşveren notu</h2>
             </div>
             <div class="stack">
               <label class="field">
@@ -436,7 +486,48 @@ const { t } = useLocale();
           </section>
         </div>
 
-        <aside class="rail">
+        <Transition name="rail-swap" mode="out-in">
+          <aside v-if="cvPreviewOpen" key="cv-preview-rail" class="rail applicant-cv-preview-rail">
+            <div class="rail-card stack">
+              <div class="cv-preview-head">
+                <p class="rail-card__label">CV Önizleme</p>
+                <button
+                  type="button"
+                  class="cv-preview-close"
+                  aria-label="Önizlemeyi kapat"
+                  title="Kapat"
+                  @click="closeCvPreview"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                class="btn btn--sm btn--primary btn--block"
+                :disabled="downloadingCv"
+                @click="downloadApplicantCv"
+              >
+                {{ downloadingCv ? 'Hazırlanıyor…' : 'CV İndir (PDF)' }}
+              </button>
+
+              <Transition name="cv-preview-swap" mode="out-in">
+                <div v-if="cvPreviewLoading" key="cv-skeleton" class="skeleton" style="height: 460px; border-radius: var(--radius-control)"></div>
+                <div v-else-if="cvPreviewError" key="cv-error" class="cv-preview-error">
+                  <p class="small muted" style="margin: 0">{{ cvPreviewError }}</p>
+                  <button type="button" class="btn btn--sm btn--primary" @click="loadCvPreviewPdf">
+                    Tekrar dene
+                  </button>
+                </div>
+                <iframe v-else-if="cvPdfBlobUrl" key="cv-frame" :src="cvPdfBlobUrl" class="cv-pdf-frame" title="CV PDF Önizleme" />
+              </Transition>
+            </div>
+          </aside>
+
+          <aside v-else key="applicant-status-rail" class="rail">
           <div class="rail-card rail-card--dark">
             <p class="rail-card__label">Durum</p>
             <div class="cluster">
@@ -517,6 +608,7 @@ const { t } = useLocale();
             <p v-else class="muted small">Geçmiş yok.</p>
           </div>
         </aside>
+        </Transition>
       </div>
     </template>
 
@@ -533,6 +625,138 @@ const { t } = useLocale();
 </template>
 
 <style scoped>
+.detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.detail-title :deep(.pill) {
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.detail-title :deep(.pill--muted) {
+  color: var(--muted);
+}
+
+.detail-title :deep(.pill--info) {
+  color: var(--info);
+}
+
+.detail-title :deep(.pill--success) {
+  color: var(--success);
+}
+
+.detail-title :deep(.pill--warning) {
+  color: var(--warning);
+}
+
+.detail-title :deep(.pill--danger) {
+  color: var(--danger);
+}
+
+.detail-title :deep(.pill--accent) {
+  color: var(--accent);
+}
+
+.split--cv-wide {
+  grid-template-columns: minmax(0, 1fr) 480px;
+}
+
+.applicant-cv-preview-rail .rail-card {
+  max-height: calc(100dvh - var(--topbar-h) - 56px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cv-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cv-preview-close {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.cv-preview-close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.cv-preview-error {
+  min-height: 220px;
+  padding: 24px 18px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.cv-pdf-frame {
+  width: 100%;
+  height: 520px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+}
+
+.cv-preview-swap-enter-active,
+.cv-preview-swap-leave-active {
+  transition: opacity 220ms var(--ease), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cv-preview-swap-enter-from,
+.cv-preview-swap-leave-to {
+  opacity: 0;
+  transform: scale(0.985) translateY(4px);
+}
+
+.rail-swap-enter-active,
+.rail-swap-leave-active {
+  transition: opacity 240ms var(--ease), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rail-swap-enter-from {
+  opacity: 0;
+  transform: translateX(18px);
+}
+
+.rail-swap-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@media (max-width: 1080px) {
+  .split--cv-wide {
+    grid-template-columns: 1fr;
+  }
+
+  .applicant-cv-preview-rail .rail-card {
+    max-height: none;
+  }
+}
+
 .timeline {
   display: flex;
   flex-direction: column;

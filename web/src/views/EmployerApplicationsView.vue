@@ -324,7 +324,7 @@ onMounted(load);
           <div class="employer-apps-trash-action">
             <button
               type="button"
-              class="btn btn--ghost"
+              class="btn btn--sm btn--ghost"
               @click="viewMode = 'trash'"
             >
               {{ `Reddedilen Başvurular${trashItems.length ? ` (${trashItems.length})` : ''}` }}
@@ -440,36 +440,31 @@ onMounted(load);
 
 <style scoped>
 .employer-apps-top {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .employer-apps-summary {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 18px;
 }
 
 .employer-apps-chip {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-xs);
+  gap: 6px;
 }
 
 .employer-apps-chip__label {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 500;
   color: var(--muted);
 }
 
 .employer-apps-chip__val {
   font-family: var(--mono);
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 700;
   color: var(--ink);
   line-height: 1;
@@ -477,6 +472,25 @@ onMounted(load);
 
 .filter-row--employer-apps {
   align-items: flex-end;
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+
+.filter-row--employer-apps .field {
+  min-width: 140px;
+  flex: 0 1 180px;
+}
+
+.filter-row--employer-apps .field__label {
+  font-size: 0.72rem;
+}
+
+.filter-row--employer-apps .input,
+.filter-row--employer-apps :deep(.ss-trigger) {
+  height: 34px;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
 }
 
 .employer-apps-trash-action {

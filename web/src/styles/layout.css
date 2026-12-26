@@ -310,6 +310,17 @@
 
 .user-avatar-ring--employer {
   border-color: var(--success);
+  border-radius: var(--radius-control-sm, 10px);
+}
+
+.user-avatar-ring--employer .user-avatar-ring__img,
+.user-avatar-ring--employer .user-avatar-ring__fallback {
+  border-radius: 7px;
+}
+
+.user-avatar-ring--employer .user-avatar-ring__img {
+  object-fit: contain;
+  background: var(--surface);
 }
 
 .user-avatar-ring--admin {
