@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
   getMeetStatus,
   getMyCompany,
@@ -12,6 +12,7 @@ import {
 import { apiFetch } from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import { useDateFormat } from '../../composables/useDateFormat';
+import { useSlidingIndicator } from '../../composables/useSlidingIndicator';
 import EmptyState from '../EmptyState.vue';
 import MeetLogo from '../MeetLogo.vue';
 import StatusPill from '../StatusPill.vue';
@@ -37,7 +38,14 @@ const failedSources = ref([]);
 const hasAnyData = ref(false);
 const activeTriageTab = ref('pending');
 const activeListingsTab = ref('jobs');
+const triageTabsRef = ref(null);
+const listingTabsRef = ref(null);
+const { indicatorStyle: triageIndicatorStyle } = useSlidingIndicator(triageTabsRef, activeTriageTab);
+const { indicatorStyle: listingIndicatorStyle } = useSlidingIndicator(listingTabsRef, activeListingsTab);
 const brokenImages = reactive(new Set());
+const searchQuery = ref('');
+const searchFocused = ref(false);
+const searchContainerRef = ref(null);
 
 function markImageBroken(url) {
   if (url) brokenImages.add(url);
@@ -350,6 +358,100 @@ const upcomingInterviews = computed(() => {
     .sort((a, b) => parseTimeMs(a.startAt) - parseTimeMs(b.startAt));
 });
 
+const normalizedSearchQuery = computed(() =>
+  searchQuery.value.trim().toLocaleLowerCase('tr-TR')
+);
+
+const showSearchDropdown = computed(
+  () => searchFocused.value && normalizedSearchQuery.value.length > 0
+);
+
+const unifiedSearchResults = computed(() => {
+  const needle = normalizedSearchQuery.value;
+  if (!needle) {
+    return { applications: [], jobs: [], interviews: [], total: 0 };
+  }
+
+  const matchedApps = applications.value
+    .filter((app) => {
+      const hay = [
+        app?.candidateName,
+        app?.candidateEmail,
+        app?.jobTitle,
+        app?.status
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase('tr-TR');
+      return hay.includes(needle);
+    })
+    .slice(0, 3);
+
+  const matchedJobs = ownJobs.value
+    .filter((job) => {
+      const hay = [
+        job?.title,
+        job?.city,
+        job?.department,
+        job?.employmentType,
+        job?.status
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase('tr-TR');
+      return hay.includes(needle);
+    })
+    .slice(0, 3);
+
+  const matchedInterviews = upcomingInterviews.value
+    .map((item) => {
+      const linked = item.applicationId ? applicationsById.value.get(item.applicationId) : null;
+      const candidateLabel =
+        linked?.candidateName ||
+        linked?.candidateEmail ||
+        item.attendees?.[0] ||
+        item.title ||
+        'Aday Görüşmesi';
+      const jobLabel = linked?.jobTitle || (linked ? '' : item.title) || 'Google Meet Mülakatı';
+      return {
+        ...item,
+        linkedApplication: linked,
+        candidateLabel,
+        jobLabel
+      };
+    })
+    .filter((item) => {
+      const hay = [item.candidateLabel, item.jobLabel, item.title]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase('tr-TR');
+      return hay.includes(needle);
+    })
+    .slice(0, 2);
+
+  return {
+    applications: matchedApps,
+    jobs: matchedJobs,
+    interviews: matchedInterviews,
+    total: matchedApps.length + matchedJobs.length + matchedInterviews.length
+  };
+});
+
+function closeSearch() {
+  searchFocused.value = false;
+}
+
+function clearSearch() {
+  searchQuery.value = '';
+}
+
+function handleDocumentClick(event) {
+  if (!searchContainerRef.value) return;
+  if (!searchContainerRef.value.contains(event.target)) {
+    searchFocused.value = false;
+  }
+}
+
 const displayedInterviews = computed(() =>
   upcomingInterviews.value.slice(0, 4).map((item) => {
     const linked = item.applicationId ? applicationsById.value.get(item.applicationId) : null;
@@ -486,11 +588,14 @@ async function loadCockpit() {
     await auth.refreshMe().catch(() => null);
   }
 
+  const canAccessAcademic = Boolean(auth.user?.isAcademic);
   const jobsPromise = listJobs({ includeClosed: '1' });
   const companyPromise = getMyCompany();
   const applicationsPromise = listEmployerApplications();
-  const researchPromise = listEmployerResearch();
-  const academicAppsPromise = apiFetch('/research/employer/applications');
+  const researchPromise = canAccessAcademic ? listEmployerResearch() : Promise.resolve([]);
+  const academicAppsPromise = canAccessAcademic
+    ? apiFetch('/research/employer/applications')
+    : Promise.resolve([]);
   const interviewsPromise = listMeetInterviews();
   const meetStatusPromise = getMeetStatus();
   const conversationsPromise = listConversations();
@@ -575,7 +680,14 @@ async function loadCockpit() {
   loading.value = false;
 }
 
-onMounted(loadCockpit);
+onMounted(() => {
+  loadCockpit();
+  document.addEventListener('click', handleDocumentClick);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick);
+});
 </script>
 
 <template>
@@ -626,54 +738,174 @@ onMounted(loadCockpit);
 
       <!-- Compact Command Header -->
       <header class="cmd-header">
-        <div class="cmd-header__identity">
-          <router-link to="/employer/profile" class="cmd-avatar" aria-label="Şirket profili">
-            <img
-              v-if="isImageUsable(company?.logoUrl)"
-              :src="company.logoUrl"
-              :alt="headerTitle"
-              @error="markImageBroken(company?.logoUrl)"
-            />
-            <span v-else>{{ companyAvatarLabel }}</span>
-          </router-link>
+        <div class="cmd-header__top">
+          <div class="cmd-header__identity">
+            <router-link to="/employer/profile" class="cmd-avatar" aria-label="Şirket profili">
+              <img
+                v-if="isImageUsable(company?.logoUrl)"
+                :src="company.logoUrl"
+                :alt="headerTitle"
+                @error="markImageBroken(company?.logoUrl)"
+              />
+              <span v-else>{{ companyAvatarLabel }}</span>
+            </router-link>
 
-          <div class="cmd-header__copy">
-            <div class="cmd-header__title-row">
-              <h1 class="cmd-header__title">{{ headerTitle }}</h1>
+            <div class="cmd-header__copy">
+              <div class="cmd-header__title-row">
+                <h1 class="cmd-header__title">{{ headerTitle }}</h1>
+              </div>
+              <p class="cmd-header__sub">{{ headerSubtitle }}</p>
+              <div v-if="statusLineItems.length" class="cmd-status-line" aria-label="Hesap durumu">
+                <template v-for="(item, idx) in statusLineItems" :key="item.key">
+                  <span v-if="idx > 0" class="cmd-status-sep" aria-hidden="true">·</span>
+                  <router-link
+                    :to="item.to"
+                    class="cmd-status-item"
+                    :class="`is-${item.tone}`"
+                    :title="item.title"
+                  >
+                    <i class="cmd-status-dot" aria-hidden="true"></i>
+                    <span>{{ item.label }}</span>
+                  </router-link>
+                </template>
+              </div>
             </div>
-            <p class="cmd-header__sub">{{ headerSubtitle }}</p>
-            <div v-if="statusLineItems.length" class="cmd-status-line" aria-label="Hesap durumu">
-              <template v-for="(item, idx) in statusLineItems" :key="item.key">
-                <span v-if="idx > 0" class="cmd-status-sep" aria-hidden="true">·</span>
-                <router-link
-                  :to="item.to"
-                  class="cmd-status-item"
-                  :class="`is-${item.tone}`"
-                  :title="item.title"
-                >
-                  <i class="cmd-status-dot" aria-hidden="true"></i>
-                  <span>{{ item.label }}</span>
-                </router-link>
-              </template>
-            </div>
+          </div>
+
+          <div class="cmd-header__actions">
+            <router-link to="/jobs/new" class="btn btn--primary btn--sm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              <span>Yeni İlan Aç</span>
+            </router-link>
+            <router-link to="/employer/applications" class="btn btn--sm">
+              <span>Başvurular</span>
+              <span v-if="unreviewedApplications.length" class="btn-count">{{ unreviewedApplications.length }}</span>
+            </router-link>
+            <router-link to="/meet" class="btn btn--sm">
+              Mülakatlar
+            </router-link>
           </div>
         </div>
 
-        <div class="cmd-header__actions">
-          <router-link to="/jobs/new" class="btn btn--primary btn--sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
+        <div ref="searchContainerRef" class="cmd-search-wrap">
+          <div class="cmd-search" role="search">
+            <svg
+              class="cmd-search__icon"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
             </svg>
-            <span>Yeni İlan Aç</span>
-          </router-link>
-          <router-link to="/employer/applications" class="btn btn--sm">
-            <span>Başvurular</span>
-            <span v-if="unreviewedApplications.length" class="btn-count">{{ unreviewedApplications.length }}</span>
-          </router-link>
-          <router-link to="/meet" class="btn btn--sm">
-            Mülakatlar
-          </router-link>
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="cmd-search__input"
+              placeholder="Aday, ilan veya mülakat ara…"
+              aria-label="Aday, ilan veya mülakat ara"
+              :aria-expanded="showSearchDropdown"
+              @focus="searchFocused = true"
+              @keydown.esc="closeSearch"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="cmd-search__clear"
+              aria-label="Aramayı temizle"
+              @click="clearSearch"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div
+            v-if="showSearchDropdown"
+            class="cmd-search-dropdown"
+            role="listbox"
+            aria-label="Arama sonuçları"
+          >
+            <template v-if="unifiedSearchResults.total > 0">
+              <div v-if="unifiedSearchResults.applications.length" class="cmd-search-group">
+                <div class="cmd-search-group__label">Başvurular</div>
+                <router-link
+                  v-for="app in unifiedSearchResults.applications"
+                  :key="`sr-app-${app.id}`"
+                  :to="{ name: 'applicant-detail', params: { jobId: app.jobId, applicationId: app.id } }"
+                  class="cmd-search-item"
+                  @click="closeSearch"
+                >
+                  <div class="cmd-search-item__main">
+                    <strong class="cmd-search-item__title">{{ app.candidateName || app.candidateEmail || 'Aday' }}</strong>
+                    <span class="cmd-search-item__meta">{{ app.jobTitle || 'İlan' }}</span>
+                  </div>
+                  <StatusPill v-bind="statusPillProps(app.status)" />
+                </router-link>
+              </div>
+
+              <div v-if="unifiedSearchResults.jobs.length" class="cmd-search-group">
+                <div class="cmd-search-group__label">İlanlarım</div>
+                <router-link
+                  v-for="job in unifiedSearchResults.jobs"
+                  :key="`sr-job-${job.id}`"
+                  :to="{ name: 'employer-job-detail', params: { id: job.id } }"
+                  class="cmd-search-item"
+                  @click="closeSearch"
+                >
+                  <div class="cmd-search-item__main">
+                    <strong class="cmd-search-item__title">{{ job.title }}</strong>
+                    <span class="cmd-search-item__meta">{{ formatJobMetaTokens(job).join(' · ') }}</span>
+                  </div>
+                  <StatusPill :status="job.status" />
+                </router-link>
+              </div>
+
+              <div v-if="unifiedSearchResults.interviews.length" class="cmd-search-group">
+                <div class="cmd-search-group__label">Mülakatlar</div>
+                <router-link
+                  v-for="item in unifiedSearchResults.interviews"
+                  :key="`sr-meet-${item.id}`"
+                  :to="
+                    item.linkedApplication
+                      ? {
+                          name: 'applicant-detail',
+                          params: {
+                            jobId: item.linkedApplication.jobId,
+                            applicationId: item.linkedApplication.id
+                          }
+                        }
+                      : '/meet'
+                  "
+                  class="cmd-search-item"
+                  @click="closeSearch"
+                >
+                  <div class="cmd-search-item__main">
+                    <strong class="cmd-search-item__title">{{ item.candidateLabel }}</strong>
+                    <span class="cmd-search-item__meta">{{ item.jobLabel }}</span>
+                  </div>
+                  <span class="cmd-search-item__time">
+                    {{ formatSmartDayLabel(item.startAt) }} · {{ formatTime(item.startAt) }}
+                  </span>
+                </router-link>
+              </div>
+            </template>
+
+            <div v-else class="cmd-search-empty">
+              “{{ searchQuery.trim() }}” ile eşleşen başvuru, ilan veya mülakat bulunamadı.
+            </div>
+          </div>
         </div>
       </header>
 
@@ -753,14 +985,9 @@ onMounted(loadCockpit);
             <strong>{{ conversations.length }}</strong>
             <span>sohbet</span>
           </div>
-          <div class="kpi-card__foot">
-            <span class="kpi-card__sub">
-              <template v-if="unreadMessagesCount">{{ unreadMessagesCount }} okunmamış · </template>{{ upcomingInterviews.length }} yaklaşan görüşme
-            </span>
-            <router-link to="/meet" class="kpi-card__sublink">
-              Takvim →
-            </router-link>
-          </div>
+          <p class="kpi-card__sub">
+            <template v-if="unreadMessagesCount">{{ unreadMessagesCount }} okunmamış · </template>{{ upcomingInterviews.length }} yaklaşan görüşme
+          </p>
         </div>
       </section>
 
@@ -776,11 +1003,12 @@ onMounted(loadCockpit);
                 <span class="bento-card__hint">Uyum skoruna göre hızlı aday değerlendirme</span>
               </div>
               <router-link to="/employer/applications" class="bento-link">
-                Tüm başvurular →
+                Tüm başvurular
               </router-link>
             </div>
 
-            <div class="seg-tabs" role="tablist" aria-label="Aday kuyruğu filtreleri">
+            <div ref="triageTabsRef" class="seg-tabs" role="tablist" aria-label="Aday kuyruğu filtreleri">
+              <span class="seg-tabs__indicator" :style="triageIndicatorStyle" aria-hidden="true"></span>
               <button
                 v-for="tab in triageTabs"
                 :key="tab.key"
@@ -792,7 +1020,7 @@ onMounted(loadCockpit);
                 @click="activeTriageTab = tab.key"
               >
                 <span>{{ tab.label }}</span>
-                <span class="seg-tab__count">{{ tab.count }}</span>
+                <span class="seg-tab__count">({{ tab.count }})</span>
               </button>
             </div>
 
@@ -851,7 +1079,7 @@ onMounted(loadCockpit);
 
               <div v-if="activeTriageTotal > 5" class="bento-list-foot">
                 <span>İlk 5 / {{ activeTriageTotal }} gösteriliyor</span>
-                <router-link to="/employer/applications" class="bento-link">Tümünü gör →</router-link>
+                <router-link to="/employer/applications" class="bento-link">Tümünü gör</router-link>
               </div>
             </div>
 
@@ -878,11 +1106,12 @@ onMounted(loadCockpit);
                 <span class="bento-card__hint">İlan bazlı gerçek başvuru yoğunluğu ve hızlı yönetim</span>
               </div>
               <router-link to="/employer/jobs" class="bento-link">
-                Tümünü yönet →
+                Tümünü yönet
               </router-link>
             </div>
 
-            <div class="seg-tabs" role="tablist" aria-label="İlan türü seçimi">
+            <div ref="listingTabsRef" class="seg-tabs" role="tablist" aria-label="İlan türü seçimi">
+              <span class="seg-tabs__indicator" :style="listingIndicatorStyle" aria-hidden="true"></span>
               <button
                 v-for="tab in listingTabs"
                 :key="tab.key"
@@ -894,7 +1123,7 @@ onMounted(loadCockpit);
                 @click="activeListingsTab = tab.key"
               >
                 <span>{{ tab.label }}</span>
-                <span class="seg-tab__count">{{ tab.count }}</span>
+                <span class="seg-tab__count">({{ tab.count }})</span>
               </button>
             </div>
 
@@ -921,37 +1150,46 @@ onMounted(loadCockpit);
                   </div>
 
                   <div class="listing-row__stats">
-                    <span class="count-pill">
+                    <span class="listing-stat">
                       <strong>{{ jobApplicantStats(job).total }}</strong> başvuru
                     </span>
+                    <template v-if="jobApplicantStats(job).unreviewed > 0">
+                      <span class="listing-sep" aria-hidden="true">·</span>
+                      <span class="listing-stat is-accent">
+                        {{ jobApplicantStats(job).unreviewed }} yeni
+                      </span>
+                    </template>
+                    <span class="listing-sep" aria-hidden="true">·</span>
                     <span
-                      v-if="jobApplicantStats(job).unreviewed > 0"
-                      class="count-pill count-pill--accent"
+                      class="listing-stat listing-stat--status"
+                      :class="(job.status || 'open') === 'open' ? 'is-open' : 'is-closed'"
                     >
-                      {{ jobApplicantStats(job).unreviewed }} yeni
+                      <i class="listing-dot" aria-hidden="true"></i>
+                      <span>{{ (job.status || 'open') === 'open' ? 'Açık' : 'Kapalı' }}</span>
                     </span>
-                    <StatusPill :status="job.status" />
                   </div>
 
                   <div class="listing-row__actions">
-                    <router-link
-                      :to="{ name: 'employer-job-detail', params: { id: job.id } }"
-                      class="btn btn--sm"
-                    >
-                      Adaylar
-                    </router-link>
-                    <router-link
-                      :to="{ name: 'job-edit', params: { id: job.id } }"
-                      class="btn btn--sm btn--ghost"
-                    >
-                      Düzenle
-                    </router-link>
+                    <div class="listing-action-group" role="group" aria-label="İlan işlemleri">
+                      <router-link
+                        :to="{ name: 'employer-job-detail', params: { id: job.id } }"
+                        class="listing-action-btn"
+                      >
+                        Adaylar
+                      </router-link>
+                      <router-link
+                        :to="{ name: 'job-edit', params: { id: job.id } }"
+                        class="listing-action-btn"
+                      >
+                        Düzenle
+                      </router-link>
+                    </div>
                   </div>
                 </div>
 
                 <div v-if="ownJobs.length > 5" class="bento-list-foot">
                   <span>İlk 5 / {{ ownJobs.length }} gösteriliyor</span>
-                  <router-link to="/employer/jobs" class="bento-link">Tümünü yönet →</router-link>
+                  <router-link to="/employer/jobs" class="bento-link">Tümünü yönet</router-link>
                 </div>
               </div>
 
@@ -988,37 +1226,48 @@ onMounted(loadCockpit);
                   </div>
 
                   <div class="listing-row__stats">
-                    <span class="count-pill">
+                    <span class="listing-stat">
                       <strong>{{ academicApplicantCountMap.get(opp.id) || 0 }}</strong> başvuru
                     </span>
+                    <span class="listing-sep" aria-hidden="true">·</span>
                     <span
-                      class="cockpit-badge cockpit-badge--inline"
-                      :class="opp.verified ? 'cockpit-badge--success' : 'cockpit-badge--muted'"
+                      class="listing-stat listing-stat--status"
+                      :class="opp.verified ? 'is-open' : 'is-closed'"
                     >
-                      {{ opp.verified ? 'Onaylı' : 'İncelemede' }}
+                      <i class="listing-dot" aria-hidden="true"></i>
+                      <span>{{ opp.verified ? 'Onaylı' : 'İncelemede' }}</span>
                     </span>
-                    <StatusPill :status="opp.status || 'open'" />
+                    <span class="listing-sep" aria-hidden="true">·</span>
+                    <span
+                      class="listing-stat listing-stat--status"
+                      :class="(opp.status || 'open') === 'open' ? 'is-open' : 'is-closed'"
+                    >
+                      <i class="listing-dot" aria-hidden="true"></i>
+                      <span>{{ (opp.status || 'open') === 'open' ? 'Açık' : 'Kapalı' }}</span>
+                    </span>
                   </div>
 
                   <div class="listing-row__actions">
-                    <router-link
-                      :to="{ name: 'research-detail', params: { id: opp.id } }"
-                      class="btn btn--sm"
-                    >
-                      İlanı gör
-                    </router-link>
-                    <router-link
-                      to="/employer/jobs"
-                      class="btn btn--sm btn--ghost"
-                    >
-                      Başvurular
-                    </router-link>
+                    <div class="listing-action-group" role="group" aria-label="Akademik ilan işlemleri">
+                      <router-link
+                        :to="{ name: 'research-detail', params: { id: opp.id } }"
+                        class="listing-action-btn"
+                      >
+                        İlanı gör
+                      </router-link>
+                      <router-link
+                        to="/employer/jobs"
+                        class="listing-action-btn"
+                      >
+                        Başvurular
+                      </router-link>
+                    </div>
                   </div>
                 </div>
 
                 <div v-if="researchOpportunities.length > 5" class="bento-list-foot">
                   <span>İlk 5 / {{ researchOpportunities.length }} gösteriliyor</span>
-                  <router-link to="/employer/jobs" class="bento-link">Tümünü yönet →</router-link>
+                  <router-link to="/employer/jobs" class="bento-link">Tümünü yönet</router-link>
                 </div>
               </div>
 
@@ -1045,7 +1294,7 @@ onMounted(loadCockpit);
                 <MeetLogo :size="18" />
                 <h2 class="bento-card__title">Yaklaşan Meet Mülakatları</h2>
               </div>
-              <router-link to="/meet" class="bento-link">Takvim →</router-link>
+              <router-link to="/meet" class="bento-link">Takvim</router-link>
             </div>
 
             <div v-if="!meetStatus.connected" class="meet-connect-box">
@@ -1125,7 +1374,7 @@ onMounted(loadCockpit);
             </EmptyState>
           </section>
 
-          <!-- 2) Son Mesajlar & Hızlı İşlemler -->
+          <!-- 2) Son Mesajlar -->
           <section class="bento-card bento-card--rail">
             <div class="bento-card__head">
               <div class="rail-title-brand">
@@ -1134,7 +1383,7 @@ onMounted(loadCockpit);
                   {{ unreadMessagesCount }} okunmamış
                 </span>
               </div>
-              <router-link to="/messages" class="bento-link">Mesajlar →</router-link>
+              <router-link to="/messages" class="bento-link">Mesajlar</router-link>
             </div>
 
             <div v-if="recentConversations.length" class="msg-list">
@@ -1180,38 +1429,42 @@ onMounted(loadCockpit);
             >
               <router-link to="/messages" class="btn btn--sm">Mesajları aç</router-link>
             </EmptyState>
+          </section>
 
-            <div class="quick-actions">
-              <p class="quick-actions__label">Hızlı İşlemler</p>
-              <div class="quick-actions__list">
-                <router-link to="/employer/profile" class="quick-link">
-                  <div class="quick-link__copy">
-                    <strong>Şirket Profili</strong>
-                    <span>
-                      {{
-                        company && typeof company.completeness === 'number'
-                          ? `Doluluk %${company.completeness} · Marka ve adresler`
-                          : 'Logo, hakkımızda ve şube adresleri'
-                      }}
-                    </span>
-                  </div>
-                  <span class="row-arrow" aria-hidden="true">→</span>
-                </router-link>
+          <!-- 3) Hızlı İşlemler -->
+          <section class="bento-card bento-card--rail">
+            <div class="bento-card__head">
+              <h2 class="bento-card__title">Hızlı İşlemler</h2>
+            </div>
 
-                <router-link to="/employer/jobs" class="quick-link">
-                  <div class="quick-link__copy">
-                    <strong>Akademik Başvurular</strong>
-                    <span>
-                      {{
-                        academicApplications.length
-                          ? `${academicApplications.length} akademik aday başvurusu`
-                          : 'Araştırma başvurularını incele'
-                      }}
-                    </span>
-                  </div>
-                  <span class="row-arrow" aria-hidden="true">→</span>
-                </router-link>
-              </div>
+            <div class="quick-actions__list">
+              <router-link to="/employer/profile" class="quick-link">
+                <div class="quick-link__copy">
+                  <strong>Şirket Profili</strong>
+                  <span>
+                    {{
+                      company && typeof company.completeness === 'number'
+                        ? `Doluluk %${company.completeness} · Marka ve adresler`
+                        : 'Logo, hakkımızda ve şube adresleri'
+                    }}
+                  </span>
+                </div>
+                <span class="row-arrow" aria-hidden="true">→</span>
+              </router-link>
+
+              <router-link to="/employer/jobs" class="quick-link">
+                <div class="quick-link__copy">
+                  <strong>Akademik Başvurular</strong>
+                  <span>
+                    {{
+                      academicApplications.length
+                        ? `${academicApplications.length} akademik aday başvurusu`
+                        : 'Araştırma başvurularını incele'
+                    }}
+                  </span>
+                </div>
+                <span class="row-arrow" aria-hidden="true">→</span>
+              </router-link>
             </div>
           </section>
         </aside>

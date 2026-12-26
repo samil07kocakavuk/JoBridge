@@ -16,6 +16,7 @@ import {
 } from '../../api';
 import { formatRelativeDate, useDateFormat } from '../../composables/useDateFormat';
 import { useLocale } from '../../composables/useLocale';
+import { useSlidingIndicator } from '../../composables/useSlidingIndicator';
 import StatusPill from '../StatusPill.vue';
 import EmptyState from '../EmptyState.vue';
 
@@ -41,6 +42,10 @@ const savedResearch = ref([]);
 const quickSearchQuery = ref('');
 const quickSearchScope = ref('jobs'); // 'jobs' | 'academy'
 const activeRadarTab = ref('matched'); // 'matched' | 'academy' | 'saved'
+const scopeTabsRef = ref(null);
+const radarTabsRef = ref(null);
+const { indicatorStyle: scopeIndicatorStyle } = useSlidingIndicator(scopeTabsRef, quickSearchScope);
+const { indicatorStyle: radarIndicatorStyle } = useSlidingIndicator(radarTabsRef, activeRadarTab);
 
 const pdfAction = ref(''); // '' | 'download' | 'preview'
 const blobTimers = [];
@@ -743,7 +748,8 @@ onBeforeUnmount(() => {
       </div>
 
       <form class="cc-search" role="search" @submit.prevent="submitQuickSearch">
-        <div class="cc-search__scope" role="group" aria-label="Arama kapsamı">
+        <div ref="scopeTabsRef" class="cc-search__scope" role="group" aria-label="Arama kapsamı">
+          <span class="cc-tabs__indicator" :style="scopeIndicatorStyle" aria-hidden="true"></span>
           <button
             type="button"
             class="cc-scope-btn"
@@ -964,7 +970,8 @@ onBeforeUnmount(() => {
             <div class="cc-panel__head">
               <div class="cc-panel__title-group">
                 <h2 id="radar-heading" class="cc-panel__title">Fırsat Radar</h2>
-                <div class="cc-tabs" role="tablist" aria-label="Fırsat kategorileri">
+                <div ref="radarTabsRef" class="cc-tabs" role="tablist" aria-label="Fırsat kategorileri">
+                  <span class="cc-tabs__indicator" :style="radarIndicatorStyle" aria-hidden="true"></span>
                   <button
                     type="button"
                     role="tab"
@@ -998,7 +1005,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-              <router-link :to="radarSeeAllRoute()" class="cc-link">Tümünü gör →</router-link>
+              <router-link :to="radarSeeAllRoute()" class="cc-link">Tümünü gör</router-link>
             </div>
 
             <!-- Tab 1: Matched Jobs -->
@@ -1217,7 +1224,7 @@ onBeforeUnmount(() => {
 
             <div v-if="activeRadarTotal > 5" class="cc-list-foot">
               <span>İlk 5 / {{ activeRadarTotal }} gösteriliyor</span>
-              <router-link :to="radarSeeAllRoute()" class="cc-link">Tümünü gör →</router-link>
+              <router-link :to="radarSeeAllRoute()" class="cc-link">Tümünü gör</router-link>
             </div>
           </section>
 
@@ -1228,7 +1235,7 @@ onBeforeUnmount(() => {
                 <h2 id="pipeline-heading" class="cc-panel__title">Aktif Başvuru Hattı</h2>
                 <span class="cc-count-badge">{{ applications.length }}</span>
               </div>
-              <router-link to="/applications" class="cc-link">Tüm başvurular →</router-link>
+              <router-link to="/applications" class="cc-link">Tüm başvurular</router-link>
             </div>
 
             <div v-if="pipelineApplications.length" class="cc-list">
@@ -1295,7 +1302,7 @@ onBeforeUnmount(() => {
 
             <div v-if="applications.length > 5" class="cc-list-foot">
               <span>İlk 5 / {{ applications.length }} gösteriliyor</span>
-              <router-link to="/applications" class="cc-link">Tümünü gör →</router-link>
+              <router-link to="/applications" class="cc-link">Tümünü gör</router-link>
             </div>
 
             <div v-if="!pipelineApplications.length" class="cc-panel__empty">
@@ -1322,7 +1329,7 @@ onBeforeUnmount(() => {
                   :label="`${unreadMessagesCount} yeni`"
                 />
               </div>
-              <router-link to="/messages" class="cc-link">Mesajlar →</router-link>
+              <router-link to="/messages" class="cc-link">Mesajlar</router-link>
             </div>
 
             <div v-if="upcomingInterviews.length || recentConversations.length" class="cc-rail-body">
