@@ -1329,6 +1329,35 @@ a.assistant__work-title:hover {
   overflow-wrap: anywhere;
 }
 
+.user-popover__section-label {
+  margin: 4px 10px 2px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.user-popover__item-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1;
+}
+
+.user-popover__item-meta {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.user-popover__check {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--accent);
+}
+
 .assistant__form {
   margin-top: 10px;
   display: flex;

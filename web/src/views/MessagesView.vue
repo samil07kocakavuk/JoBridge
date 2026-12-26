@@ -880,8 +880,13 @@ const { t } = useLocale();
           </div>
         </div>
 
-        <div v-if="!filteredConversations.length" class="messages-empty">
-          <p class="muted small">{{ conversations.length ? 'Sonuç bulunamadı.' : 'Henüz sohbet yok.' }}</p>
+        <div v-if="!filteredConversations.length" class="messages-empty stack-sm">
+          <p class="muted small" style="margin: 0">
+            {{ conversations.length ? 'Aramana uygun sohbet bulunamadı.' : 'Henüz sohbet yok. İlanlardan veya başvurulardan mesajlaşma başlatabilirsin.' }}
+          </p>
+          <router-link v-if="!conversations.length" to="/jobs" class="btn btn--sm btn--ghost">
+            İlanlara göz at
+          </router-link>
         </div>
 
         <div

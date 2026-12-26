@@ -770,6 +770,34 @@ export function updateResearchOpportunity(id, data) {
   return apiFetch(`/research/employer/opportunities/${id}`, { method: 'PATCH', body: data });
 }
 
+export function listWorkspaces() {
+  return apiFetch('/companies/workspaces');
+}
+
+export function createCompanyWorkspace(name) {
+  return apiFetch('/companies/workspaces', { method: 'POST', body: { name } });
+}
+
+export function acceptCompanyInvite(token) {
+  return apiFetch('/companies/invites/accept', { method: 'POST', body: { token } });
+}
+
+export function switchUserWorkspace(role, companyId = null) {
+  return apiFetch('/auth/workspace', { method: 'POST', body: { role, ...(companyId ? { companyId } : {}) } });
+}
+
+export function listCompanyMembers(companyId) {
+  return apiFetch(`/companies/${companyId}/members`);
+}
+
+export function createCompanyInvite(companyId, data) {
+  return apiFetch(`/companies/${companyId}/invites`, { method: 'POST', body: data });
+}
+
+export function revokeCompanyMember(companyId, userId) {
+  return apiFetch(`/companies/${companyId}/members/${userId}`, { method: 'DELETE' });
+}
+
 export function deleteResearchOpportunity(id) {
   return apiFetch(`/research/employer/opportunities/${id}`, { method: 'DELETE' });
 }

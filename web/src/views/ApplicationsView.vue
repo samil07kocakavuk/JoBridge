@@ -77,7 +77,7 @@ onMounted(load);
         <span>{{ applications.length }} başvuru</span>
         <span>{{ shortlistedCount }} olumlu</span>
       </div>
-      <div class="jobs-toolbar__sources">
+      <div v-if="applications.length" class="jobs-toolbar__sources">
         <router-link to="/jobs" class="btn btn--primary">İlanlara git <span class="arrow">→</span></router-link>
       </div>
     </div>
@@ -97,11 +97,10 @@ onMounted(load);
 
     <template v-else-if="!applications.length">
       <EmptyState
-        index="03"
-        title="Defter henüz boş."
-        text="İlanlara göz at, aktif CV'nle eşleş ve ilk başvurunu yap."
+        title="Henüz başvurun yok."
+        text="İlanlara göz at, profilinle eşleş ve ilk başvurunu yap."
       >
-        <router-link to="/jobs" class="btn btn--primary">İlanlara bak <span class="arrow">→</span></router-link>
+        <router-link to="/jobs" class="btn btn--primary">İlanları keşfet <span class="arrow">→</span></router-link>
       </EmptyState>
     </template>
 

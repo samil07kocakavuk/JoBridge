@@ -7,7 +7,8 @@ import {
   deleteAccount,
   getGoogleAuthUrl,
   requestAccountDataEmail,
-  requestAccountDeleteCode
+  requestAccountDeleteCode,
+  updateMe
 } from '../api';
 import OtpCodeInput from '../components/OtpCodeInput.vue';
 import PasswordToggleButton from '../components/PasswordToggleButton.vue';
@@ -23,6 +24,26 @@ import PasswordRules from '../components/PasswordRules.vue';
 import { isPasswordStrong } from '../utils/passwordRules';
 
 const auth = useAuthStore();
+const togglingAcademic = ref(false);
+
+async function toggleAcademicAccount() {
+  if (!auth.isCandidate || togglingAcademic.value) return;
+  const next = !auth.isAcademic;
+  togglingAcademic.value = true;
+  try {
+    const updated = await updateMe({ isAcademic: next });
+    auth.setUser(updated);
+    ElMessage.success(
+      next
+        ? 'Akademik hesap etkinleştirildi. Akademik bölümler profil sayfana eklendi.'
+        : 'Standart aday hesabına dönüldü. Kayıtlı akademik bilgilerin korundu.'
+    );
+  } catch (error) {
+    ElMessage.error(error?.message || 'Hesap türü güncellenemedi.');
+  } finally {
+    togglingAcademic.value = false;
+  }
+}
 const router = useRouter();
 const { theme, setTheme } = useTheme();
 const { locale, setLocale, t, localeOptions } = useLocale();
@@ -766,6 +787,39 @@ async function confirmDeleteAccount() {
 <template>
   <div class="page page--form">
     <div class="stack account-cards-stack">
+      <section v-if="auth.isCandidate" class="account-section">
+        <div class="section-header">
+          <h2 class="panel__title">Akademik Hesap</h2>
+        </div>
+        <div class="section-box account-row">
+          <div>
+            <strong>{{ auth.isAcademic ? 'Akademik hesap etkin' : 'Akademik hesaba geç' }}</strong>
+            <p class="form-note">
+              {{
+                auth.isAcademic
+                  ? 'Profil sayfanda mesleki bilgilerinin altında akademik kimlik, araştırma alanları ve yayınların birlikte görünür.'
+                  : 'Etkinleştirdiğinde profil sayfana akademik unvan, ORCID, araştırma alanları ve yayınlar bölümleri eklenir.'
+              }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn"
+            :class="auth.isAcademic ? 'btn--ghost' : 'btn--primary'"
+            :disabled="togglingAcademic"
+            @click="toggleAcademicAccount"
+          >
+            {{
+              togglingAcademic
+                ? 'Güncelleniyor…'
+                : auth.isAcademic
+                  ? 'Standart hesaba dön'
+                  : 'Akademik hesaba geç'
+            }}
+          </button>
+        </div>
+      </section>
+
       <section class="account-section">
         <div class="section-header">
           <h2 class="panel__title">{{ securityCopy.connectionsTitle }}</h2>

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
 const HomeView = () => import('../views/HomeView.vue');
 const LoginView = () => import('../views/LoginView.vue');
@@ -65,8 +66,8 @@ const routes = [
   { path: '/research/applications', name: 'research-applications', component: ResearchApplicationsView, meta: { requiresAuth: true, candidate: true } },
   { path: '/research/profile', name: 'research-profile', redirect: { name: 'profile', query: { panel: 'academic' } } },
   { path: '/research/:id', name: 'research-detail', component: ResearchDetailView },
-  { path: '/employer/research/new', name: 'research-new', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
-  { path: '/employer/research/:id/edit', name: 'research-edit', component: ResearchPostView, meta: { requiresAuth: true, employer: true } },
+  { path: '/research/new', name: 'research-new', alias: '/employer/research/new', component: ResearchPostView, meta: { requiresAuth: true, academicPublisher: true } },
+  { path: '/research/:id/edit', name: 'research-edit', alias: '/employer/research/:id/edit', component: ResearchPostView, meta: { requiresAuth: true, academicPublisher: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true, candidate: true } },
   { path: '/employer/profile', name: 'employer-profile', component: EmployerProfileView, meta: { requiresAuth: true, employer: true } },
   { path: '/meet', name: 'meet', component: MeetView, meta: { requiresAuth: true, employerOrAdmin: true } },
@@ -110,10 +111,17 @@ router.beforeEach((to) => {
 
 
   if (to.meta.candidate && !auth.isCandidate) {
+    ElMessage.warning('Bu sayfa yalnızca aday hesapları içindir.');
     return { name: auth.isAdmin ? 'admin' : 'employer-home' };
   }
 
+  if (to.meta.academicPublisher && !(auth.isAdmin || (auth.isCandidate && auth.isAcademic))) {
+    ElMessage.warning('Akademik ilan açmak için Ayarlar üzerinden Akademik Hesaba geçmelisin.');
+    return { name: auth.isEmployer ? 'employer-home' : 'account' };
+  }
+
   if (to.meta.employer && !auth.isEmployer) {
+    ElMessage.warning('İşveren alanına erişimin yok.');
     return { name: auth.isAdmin ? 'admin' : 'candidate-home' };
   }
 
@@ -141,7 +149,7 @@ router.beforeEach((to) => {
     return { name: 'home' };
   }
 
-  if ((to.name === 'login' || to.name === 'employer-start') && auth.isAuthenticated) {
+  if (((to.name === 'login' && to.query.mode !== 'add') || to.name === 'employer-start') && auth.isAuthenticated) {
     if (auth.isAdmin) return { name: 'admin' };
     return auth.isCandidate ? { name: 'candidate-home' } : { name: 'employer-home' };
   }

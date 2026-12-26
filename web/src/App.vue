@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { apiFetch } from './api/client';
 import { ElMessage } from 'element-plus';
 import tr from 'element-plus/es/locale/lang/tr';
 import en from 'element-plus/es/locale/lang/en';
@@ -11,7 +10,12 @@ import es from 'element-plus/es/locale/lang/es';
 import fr from 'element-plus/es/locale/lang/fr';
 import { useAuthStore } from './stores/auth';
 import { TOKEN_KEY, USER_KEY } from './api/client';
-import { getMyCompany, getProfile, getUnreadNotificationCount, updateProfile } from './api';
+import {
+  getMyCompany,
+  getProfile,
+  getUnreadNotificationCount,
+  updateProfile
+} from './api';
 import { useLocale } from './composables/useLocale';
 import { useTheme } from './composables/useTheme';
 import { syncGoogleHintFromSession } from './composables/useGoogleHint';
@@ -288,7 +292,9 @@ function goFromUserMenu(path) {
 
 function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value;
-  if (userMenuOpen.value) notificationsOpen.value = false;
+  if (userMenuOpen.value) {
+    notificationsOpen.value = false;
+  }
 }
 
 function toggleNotifications() {
@@ -297,18 +303,43 @@ function toggleNotifications() {
 }
 
 const switching = ref(false);
-async function switchWorkspace() {
-  if (switching.value) return;
-  const role = auth.user.role === 'candidate' ? 'employer' : 'candidate';
+
+function roleLabelForAccount(role) {
+  if (role === 'employer') return 'İşveren';
+  if (role === 'admin') return 'Yönetici';
+  return 'Aday';
+}
+
+async function switchSavedAccount(account) {
+  if (!account || switching.value || account.id === auth.user?.id) return;
   switching.value = true;
   try {
-    const session = await apiFetch('/auth/workspace', { method: 'POST', body: { role } });
-    auth.setSession(session);
-    window.location.assign(role === 'candidate' ? '/profile' : '/employer/profile');
-  } catch (error) {
-    ElMessage.error(error.message);
+    const res = await auth.switchAccount(account.id);
+    userMenuOpen.value = false;
+    if (res.ok) {
+      const targetPath =
+        res.user?.role === 'admin'
+          ? '/admin'
+          : res.user?.role === 'employer'
+            ? '/employer'
+            : '/candidate';
+      window.location.assign(targetPath);
+      return;
+    }
+    if (res.expired) {
+      ElMessage.warning(`${account.email} oturumunun süresi dolmuş; tekrar giriş yapabilirsin.`);
+      router.push({ name: 'login', query: { mode: 'add', email: account.email } });
+    } else {
+      ElMessage.error('Hesap değiştirilemedi.');
+    }
+  } finally {
     switching.value = false;
   }
+}
+
+function goAddAccount() {
+  userMenuOpen.value = false;
+  router.push({ name: 'login', query: { mode: 'add' } });
 }
 
 async function logout() {
@@ -709,10 +740,32 @@ onBeforeUnmount(() => {
                 <span>{{ t('user.help') }}</span>
               </button>
 
-              <button v-if="['candidate', 'employer'].includes(auth.user?.role)" type="button"
-                class="user-popover__item" role="menuitem" :disabled="switching" @click="switchWorkspace">
-                <span>{{ auth.user.role === 'candidate' ? 'İşveren profiline geç' : 'Aday profiline geç' }}</span>
+              <div class="user-popover__divider" aria-hidden="true"></div>
+              <p class="user-popover__section-label">Hesaplar</p>
+              <button
+                v-for="acc in auth.savedAccounts"
+                :key="acc.id"
+                type="button"
+                class="user-popover__item"
+                role="menuitem"
+                :disabled="switching || acc.id === auth.user?.id"
+                @click="switchSavedAccount(acc)"
+              >
+                <span class="user-popover__item-copy">
+                  <span>{{ acc.name }}</span>
+                  <small class="user-popover__item-meta">{{ acc.email }} · {{ roleLabelForAccount(acc.role) }}</small>
+                </span>
+                <span v-if="acc.id === auth.user?.id" class="user-popover__check" aria-hidden="true">✓</span>
               </button>
+              <button
+                type="button"
+                class="user-popover__item"
+                role="menuitem"
+                @click="goAddAccount"
+              >
+                <span>+ Başka hesap ekle</span>
+              </button>
+              <div class="user-popover__divider" aria-hidden="true"></div>
               <button type="button" class="user-popover__item user-popover__item--danger" data-sliding-tone="danger" role="menuitem" @click="logout">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

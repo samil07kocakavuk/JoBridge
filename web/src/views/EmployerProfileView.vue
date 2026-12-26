@@ -1,6 +1,7 @@
 <script setup>
 import { useLocale } from '../composables/useLocale';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   deleteCompanyLogo,
@@ -18,6 +19,7 @@ import AddressFields from '../components/AddressFields.vue';
 import ImageCropperModal from '../components/ImageCropperModal.vue';
 
 const auth = useAuthStore();
+const router = useRouter();
 
 const COMPANY_SIZE_OPTIONS = [
   '1-10 çalışan',
@@ -186,6 +188,11 @@ async function load() {
     fillForm(company.value);
     window.dispatchEvent(new CustomEvent('profile:updated', { detail: company.value }));
   } catch (error) {
+    if (error?.status === 403) {
+      ElMessage.warning('İşveren alanına erişimin yok.');
+      router.replace('/profile');
+      return;
+    }
     ElMessage.error(error.message);
   } finally {
     loading.value = false;

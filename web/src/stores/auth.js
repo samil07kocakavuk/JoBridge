@@ -3,30 +3,128 @@ import { login as loginRequest, register as registerRequest, loginWithGoogleToke
 import { clearToken, getStoredUser, getToken, setStoredUser, setToken } from '../api/client';
 import { setGoogleHint, syncGoogleHintFromSession } from '../composables/useGoogleHint';
 
+const SAVED_ACCOUNTS_KEY = 'jobridge-saved-accounts';
+
+function loadSavedAccounts() {
+  try {
+    const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && item.id && item.email && item.token) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedAccounts(list) {
+  try {
+    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch {
+    // Storage quota or private mode.
+  }
+}
+
+function upsertAccount(list, { user, token, rememberMe = true }) {
+  const id = user?.id ?? user?.sub;
+  if (!id || !user?.email || !token) return list;
+  const entry = {
+    id,
+    email: user.email,
+    name: user.name || user.email,
+    role: user.role,
+    isAcademic: Boolean(user.isAcademic),
+    token,
+    rememberMe: Boolean(rememberMe)
+  };
+  const next = list.filter((item) => item.id !== id && item.email.toLowerCase() !== entry.email.toLowerCase());
+  next.unshift(entry);
+  return next.slice(0, 8);
+}
+
 export const useAuthStore = defineStore('auth', {
-  state: () => ({
-    token: getToken(),
-    user: getStoredUser()
-  }),
+  state: () => {
+    const token = getToken();
+    const user = getStoredUser();
+    let savedAccounts = loadSavedAccounts();
+    if (token && user?.id && user?.email) {
+      savedAccounts = upsertAccount(savedAccounts, { user, token, rememberMe: true });
+      persistSavedAccounts(savedAccounts);
+    }
+    return {
+      token,
+      user,
+      savedAccounts
+    };
+  },
 
   getters: {
     isAuthenticated: (state) => Boolean(state.token),
     isCandidate: (state) => state.user?.role === 'candidate',
     isEmployer: (state) => state.user?.role === 'employer',
-    isAdmin: (state) => state.user?.role === 'admin'
+    isAdmin: (state) => state.user?.role === 'admin',
+    isAcademic: (state) => Boolean(state.user?.isAcademic)
   },
 
   actions: {
+    saveCurrentAccount(rememberMe = true) {
+      if (!this.token || !this.user) return;
+      this.savedAccounts = upsertAccount(this.savedAccounts, {
+        user: this.user,
+        token: this.token,
+        rememberMe
+      });
+      persistSavedAccounts(this.savedAccounts);
+    },
+
+    removeSavedAccount(accountId) {
+      this.savedAccounts = this.savedAccounts.filter((item) => item.id !== accountId);
+      persistSavedAccounts(this.savedAccounts);
+    },
+
     setSession(data, options = {}) {
       const remember = options.rememberMe ?? data.rememberMe ?? true;
       this.token = data.token;
-      this.user = data.user;
+      this.user = { ...data.user, id: data.user?.id ?? data.user?.sub };
       setToken(data.token, remember);
-      setStoredUser(data.user, remember);
+      setStoredUser(this.user, remember);
+      this.saveCurrentAccount(remember);
       if (data.googleHint) {
         setGoogleHint(data.googleHint);
       } else {
-        syncGoogleHintFromSession(data.user);
+        syncGoogleHintFromSession(this.user);
+      }
+    },
+
+    async switchAccount(accountId) {
+      const target = this.savedAccounts.find((item) => item.id === accountId);
+      if (!target) return { ok: false, missing: true };
+      const prevToken = this.token;
+      const prevUser = this.user;
+
+      this.token = target.token;
+      this.user = {
+        id: target.id,
+        email: target.email,
+        name: target.name,
+        role: target.role,
+        isAcademic: Boolean(target.isAcademic)
+      };
+      setToken(target.token, target.rememberMe !== false);
+      setStoredUser(this.user, target.rememberMe !== false);
+
+      try {
+        await this.refreshMe();
+        return { ok: true, user: this.user };
+      } catch (error) {
+        this.removeSavedAccount(target.id);
+        this.token = prevToken;
+        this.user = prevUser;
+        if (prevToken) {
+          setToken(prevToken, true);
+          if (prevUser) setStoredUser(prevUser, true);
+        } else {
+          clearToken();
+        }
+        return { ok: false, expired: error?.status === 401, email: target.email, error };
       }
     },
 
@@ -57,6 +155,7 @@ export const useAuthStore = defineStore('auth', {
       if (!nextUser) return;
       this.user = { ...nextUser, id: nextUser.id ?? nextUser.sub };
       setStoredUser(this.user);
+      this.saveCurrentAccount(true);
       syncGoogleHintFromSession(this.user);
     },
 
@@ -65,6 +164,7 @@ export const useAuthStore = defineStore('auth', {
       // JWT uses `sub`; the UI contract uses `id`.
       this.user = { ...user, id: user.id ?? user.sub };
       setStoredUser(this.user);
+      this.saveCurrentAccount(true);
       syncGoogleHintFromSession(this.user);
     },
 
@@ -103,6 +203,9 @@ export const useAuthStore = defineStore('auth', {
     logout() {
       const hadUser = Boolean(this.user);
       const hadToken = Boolean(this.token);
+      if (this.user?.id) {
+        this.removeSavedAccount(this.user.id);
+      }
       this.token = '';
       this.user = null;
       clearToken();
