@@ -534,6 +534,9 @@ async function executePlan(message) {
     if (results.some(item => item.ok && ['update_academic_profile', 'import_works', 'remove_work'].includes(item.step.tool))) {
       window.dispatchEvent(new Event('academic-profile-updated'));
     }
+    if (results.some(item => item.ok && item.step.tool === 'toggle_academic_account')) {
+      await auth.refreshMe().catch(() => null);
+    }
     const failed = results.some((item) => !item.ok);
     const warned = results.some((item) => item.ok && item.result?.warning);
     ElMessage[failed || warned ? 'warning' : 'success'](

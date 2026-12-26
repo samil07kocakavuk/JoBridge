@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppError } from '../../lib/errors.js';
 import * as academic from '../research/academic.service.js';
 import * as research from '../research/research.service.js';
 import { researchOpportunitySchema, researchProfileSchema, researchApplicationSchema } from '../research/research.schemas.js';
@@ -6,6 +7,13 @@ import { profileUpdateSchema } from '../profile/profile.schemas.js';
 import { profileService } from '../profile/profile.service.js';
 import { jobListQuerySchema, jobUpdateSchema } from '../jobs/jobs.schemas.js';
 import * as jobs from '../jobs/jobs.service.js';
+import { usersRepository } from '../users/users.repository.js';
+
+function assertAcademicPublisher(user) {
+  if (user.role !== 'admin' && !(user.role === 'candidate' && user.isAcademic)) {
+    throw new AppError('FORBIDDEN', 'Akademik ilan işlemleri için Ayarlar veya JoBot üzerinden Akademik Hesaba geçmelisin.', 403);
+  }
+}
 
 const candidate = ['candidate'];
 const employer = ['employer'];
@@ -47,11 +55,24 @@ export const workspaceTools = {
     async ({ user, args }) => { await academic.removeWork(user.sub, args.id); return { removed: true }; }),
   apply_research: action(candidate, 'Akademik profil, yayınlar ve ilgili mesleki deneyimi paylaşarak başvur.', researchApplicationSchema.extend({ opportunityId: z.string().uuid(), revision: z.string().optional() }),
     ({ user, args }) => research.applyToOpportunity(user.sub, args.opportunityId, args.note, args.revision)),
+  toggle_academic_account: action(candidate, 'Akademik hesabı etkinleştir (true) veya standart aday hesabına dön (false).', z.object({ enabled: z.boolean() }),
+    async ({ user, args }) => {
+      const updated = await usersRepository.updateAcademicMode(user.sub, args.enabled);
+      return { isAcademic: Boolean(updated?.isAcademic) };
+    }),
   research_applications: read(candidate, 'Akademik başvurularımı listele.', empty, ({ user }) => research.listApplications(user.sub)),
-  research_applicants: read(employer, 'Akademik ilanlarıma başvuranların paylaştığı geçmişi göster.', empty, ({ user }) => research.employerApplications(user.sub)),
-  my_research_posts: read(employer, 'Akademik ilanlarımı listele.', empty, ({ user }) => research.listEmployerOpportunities(user.sub)),
-  create_research: action(employer, 'Akademik ilan yayınla. description en az 20 karakter, remote boolean, deadline YYYY-MM-DD.', researchOpportunitySchema,
-    ({ user, args }) => research.createOpportunity(user.sub, args)),
+  research_applicants: read(candidate, 'Akademik ilanlarıma başvuranların paylaştığı geçmişi göster (Akademik Hesap).', empty, ({ user }) => {
+    assertAcademicPublisher(user);
+    return research.employerApplications(user.sub);
+  }),
+  my_research_posts: read(candidate, 'Açtığım akademik ilanları listele (Akademik Hesap).', empty, ({ user }) => {
+    assertAcademicPublisher(user);
+    return research.listEmployerOpportunities(user.sub);
+  }),
+  create_research: action(candidate, 'Akademik ilan yayınla (Akademik Hesap). description en az 20 karakter, remote boolean, deadline YYYY-MM-DD.', researchOpportunitySchema, ({ user, args }) => {
+    assertAcademicPublisher(user);
+    return research.createOpportunity(user.sub, args);
+  }),
   update_job: action(employer, 'İlanımı düzenle. status open veya closed, skills dizi.', jobUpdateSchema.extend({ jobId }),
     ({ user, args: { jobId, ...patch } }) => jobs.updateJob(user.sub, jobId, patch)),
   delete_job: action(employer, 'İlanımı sil.', z.object({ jobId }), ({ user, args }) => jobs.deleteJob(user.sub, args.jobId))

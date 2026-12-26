@@ -111,17 +111,18 @@ const TOOLS = {
     roles: ['candidate', 'employer'],
     sideEffect: false,
     description: 'İlgili sayfaya gitmek için bağlantı göster.',
-    parameters: { page: 'profile | jobs | academic | academic_new | messages | applications' },
-    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'academic_new', 'messages', 'applications']) }),
+    parameters: { page: 'profile | jobs | academic | academic_new | messages | applications | settings' },
+    schema: z.object({ page: z.enum(['profile', 'jobs', 'academic', 'academic_new', 'messages', 'applications', 'settings']) }),
     run: async ({ user, args }) => {
       const employer = user.role === 'employer';
       const links = {
         profile: employer ? '/employer/profile' : '/profile',
         jobs: employer ? '/employer/jobs' : '/jobs',
-        academic: employer ? '/employer/jobs?scope=academy' : '/profile?panel=academic',
-        academic_new: employer ? '/employer/research/new' : '/jobs?scope=academy',
+        academic: employer ? '/employer/jobs' : '/profile',
+        academic_new: employer ? '/employer/jobs/new' : (user.isAcademic ? '/research/new' : '/account'),
         messages: '/messages',
-        applications: employer ? '/employer/applications' : '/applications'
+        applications: employer ? '/employer/applications' : '/applications',
+        settings: '/account'
       };
       return { path: links[args.page] };
     }
