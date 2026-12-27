@@ -119,7 +119,7 @@ watch(
       previousActiveElement =
         typeof document !== 'undefined' ? document.activeElement : null;
       await nextTick();
-      updateIndicator();
+      void updateIndicator();
       const activeIdx = tabs.value.findIndex((t) => t.key === props.docKey);
       const targetEl = tabRefs.value[activeIdx] || tabRefs.value[0];
       targetEl?.focus?.();
@@ -133,7 +133,7 @@ watch(
 watch(
   () => props.docKey,
   () => {
-    updateIndicator();
+    void updateIndicator();
   }
 );
 
@@ -180,7 +180,7 @@ function onKeydown(event) {
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('resize', updateIndicator);
-  updateIndicator();
+  void updateIndicator();
 });
 
 onBeforeUnmount(() => {
@@ -195,7 +195,7 @@ const { t } = useLocale();
 <template>
   <Teleport to="body">
     <div v-if="open" class="legal-modal" role="dialog" aria-modal="true" :aria-label="activeDoc.title">
-      <div class="legal-modal__backdrop" @click="emit('close')"></div>
+      <div class="legal-modal__backdrop" @click="emit('close')" @keydown.esc="emit('close')"></div>
       <div ref="panelRef" class="legal-modal__panel">
         <header class="legal-modal__head">
           <div class="legal-modal__tabs" role="tablist">

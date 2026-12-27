@@ -89,7 +89,7 @@ function tick() {
   remaining.value = Math.max(0, Math.floor((new Date(test.value.expiresAt).getTime() - Date.now()) / 1000));
   if (remaining.value === 0 && testState.value === 'in_progress' && !submitting.value) {
     clearTimer();
-    submit(true);
+    void submit(true);
   }
 }
 

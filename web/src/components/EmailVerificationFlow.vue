@@ -191,7 +191,7 @@ function handleCodeComplete(fullCode) {
   if (verifying.value || verifiedSuccess.value) return;
   if (fullCode === lastAutoSubmittedCode) return;
   lastAutoSubmittedCode = fullCode;
-  submitVerification(fullCode);
+  void submitVerification(fullCode);
 }
 
 watch(code, () => {
@@ -210,7 +210,7 @@ watch(
       reset();
       if (props.autoSend) {
         codeSent.value = true;
-        handleSendCode({ auto: true });
+        void handleSendCode({ auto: true });
         nextTick(() => otpRef.value?.focus?.(0));
       } else if (isModal.value) {
         focusInitial();

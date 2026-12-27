@@ -500,7 +500,7 @@ watch(
     if (nextPath !== prevPath && islandRef.value) {
       islandRef.value.scrollTop = 0;
     }
-    updateNavIndicator();
+    void updateNavIndicator();
   }
 );
 
@@ -508,25 +508,25 @@ watch(
   () => [auth.user?.id, navItems.value.length],
   () => {
     navLinkRefs.value = [];
-    updateNavIndicator();
+    void updateNavIndicator();
   }
 );
 
 watch(
   () => [sidebarCollapsed.value, navOpen.value, locale.value],
   () => {
-    updateNavIndicator();
+    void updateNavIndicator();
     if (navIndicatorTimer) window.clearTimeout(navIndicatorTimer);
     navIndicatorTimer = window.setTimeout(() => {
       navIndicatorTimer = null;
-      updateNavIndicator();
+      void updateNavIndicator();
     }, 220);
   }
 );
 
 onMounted(async () => {
   initEmailVerifyPromptListener();
-  updateNavIndicator();
+  void updateNavIndicator();
   window.addEventListener('auth:unauthorized', handleUnauthorized);
   window.addEventListener('notifications:refresh', refreshUnread);
   window.addEventListener('profile:updated', handleProfileUpdated);
@@ -535,7 +535,7 @@ onMounted(async () => {
   document.addEventListener('mousedown', handleDocumentClick);
   window.addEventListener('keydown', handleKeydown);
   offRealtime = subscribeRealtime(({ event }) => {
-    if (event === 'notification.created') refreshUnread();
+    if (event === 'notification.created') void refreshUnread();
   });
   if (auth.isAuthenticated) startRealtime();
   await Promise.all([refreshUnread(), refreshProfileAvatar()]);
@@ -550,8 +550,8 @@ watch(
   ([authenticated]) => {
     if (authenticated) {
       startRealtime();
-      refreshProfileAvatar();
-      updateNavIndicator();
+      void refreshProfileAvatar();
+      void updateNavIndicator();
     } else {
       sessionWarning.value = '';
       dismissEmailVerifyPrompt();
@@ -560,7 +560,7 @@ watch(
       avatarBroken.value = false;
       isSeekingJob.value = true;
     }
-    refreshUnread();
+    void refreshUnread();
   }
 );
 

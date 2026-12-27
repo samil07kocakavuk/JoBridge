@@ -50,14 +50,14 @@ async function add() {
   <section class="picker stack-sm">
     <form class="cluster" @submit.prevent="search">
       <input v-model="term" class="input" required minlength="2" aria-label="Ad soyad veya ORCID" placeholder="Ad soyad veya ORCID" />
-      <button class="btn btn--primary" :disabled="busy">{{ busy ? 'Bekle…' : 'OpenAlex’te ara' }}</button>
+      <button type="submit" class="btn btn--primary" :disabled="busy">{{ busy ? 'Bekle…' : 'OpenAlex’te ara' }}</button>
     </form>
     <div v-for="person in authors" :key="person.id" class="stack-sm">
       <strong>{{ person.name }} · {{ person.worksCount }} çalışma</strong>
       <small>{{ person.orcid }} · {{ person.institutions.join(', ') }}</small>
       <div class="cluster">
-        <button class="btn btn--ghost" :disabled="busy" @click="emit('fill', person.draft)">Bilgileri forma aktar</button>
-        <button class="btn btn--ghost" :disabled="busy" @click="preview(person)">Yayınları seç</button>
+        <button type="button" class="btn btn--ghost" :disabled="busy" @click="emit('fill', person.draft)">Bilgileri forma aktar</button>
+        <button type="button" class="btn btn--ghost" :disabled="busy" @click="preview(person)">Yayınları seç</button>
       </div>
     </div>
     <template v-if="author && !busy">

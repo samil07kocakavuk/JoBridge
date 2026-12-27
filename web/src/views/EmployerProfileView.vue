@@ -644,7 +644,7 @@ function handleOutsidePointerDown(event) {
 }
 
 onMounted(() => {
-  load();
+  void load();
   document.addEventListener('pointerdown', handleOutsidePointerDown);
 });
 

@@ -370,12 +370,12 @@ function handleQuickReply(chip) {
     chip.action();
     return;
   }
-  send(chip.text || chip.label);
+  void send(chip.text || chip.label);
 }
 
 function selectAcademicAuthor(author) {
   if (!author?.id || sending.value) return;
-  send(`Bu benim profilim: ${author.name} (${author.id})`);
+  void send(`Bu benim profilim: ${author.name} (${author.id})`);
 }
 
 function setPlanInstitution(step, institution) {
@@ -651,7 +651,7 @@ function dismissDraft(message) {
       { label: 'Hayır, şimdilik değil', text: 'Şimdilik gerek yok', tone: 'negative' }
     ]
   });
-  scrollToEnd();
+  void scrollToEnd();
 }
 
 async function copyText(text) {
@@ -820,7 +820,7 @@ async function openAssistant() {
     animations.push(brandAnimation);
   }
 
-  Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
     if (brandFlyCleanup === cleanup) cleanup();
   });
 }
@@ -925,7 +925,7 @@ function closeAssistant() {
   };
   brandFlyCleanup = cleanup;
 
-  Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
     if (brandFlyCleanup === cleanup) cleanup();
     open.value = false;
     closing.value = false;
@@ -945,7 +945,7 @@ function handleOutsidePointerDown(event) {
 }
 
 watch(open, (value) => {
-  if (value) scrollToEnd();
+  if (value) void scrollToEnd();
 });
 
 onMounted(() => {
@@ -1673,7 +1673,9 @@ onBeforeUnmount(() => {
 
       <form class="assistant__compose" @submit.prevent="send()">
         <div class="assistant__compose-box">
+          <label for="assistant-compose-input" class="sr-only">Asistana mesaj yaz</label>
           <input
+            id="assistant-compose-input"
             v-model="input"
             class="assistant__compose-input"
             placeholder="Bir şey yaz…"

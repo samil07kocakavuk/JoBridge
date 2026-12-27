@@ -56,7 +56,9 @@ const { t } = useLocale();
 
 <template>
   <div class="photo-editor">
+    <label for="image-cropper-file" class="sr-only">Fotoğraf seç</label>
     <input
+      id="image-cropper-file"
       ref="fileInputRef"
       type="file"
       :accept="accept"

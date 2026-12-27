@@ -132,6 +132,7 @@ const { t } = useLocale();
           :style="{ '--step-delay': `${idx * 115 + 90}ms` }"
           @pointerenter="focusedStep = idx"
           @click="focusedStep = idx"
+          @keydown.enter="focusedStep = idx"
         >
           <div class="journey__medallion">
             <span class="journey__num">{{ step.num }}</span>

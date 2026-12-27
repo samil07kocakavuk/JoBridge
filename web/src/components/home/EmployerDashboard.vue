@@ -677,7 +677,7 @@ async function loadCockpit() {
 }
 
 onMounted(() => {
-  loadCockpit();
+  void loadCockpit();
   document.addEventListener('click', handleDocumentClick);
 });
 

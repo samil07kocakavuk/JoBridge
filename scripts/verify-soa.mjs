@@ -14,14 +14,22 @@ const cvId = args.cv || process.env.SOA_CV_ID || '2e973fbf-0605-4878-9a8b-1963e6
 const token = args.token || process.env.SOA_TOKEN || '';
 const results = [];
 
+function sanitizeLog(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
+
 function pass(name, detail = '') {
-  results.push({ ok: true, name, detail });
-  console.log(`PASS  ${name}${detail ? ` — ${detail}` : ''}`);
+  const safeName = sanitizeLog(name);
+  const safeDetail = sanitizeLog(detail);
+  results.push({ ok: true, name: safeName, detail: safeDetail });
+  console.log(`PASS  ${safeName}${safeDetail ? ` — ${safeDetail}` : ''}`);
 }
 
 function fail(name, error) {
-  results.push({ ok: false, name, detail: String(error?.message || error) });
-  console.error(`FAIL  ${name} — ${error?.message || error}`);
+  const safeName = sanitizeLog(name);
+  const safeDetail = sanitizeLog(error?.message || error);
+  results.push({ ok: false, name: safeName, detail: safeDetail });
+  console.error(`FAIL  ${safeName} — ${safeDetail}`);
 }
 
 async function check(name, fn) {

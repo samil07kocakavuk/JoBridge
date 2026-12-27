@@ -121,7 +121,7 @@ async function startGoogleOAuth({ useHint = true } = {}) {
 
 onMounted(() => {
   if (props.enableOneTap && (!auth.isAuthenticated || props.customConnect)) {
-    initGoogleOneTap({
+    void initGoogleOneTap({
       prompt: true,
       onCredential: handleGisCredential
     });

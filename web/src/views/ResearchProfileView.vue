@@ -67,7 +67,7 @@ function edit(id, focus = id) {
     draft.value = { ...form.value };
     editing.value = id;
   }
-  jump(focus);
+  void jump(focus);
 }
 
 function cancelEdit() {
@@ -255,7 +255,7 @@ async function remove(id) {
 }
 
 onMounted(() => {
-  reload();
+  void reload();
   window.addEventListener('academic-profile-updated', reload);
 });
 onUnmounted(() => window.removeEventListener('academic-profile-updated', reload));
@@ -276,7 +276,9 @@ onUnmounted(() => window.removeEventListener('academic-profile-updated', reload)
             <span class="field__label">ORCID / OpenAlex ile Akademik Bilgileri Doldur</span>
             <div class="section-box">
               <form class="orcid-bar" @submit.prevent="fillFromOrcid">
+                <label for="research-orcid-query" class="sr-only">ORCID numarası</label>
                 <input
+                  id="research-orcid-query"
                   v-model="orcidQuery"
                   class="input mono"
                   maxlength="50"

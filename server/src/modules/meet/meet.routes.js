@@ -1,7 +1,9 @@
 import { Router } from 'express';
+import { config } from '../../config.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail.js';
 import { asyncHandler } from '../../lib/async-handler.js';
+import { normalizeHttpOrigin } from '../../lib/validators.js';
 import { createMeetSchema, joinStatusSchema } from './meet.schemas.js';
 import * as meetService from './meet.service.js';
 import { completeGoogleLogin, tryDecodeGoogleLoginState } from '../auth/google-auth.service.js';
@@ -124,126 +126,55 @@ meetApiRouter.delete(
   })
 );
 
-function escapeHtml(text) {
-  return String(text ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+const ALLOWED_MEET_RETURN_PATHS = new Set(['/meet', '/employer/applications', '/employer', '/account']);
+
+function resolveTrustedRedirectOrigin(candidateOrigin) {
+  const configuredOrigins = (Array.isArray(config.corsOrigin) ? config.corsOrigin : [])
+    .map((item) => normalizeHttpOrigin(item))
+    .filter(Boolean);
+  const redirectOrigin = normalizeHttpOrigin(config.google.redirectUri);
+  const allowlist = [
+    ...new Set([
+      ...configuredOrigins,
+      ...(redirectOrigin && redirectOrigin !== 'http://localhost:3100' ? [redirectOrigin] : []),
+      'http://localhost:5173',
+      'http://127.0.0.1:5173'
+    ])
+  ];
+  const fallback = allowlist[0] || 'http://localhost:5173';
+  const normalized = normalizeHttpOrigin(candidateOrigin);
+  if (!normalized) return fallback;
+  const matched = allowlist.find((allowed) => allowed === normalized);
+  return matched || fallback;
 }
 
-function renderCallbackHtml({ ok, title, message, organizer, returnUrl }) {
-  const safeTitle = escapeHtml(title);
-  const safeMessage = escapeHtml(message);
-  const safeOrganizer = organizer ? escapeHtml(organizer) : '';
-  const safeReturnUrl = escapeHtml(returnUrl || `${meetService.sanitizeReturnOrigin()}/meet`);
-  const accentColor = ok ? '#566641' : '#cf4a32';
-
-  return `<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${safeTitle} · İstihdam Masası</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #f2eee5;
-      color: #181512;
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-      padding: 24px;
-    }
-    .card {
-      max-width: 480px;
-      width: 100%;
-      background: #fbf8f1;
-      border: 1px solid #b8ac97;
-      box-shadow: 5px 5px 0 rgba(24, 21, 18, 0.08);
-      padding: 32px;
-    }
-    .eyebrow {
-      font-family: Consolas, monospace;
-      font-size: 11px;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: ${accentColor};
-      margin: 0 0 12px;
-    }
-    h1 {
-      font-family: Georgia, serif;
-      font-weight: 400;
-      font-size: 28px;
-      margin: 0 0 12px;
-    }
-    p {
-      margin: 0 0 16px;
-      color: #423d34;
-      line-height: 1.55;
-      font-size: 15px;
-    }
-    .meta {
-      font-family: Consolas, monospace;
-      font-size: 12px;
-      padding: 10px 12px;
-      background: #e8e1d3;
-      border: 1px solid #d7cebd;
-      margin-bottom: 20px;
-    }
-    .btn {
-      display: inline-block;
-      padding: 11px 18px;
-      background: #181512;
-      color: #f2eee5;
-      text-decoration: none;
-      font-family: Consolas, monospace;
-      font-size: 11px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      border: 1px solid #181512;
-    }
-    .btn:hover {
-      background: #cf4a32;
-      border-color: #cf4a32;
-    }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <p class="eyebrow">${ok ? 'Google OAuth · Bağlandı' : 'Google OAuth · Hata'}</p>
-    <h1>${safeTitle}</h1>
-    <p>${safeMessage}</p>
-    ${safeOrganizer ? `<div class="meta">Organizer: ${safeOrganizer}</div>` : ''}
-    <a class="btn" href="${safeReturnUrl}">Uygulamaya dön →</a>
-  </div>
-</body>
-</html>`;
+function resolveTrustedMeetPath(candidatePath) {
+  const clean = String(candidatePath ?? '').split('?')[0].split('#')[0].trim();
+  return ALLOWED_MEET_RETURN_PATHS.has(clean) ? clean : '/meet';
 }
 
 googleCallbackRouter.get('/google/callback', async (req, res) => {
   const loginState = tryDecodeGoogleLoginState(req.query.state);
   if (loginState) {
-    const origin = meetService.sanitizeReturnOrigin(loginState.origin);
+    const trustedOrigin = resolveTrustedRedirectOrigin(loginState.origin);
     try {
       const result = await completeGoogleLogin({
         code: req.query.code,
         state: req.query.state,
         error: req.query.error
       });
+      const finalOrigin = resolveTrustedRedirectOrigin(result.origin);
       const fragment = new URLSearchParams({ google_token: result.token });
       if (result.redirect) fragment.set('redirect', result.redirect);
       if (result.googleHint) fragment.set('google_hint', JSON.stringify(result.googleHint));
-      res.redirect(302, `${result.origin}/login#${fragment.toString()}`);
+      res.redirect(302, `${finalOrigin}/login#${fragment.toString()}`);
       return;
     } catch (error) {
       const message =
         error?.name === 'AppError'
           ? error.message
           : 'Google ile giriş tamamlanamadı.';
-      res.redirect(302, `${origin}/login?google_error=${encodeURIComponent(message)}`);
+      res.redirect(302, `${trustedOrigin}/login?google_error=${encodeURIComponent(message)}`);
       return;
     }
   }
@@ -254,40 +185,15 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
       state: req.query.state,
       error: req.query.error
     });
-    const separator = result.returnPath.includes('?') ? '&' : '?';
-    const returnUrl = `${result.returnOrigin}${result.returnPath}${separator}connected=1`;
-    res
-      .status(200)
-      .type('html')
-      .send(
-        renderCallbackHtml({
-          ok: true,
-          title: 'Google hesabı bağlandı.',
-          message:
-            'Google Takvim ve Meet bağlantısı tamamlandı. Bu pencereyi kapatabilir veya aşağıdaki butonla uygulamaya dönebilirsiniz.',
-          organizer: result.organizer,
-          returnUrl
-        })
-      );
+    const trustedOrigin = resolveTrustedRedirectOrigin(result.returnOrigin);
+    const trustedPath = resolveTrustedMeetPath(result.returnPath);
+    res.redirect(302, `${trustedOrigin}${trustedPath}?connected=1`);
   } catch (error) {
-    const status =
-      error?.status && Number.isInteger(error.status) && error.status >= 400 && error.status < 600
-        ? error.status
-        : 502;
+    const trustedOrigin = resolveTrustedRedirectOrigin('');
     const message =
       error?.name === 'AppError'
         ? error.message
         : 'Google hesabı bağlanırken beklenmeyen bir hata oluştu.';
-    res
-      .status(status)
-      .type('html')
-      .send(
-        renderCallbackHtml({
-          ok: false,
-          title: 'Bağlantı tamamlanamadı.',
-          message,
-          returnUrl: `${meetService.sanitizeReturnOrigin()}/meet`
-        })
-      );
+    res.redirect(302, `${trustedOrigin}/meet?google_error=${encodeURIComponent(message)}`);
   }
 });

@@ -657,17 +657,17 @@ function startEditing(card) {
   if (card === 'photo') resetPhotoEditorState();
   const prev = editingCard.value;
   const next = prev === card ? '' : card;
-  runCardFlip([prev, card], () => {
+  void runCardFlip([prev, card], () => {
     editingCard.value = next;
   });
   if (next === 'experience') {
-    searchExperienceCities('');
+    void searchExperienceCities('');
   }
   if (next === 'address') {
-    syncAddressOptions({ country: form.country, region: form.region, city: form.city });
+    void syncAddressOptions({ country: form.country, region: form.region, city: form.city });
     nextTick(autoResizeAddress);
   } else if (next === 'contact') {
-    loadCountries().then(() => {
+    void loadCountries().then(() => {
       if (profile.value?.phone) {
         const parsedPhone = parsePhoneValue(profile.value.phone);
         form.phoneCountry = parsedPhone.phoneCountry;
@@ -681,7 +681,7 @@ function cancelEditing() {
   const prev = editingCard.value;
   if (profile.value) fillForm(profile.value);
   resetPhotoEditorState();
-  runCardFlip(prev, () => {
+  void runCardFlip(prev, () => {
     editingCard.value = '';
   });
 }
@@ -694,7 +694,7 @@ async function openCardAndFocus(card, cardRef, inputRef) {
     editingCard.value = card;
   });
   if (card === 'address') {
-    syncAddressOptions({ country: form.country, region: form.region, city: form.city });
+    void syncAddressOptions({ country: form.country, region: form.region, city: form.city });
     autoResizeAddress();
   } else if (card === 'contact') {
     await loadCountries();
@@ -758,7 +758,7 @@ const todoItems = computed(() => {
           done: isEmailVerified.value,
           action: () => {
             contactCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            if (!isEmailVerified.value) openProfileEmailVerification();
+            if (!isEmailVerified.value) void openProfileEmailVerification();
           }
         }
       ]
@@ -1210,7 +1210,7 @@ function resetExperienceForm() {
 async function startAddExperience() {
   resetExperienceForm();
   editingExperienceId.value = '';
-  searchExperienceCities('');
+  void searchExperienceCities('');
   const prev = editingCard.value;
   await runCardFlip([prev, 'experience'], () => {
     editingCard.value = 'experience';
@@ -1245,9 +1245,9 @@ function startEditExperience(exp) {
   }
   expForm.isCurrent = Boolean(exp.isCurrent);
   expForm.description = exp.description ?? '';
-  searchExperienceCities('');
+  void searchExperienceCities('');
   const prev = editingCard.value;
-  runCardFlip([prev, 'experience'], () => {
+  void runCardFlip([prev, 'experience'], () => {
     editingCard.value = 'experience';
   });
 }
@@ -1343,7 +1343,7 @@ function startEditEducation(edu) {
   eduForm.grade = edu.grade ?? '';
   eduForm.description = edu.description ?? '';
   const prev = editingCard.value;
-  runCardFlip([prev, 'education'], () => {
+  void runCardFlip([prev, 'education'], () => {
     editingCard.value = 'education';
   });
 }
@@ -1529,7 +1529,7 @@ function toggleCvPreview() {
     closeCvPreview();
     return;
   }
-  openCvPreview();
+  void openCvPreview();
 }
 
 function openFillPanel() {
@@ -1976,7 +1976,7 @@ function startEditProject(proj) {
   projectForm.isCurrent = Boolean(proj.isCurrent);
   projectForm.description = proj.description || '';
   const prev = editingCard.value;
-  runCardFlip([prev, 'projects'], () => {
+  void runCardFlip([prev, 'projects'], () => {
     editingCard.value = 'projects';
   });
 }
@@ -2089,7 +2089,7 @@ function startEditCertificate(cert) {
   certForm.credentialId = cert.credentialId || '';
   certForm.credentialUrl = cert.credentialUrl || '';
   const prev = editingCard.value;
-  runCardFlip([prev, 'certificates'], () => {
+  void runCardFlip([prev, 'certificates'], () => {
     editingCard.value = 'certificates';
   });
 }
@@ -2231,7 +2231,7 @@ function startEditLanguage(lang) {
   langForm.language = lang.language || '';
   langForm.proficiency = lang.proficiency || 'intermediate';
   const prev = editingCard.value;
-  runCardFlip([prev, 'languages'], () => {
+  void runCardFlip([prev, 'languages'], () => {
     editingCard.value = 'languages';
   });
 }
@@ -2324,7 +2324,7 @@ function handleOutsidePointerDown(event) {
 }
 
 onMounted(() => {
-  load();
+  void load();
   window.addEventListener('profile-updated', handleProfileUpdated);
   document.addEventListener('pointerdown', handleOutsidePointerDown);
 });
@@ -2408,7 +2408,9 @@ onBeforeUnmount(() => {
                     </button>
 
                     <div v-if="driveBoxOpen" class="drive-import-box">
+                      <label for="profile-drive-url" class="sr-only">Google Drive bağlantısı</label>
                       <input
+                        id="profile-drive-url"
                         v-model="driveUrl"
                         class="input"
                         type="url"
@@ -2875,7 +2877,9 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <div class="textarea-counter-wrap">
+                  <label for="profile-address-textarea" class="sr-only">Açık adres</label>
                   <textarea
+                    id="profile-address-textarea"
                     ref="addressTextarea"
                     v-model="form.address"
                     class="textarea textarea--autogrow"
@@ -3079,7 +3083,9 @@ onBeforeUnmount(() => {
                         </span>
                       </template>
                     </el-select-v2>
+                    <label for="profile-phone-input" class="sr-only">Telefon numarası</label>
                     <input
+                      id="profile-phone-input"
                       :value="form.phone"
                       class="input"
                       type="tel"
@@ -3790,7 +3796,9 @@ onBeforeUnmount(() => {
               >
                 <form v-if="editingCard === 'skills'" key="skills-edit" class="stack editing-form" @submit.prevent="saveSkills">
                   <div style="display: flex; gap: 8px; align-items: center">
+                    <label for="profile-skill-input" class="sr-only">Yetkinlik ekle</label>
                     <input
+                      id="profile-skill-input"
                       v-model="skillInput"
                       class="input"
                       maxlength="100"
@@ -4709,7 +4717,9 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="cv-name-refresh-row">
+                <label for="profile-cv-custom-name" class="sr-only">CV adı</label>
                 <input
+                  id="profile-cv-custom-name"
                   v-model="cvCustomName"
                   class="input"
                   maxlength="120"
@@ -4876,14 +4886,18 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <label for="profile-ai-import-file" class="sr-only">CV dosyası yükle</label>
           <input
+            id="profile-ai-import-file"
             ref="aiImportInputRef"
             type="file"
             accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
             hidden
             @change="onAiImportProfileChange"
           />
+          <label for="profile-cv-file-input" class="sr-only">PDF CV dosyası yükle</label>
           <input
+            id="profile-cv-file-input"
             ref="cvFileInputRef"
             type="file"
             accept="application/pdf"

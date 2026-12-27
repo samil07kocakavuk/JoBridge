@@ -578,7 +578,7 @@ async function init() {
 watch(
   () => route.query,
   () => {
-    if (route.name === 'messages') ensureConversation();
+    if (route.name === 'messages') void ensureConversation();
   }
 );
 
@@ -779,7 +779,7 @@ function handleRealtime({ event, data }) {
     return;
   }
   if (event === 'message.deleted' && data?.messageId) {
-    applyMessageRemoval(data.messageId, data.conversationId);
+    void applyMessageRemoval(data.messageId, data.conversationId);
     return;
   }
   if (event !== 'message.created' || !data?.message) return;
@@ -1181,7 +1181,9 @@ const { t } = useLocale();
                 :style="{ marginRight: composerExpanded ? '0px' : `${actionsReservePx}px` }"
               >
                 <div ref="mirrorRef" class="composer-mirror" aria-hidden="true">{{ `${body || ' '}${body.endsWith('\n') ? '\n ' : ''}` }}</div>
+                <label for="messages-composer-input" class="sr-only">Mesaj yaz</label>
                 <textarea
+                  id="messages-composer-input"
                   v-model="body"
                   class="composer-input"
                   :maxlength="MAX_MESSAGE_LENGTH"

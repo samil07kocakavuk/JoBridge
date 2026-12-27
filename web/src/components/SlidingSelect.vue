@@ -163,7 +163,7 @@ function closeMenu(restoreFocus = false) {
 
 function toggle() {
   if (open.value) closeMenu();
-  else openMenu();
+  else void openMenu();
 }
 
 async function choose(option) {
@@ -186,7 +186,7 @@ function handleTriggerKeydown(event) {
   if (props.disabled) return;
   if (!open.value && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     event.preventDefault();
-    openMenu(event.key);
+    void openMenu(event.key);
   }
 }
 
@@ -245,7 +245,7 @@ function handleKeydown(event) {
         popoverRef.value?.contains(document.activeElement))
     ) {
       event.preventDefault();
-      choose(list[targetIdx]);
+      void choose(list[targetIdx]);
     }
   }
 }
@@ -362,7 +362,9 @@ onBeforeUnmount(() => {
         @mousedown.stop
       >
         <div v-if="searchable" class="sliding-select__search">
+          <label for="sliding-select-search" class="sr-only">Ara</label>
           <input
+            id="sliding-select-search"
             ref="searchRef"
             v-model="query"
             type="search"

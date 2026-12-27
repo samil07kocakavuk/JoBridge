@@ -606,7 +606,7 @@ async function startMeetOauth(loginHint = '') {
 }
 
 function handleGoogleAuthButtonConnect({ useHint, email }) {
-  startMeetOauth(useHint ? email : '');
+  void startMeetOauth(useHint ? email : '');
 }
 
 async function handleSubmit() {
@@ -704,7 +704,7 @@ function handleVisibilityOrFocusRefresh() {
   statusRefreshTimer = window.setTimeout(() => {
     statusRefreshTimer = null;
     if (document.visibilityState === 'visible' && !activeStatusPromise) {
-      loadStatus();
+      void loadStatus();
     }
   }, 180);
 }
@@ -835,9 +835,10 @@ onBeforeUnmount(() => {
 
                 <!-- Katılımcı E-posta Ekleme + Aday Önerileri + Kapsüller -->
                 <div class="field attendee-field">
-                  <span class="field__label">Katılımcılar</span>
+                  <label for="meet-attendee-input" class="field__label">Katılımcılar</label>
                   <div class="attendee-input-wrap">
                     <input
+                      id="meet-attendee-input"
                       v-model="attendeeInput"
                       class="input"
                       type="email"

@@ -115,7 +115,7 @@ const { t } = useLocale();
         aria-labelledby="verify-modal-title"
         aria-describedby="verify-modal-desc"
       >
-        <div class="verify-modal__backdrop" @click="handleClose"></div>
+        <div class="verify-modal__backdrop" @click="handleClose" @keydown.esc="handleClose"></div>
 
         <div ref="panelRef" class="verify-modal__card">
           <button

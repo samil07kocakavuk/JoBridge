@@ -684,7 +684,7 @@ function selectListingScope(nextScope) {
   researchNoteOpen.value = false;
   researchNote.value = '';
   if (normalized === 'academy') {
-    ensureResearchLoaded();
+    void ensureResearchLoaded();
   }
   syncUrlQuery();
   nextTick(measureFilterButtonWidths);
@@ -834,7 +834,7 @@ watch(
     const normalized = nextScope === 'academy' ? 'academy' : 'jobs';
     if (normalized !== listingScope.value) {
       listingScope.value = normalized;
-      if (normalized === 'academy') ensureResearchLoaded();
+      if (normalized === 'academy') void ensureResearchLoaded();
       nextTick(measureFilterButtonWidths);
     }
   }
@@ -1488,7 +1488,7 @@ function clearFilters() {
   companySearchOpen.value = false;
   quickFilter.value = 'all';
   sortMenuOpen.value = false;
-  loadDefaultJobs();
+  void loadDefaultJobs();
 }
 
 onMounted(async () => {
@@ -1497,11 +1497,11 @@ onMounted(async () => {
   window.addEventListener('resize', scheduleDetailCardHeight);
   nextTick(measureFilterButtonWidths);
   if (isAcademyScope.value) {
-    ensureResearchLoaded();
+    void ensureResearchLoaded();
   }
-  loadApplications();
-  loadActivities();
-  loadCandidateSkills();
+  void loadApplications();
+  void loadActivities();
+  void loadCandidateSkills();
   await loadDefaultJobs();
 });
 
@@ -1563,6 +1563,7 @@ onBeforeUnmount(() => {
             class="jf-city-inline"
             @mousedown.stop
             @click.stop
+            @keydown.stop
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8" />
@@ -1596,6 +1597,7 @@ onBeforeUnmount(() => {
             class="jf-city-inline"
             @mousedown.stop
             @click.stop
+            @keydown.stop
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8" />
@@ -1672,7 +1674,7 @@ onBeforeUnmount(() => {
           </button>
 
           <Transition name="jf-morph">
-            <div v-if="activeFilterCategory === cat.key" :data-filter-popover="cat.key" class="jf-popover jf-popover--morph" @mousedown.stop @click.stop @mouseleave="resetMenuPill">
+            <div v-if="activeFilterCategory === cat.key" :data-filter-popover="cat.key" class="jf-popover jf-popover--morph" @mousedown.stop @click.stop @keydown.stop @mouseleave="resetMenuPill">
               <div class="jf-popover__divider"></div>
 
               <div v-if="cat.key === 'scope'" class="jf-popover__list sliding-menu" role="radiogroup" :aria-label="t('ui.ilan_turu_1c1c')">

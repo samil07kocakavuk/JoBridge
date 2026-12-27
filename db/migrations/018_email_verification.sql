@@ -2,7 +2,7 @@ ALTER TABLE users
   ADD COLUMN email_verified_at DATETIME(3) NULL AFTER is_active;
 
 -- Existing demo/seed accounts are treated as verified; new registrations start NULL.
-UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW(3));
+UPDATE users SET email_verified_at = NOW(3) WHERE email_verified_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS email_verification_codes (
   user_id VARCHAR(64) NOT NULL,

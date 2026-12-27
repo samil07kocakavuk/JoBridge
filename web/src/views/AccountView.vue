@@ -238,9 +238,9 @@ const securityCopy = computed(() => {
       passwordHint: 'At least 8 characters',
       savePassword: hasPassword.value ? 'Update password' : 'Set password',
       savingPassword: 'Saving…',
-      passwordMismatch: 'New passwords do not match',
-      passwordTooShort: 'New password must be at least 8 characters',
-      passwordUpdated: 'Password updated'
+      pwdMismatch: 'New passwords do not match',
+      pwdTooShort: 'New password must be at least 8 characters',
+      pwdUpdated: 'Password updated'
     };
   }
   if (loc === 'zh') {
@@ -259,9 +259,9 @@ const securityCopy = computed(() => {
       passwordHint: '至少 8 个字符',
       savePassword: hasPassword.value ? '更新密码' : '设置密码',
       savingPassword: '保存中…',
-      passwordMismatch: '两次输入的新密码不一致',
-      passwordTooShort: '新密码至少需要 8 个字符',
-      passwordUpdated: '密码已更新'
+      pwdMismatch: '两次输入的新密码不一致',
+      pwdTooShort: '新密码至少需要 8 个字符',
+      pwdUpdated: '密码已更新'
     };
   }
   if (loc === 'hi') {
@@ -280,9 +280,9 @@ const securityCopy = computed(() => {
       passwordHint: 'कम से कम 8 अक्षर',
       savePassword: hasPassword.value ? 'पासवर्ड अपडेट करें' : 'पासवर्ड सेट करें',
       savingPassword: 'सहेजा जा रहा है…',
-      passwordMismatch: 'नए पासवर्ड मेल नहीं खाते',
-      passwordTooShort: 'नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए',
-      passwordUpdated: 'पासवर्ड अपडेट किया गया'
+      pwdMismatch: 'नए पासवर्ड मेल नहीं खाते',
+      pwdTooShort: 'नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए',
+      pwdUpdated: 'पासवर्ड अपडेट किया गया'
     };
   }
   if (loc === 'es') {
@@ -301,9 +301,9 @@ const securityCopy = computed(() => {
       passwordHint: 'Al menos 8 caracteres',
       savePassword: hasPassword.value ? 'Actualizar contraseña' : 'Guardar contraseña',
       savingPassword: 'Guardando…',
-      passwordMismatch: 'Las nuevas contraseñas no coinciden',
-      passwordTooShort: 'La nueva contraseña debe tener al menos 8 caracteres',
-      passwordUpdated: 'Contraseña actualizada'
+      pwdMismatch: 'Las nuevas contraseñas no coinciden',
+      pwdTooShort: 'La nueva contraseña debe tener al menos 8 caracteres',
+      pwdUpdated: 'Contraseña actualizada'
     };
   }
   if (loc === 'fr') {
@@ -322,9 +322,9 @@ const securityCopy = computed(() => {
       passwordHint: 'Au moins 8 caractères',
       savePassword: hasPassword.value ? 'Mettre à jour' : 'Définir le mot de passe',
       savingPassword: 'Enregistrement…',
-      passwordMismatch: 'Les nouveaux mots de passe ne correspondent pas',
-      passwordTooShort: 'Le nouveau mot de passe doit contenir au moins 8 caractères',
-      passwordUpdated: 'Mot de passe mis à jour'
+      pwdMismatch: 'Les nouveaux mots de passe ne correspondent pas',
+      pwdTooShort: 'Le nouveau mot de passe doit contenir au moins 8 caractères',
+      pwdUpdated: 'Mot de passe mis à jour'
     };
   }
   return {
@@ -342,9 +342,9 @@ const securityCopy = computed(() => {
     passwordHint: 'En az 8 karakter',
     savePassword: hasPassword.value ? 'Şifreyi güncelle' : 'Şifreyi kaydet',
     savingPassword: 'Kaydediliyor…',
-    passwordMismatch: 'Yeni şifreler eşleşmiyor',
-    passwordTooShort: 'Yeni şifre en az 8 karakter olmalıdır',
-    passwordUpdated: 'Şifre güncellendi'
+    pwdMismatch: 'Yeni şifreler eşleşmiyor',
+    pwdTooShort: 'Yeni şifre en az 8 karakter olmalıdır',
+    pwdUpdated: 'Şifre güncellendi'
   };
 });
 
@@ -384,7 +384,7 @@ async function submitPasswordChange() {
     return;
   }
   if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-    ElMessage.warning(securityCopy.value.passwordMismatch);
+    ElMessage.warning(securityCopy.value.pwdMismatch);
     return;
   }
   savingPassword.value = true;
@@ -399,7 +399,7 @@ async function submitPasswordChange() {
     passwordForm.currentPassword = '';
     passwordForm.newPassword = '';
     passwordForm.confirmPassword = '';
-    ElMessage.success(securityCopy.value.passwordUpdated);
+    ElMessage.success(securityCopy.value.pwdUpdated);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -732,7 +732,7 @@ function openDeleteModal() {
   deleteError.value = '';
   deleteModalOpen.value = true;
   if (!hasPasswordAccount.value && deleteCooldown.value === 0) {
-    sendDeleteOtpCode();
+    void sendDeleteOtpCode();
   }
 }
 

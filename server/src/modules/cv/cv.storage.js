@@ -37,7 +37,7 @@ import { decodeUploadFilename } from '../../lib/formatters.js';
 
 export const cvImportUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 8_000_000, files: 1 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname ?? '').toLowerCase();
     if (!importExtensions.has(ext) && !importMimeTypes.has(file.mimetype)) {

@@ -26,6 +26,7 @@ import { startGrpcServer } from './grpc/cv-grpc-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.disable('x-powered-by');
 
 app.use(cors({ origin: config.corsOrigin.includes('*') ? true : config.corsOrigin }));
 app.use('/uploads/profile', express.static(path.resolve(here, '../uploads/profile')));

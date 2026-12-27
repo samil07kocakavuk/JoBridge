@@ -56,7 +56,7 @@ function onPostalCodeInput(event) {
 }
 
 onMounted(() => {
-  syncCascade(props.modelValue || {});
+  void syncCascade(props.modelValue || {});
 });
 
 watch(
@@ -65,7 +65,7 @@ watch(
     const nextKey = buildCascadeKey({ country, region, city });
     if (nextKey === getLastCascadeKey()) return;
     if (country !== prevCountry || region !== prevRegion || city !== prevCity) {
-      syncCascade({ country, region, city });
+      void syncCascade({ country, region, city });
     }
   }
 );

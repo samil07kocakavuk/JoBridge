@@ -21,7 +21,7 @@ import { academicPdfData, authorDraft, parseAcademicText } from './academic-cv.j
 import { generateAcademicProfileDraft } from './academic-ai.service.js';
 
 const router = Router();
-const upload = multer({ limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+const upload = multer({ limits: { fileSize: 8_000_000, files: 1 } });
 
 router.post('/academic/parse', requireAuth, requireRole('candidate'), upload.single('file'), asyncHandler(async (req, res) => {
   const { text } = await extractCvTextFromBuffer(req.file);

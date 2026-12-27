@@ -270,7 +270,7 @@ async function analyzeDescription() {
 function onDescriptionKeydown(event) {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
-    analyzeDescription();
+    void analyzeDescription();
   }
 }
 
@@ -666,9 +666,10 @@ const { t } = useLocale();
           </div>
           <div class="panel__body stack">
             <div class="field">
-              <span class="field__label">{{ t('ui.aciklama_bs7z') }}</span>
+              <label for="job-form-description" class="field__label">{{ t('ui.aciklama_bs7z') }}</label>
               <div class="desc-composer" :class="{ 'is-analyzing': analyzingDescription }">
                 <textarea
+                  id="job-form-description"
                   v-model="form.description"
                   class="desc-composer__input"
                   rows="5"
@@ -735,9 +736,10 @@ const { t } = useLocale();
             </div>
 
             <div class="field">
-              <span class="field__label">Yetkinlikler</span>
+              <label for="job-form-skill-draft" class="field__label">Yetkinlikler</label>
               <div class="skill-picker__input">
                 <input
+                  id="job-form-skill-draft"
                   v-model="skillDraft"
                   class="input"
                   maxlength="100"
@@ -830,7 +832,9 @@ const { t } = useLocale();
               </div>
 
               <div v-if="importMode === 'file'" class="stack-sm">
+                <label for="job-form-doc-file" class="sr-only">İlan belgesi seç</label>
                 <input
+                  id="job-form-doc-file"
                   ref="docInputRef"
                   type="file"
                   accept=".pdf,.md,.txt,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"

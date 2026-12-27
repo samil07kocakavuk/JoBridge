@@ -86,7 +86,7 @@ function toggleCvPreview() {
     closeCvPreview();
     return;
   }
-  openCvPreview();
+  void openCvPreview();
 }
 
 onBeforeUnmount(() => {

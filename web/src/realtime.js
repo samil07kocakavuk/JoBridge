@@ -120,7 +120,7 @@ export function startRealtime() {
   if (running) return;
   running = true;
   generation += 1;
-  loop(generation);
+  void loop(generation);
 }
 
 export function stopRealtime() {

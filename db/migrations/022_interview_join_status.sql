@@ -4,4 +4,4 @@ ALTER TABLE interviews
   ADD CONSTRAINT chk_interviews_join_status CHECK (join_status IN ('pending', 'approved', 'rejected'));
 
 -- Existing interviews were already shared before this approval step existed.
-UPDATE interviews SET join_status = 'approved';
+UPDATE interviews SET join_status = 'approved' WHERE join_status = 'pending';

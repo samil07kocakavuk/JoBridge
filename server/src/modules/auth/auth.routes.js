@@ -69,9 +69,8 @@ const loginSchema = z.object({
   rememberMe: z.boolean().optional().default(true)
 });
 
-// A valid bcrypt hash used only to keep timing similar for unknown e-mails.
-const DUMMY_PASSWORD_HASH =
-  '$2a$12$hZy1TS8aGDfIc20XkIqYN.gbnlGbKlDefS.VAWB1MvZW1W8SBxXRy';
+// A valid bcrypt hash generated at startup to keep timing similar for unknown e-mails.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 
 function publicUser(user, role = user.role, workspace = null) {
   const result = {

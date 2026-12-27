@@ -328,6 +328,7 @@ const { t } = useLocale();
               class="pmock__pill-ok"
               :class="{ 'is-muted': !shortlistedIds.has(cand.id) }"
               @click.stop="toggleShortlist(cand.id)"
+              @keydown.enter.stop="toggleShortlist(cand.id)"
             >
               {{ shortlistedIds.has(cand.id) ? '✓ Kısa Liste' : '+ Kısa Listeye Al' }}
             </span>

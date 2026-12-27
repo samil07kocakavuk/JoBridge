@@ -50,7 +50,7 @@ onBeforeUnmount(() => {
         aria-labelledby="privacy-modal-title"
         aria-describedby="privacy-modal-desc"
       >
-        <div class="privacy-modal__backdrop" @click="dismissApplyPrivacyDisclosure"></div>
+        <div class="privacy-modal__backdrop" @click="dismissApplyPrivacyDisclosure" @keydown.esc="dismissApplyPrivacyDisclosure"></div>
 
         <div class="privacy-modal__card">
           <button

@@ -172,7 +172,7 @@ watch(opportunityId, (nextId, prevId) => {
       prefillDone = false;
       resetForm();
     }
-    loadInitial();
+    void loadInitial();
   }
 });
 

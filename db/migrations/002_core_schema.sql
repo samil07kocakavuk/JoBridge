@@ -162,7 +162,7 @@ CREATE FUNCTION fn_mask_email(p_email VARCHAR(255))
 RETURNS VARCHAR(255)
 DETERMINISTIC
 BEGIN
-  IF p_email IS NULL OR p_email = '' THEN
+  IF p_email IS NULL OR CHAR_LENGTH(p_email) = 0 THEN
     RETURN NULL;
   END IF;
   IF LOCATE('@', p_email) = 0 THEN
