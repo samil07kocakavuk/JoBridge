@@ -20,13 +20,20 @@ const { formatDate } = useDateFormat();
 const { isOpen: verifyPromptOpen, ensureVerifiedEmail } = useEmailVerifyPrompt();
 
 const STATUS_OPTIONS = [
-  { value: 'applied', label: 'Başvuruldu' },
   { value: 'reviewing', label: 'İnceleniyor' },
   { value: 'shortlisted', label: 'Kısa liste' },
   { value: 'interview', label: 'Mülakat' },
-  { value: 'offer', label: 'Teklif' },
   { value: 'rejected', label: 'Reddedildi' }
 ];
+
+const REJECTED_STATUS_OPTIONS = [
+  { value: 'reviewing', label: 'Reddi geri al' },
+  { value: 'rejected', label: 'Reddedildi' }
+];
+
+function statusOptionsFor(applicant) {
+  return applicant?.status === 'rejected' ? REJECTED_STATUS_OPTIONS : STATUS_OPTIONS;
+}
 
 const job = ref(null);
 const applicants = ref([]);
@@ -277,7 +284,8 @@ const { t } = useLocale();
                       <SlidingSelect
                         v-else
                         :model-value="applicant.status"
-                        :options="STATUS_OPTIONS"
+                        :options="statusOptionsFor(applicant)"
+                        :placeholder="applicant.status === 'applied' ? 'Başvuruldu' : 'Durum seç'"
                         compact
                         :disabled="updatingId === applicant.id"
                         aria-label="Başvuru durumu"
