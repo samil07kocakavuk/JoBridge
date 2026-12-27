@@ -131,6 +131,12 @@ test('application lifecycle: trash keeps candidate view, rejected blocks withdra
     (err) => err?.code === 'APPLICATION_REJECTED' && err?.status === 400
   );
 
+  // 4b. A rejected application cannot jump straight to shortlisted/interview
+  await assert.rejects(
+    () => applicationsService.updateApplicationStatus(employerId, created.id, 'shortlisted'),
+    (err) => err?.code === 'APPLICATION_REJECTED' && err?.status === 409
+  );
+
   // 5. Employer can undo rejection: rejected -> reviewing
   const reverted = await applicationsService.updateApplicationStatus(
     employerId,

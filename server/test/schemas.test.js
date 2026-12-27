@@ -118,3 +118,10 @@ test('Users repository prevents creating multiple accounts with the same email',
     (error) => error?.code === 'ER_DUP_ENTRY'
   );
 });
+
+test('job update schema leaves omitted openings untouched', async () => {
+  const { jobCreateSchema, jobUpdateSchema } = await import('../src/modules/jobs/jobs.schemas.js');
+  assert.equal(jobCreateSchema.parse({ title: 'Backend Developer' }).openings, 1);
+  assert.equal('openings' in jobUpdateSchema.parse({ status: 'closed' }), false);
+  assert.equal(jobUpdateSchema.parse({ openings: '3' }).openings, 3);
+});

@@ -312,6 +312,16 @@ export async function updateApplicationStatus(employerId, id, status, interviewI
     throw new AppError('APPLICATION_WITHDRAWN', 'Aday tarafından geri çekilen başvuru güncellenemez', 409);
   }
 
+  // A rejected application can only be reopened ("Reddi geri al" -> reviewing).
+  // Jumping straight to shortlisted/interview would silently erase the rejection.
+  if (application.status === 'rejected' && status !== 'reviewing' && status !== 'rejected') {
+    throw new AppError(
+      'APPLICATION_REJECTED',
+      'Reddedilen başvuru önce "Reddi geri al" ile incelemeye alınmalı',
+      409
+    );
+  }
+
   let scheduledInterview = null;
 
   if (status === 'interview') {

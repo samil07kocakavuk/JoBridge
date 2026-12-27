@@ -29,7 +29,11 @@ export const jobTextParseSchema = z.object({
   text: z.string().trim().min(10, 'Analiz için daha uzun bir ilan metni yazın').max(50000)
 });
 
-export const jobUpdateSchema = jobCreateSchema.partial();
+// `.partial()` keeps the create-time default, which would reset `openings` to 1 on every
+// update that omits it (e.g. closing a job). Updates must leave omitted fields untouched.
+export const jobUpdateSchema = jobCreateSchema.partial().extend({
+  openings: z.coerce.number().int().min(1).max(999).optional()
+});
 
 export const jobListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),

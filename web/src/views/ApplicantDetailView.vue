@@ -549,8 +549,8 @@ const { t } = useLocale();
               >
                 Reddi geri al (İnceleniyor)
               </button>
-              <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
-              <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
+              <button type="button" class="btn btn--sm btn--success btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'rejected' || application.status === 'shortlisted'" @click="setStatus('shortlisted')">Kısa liste</button>
+              <button type="button" class="btn btn--sm btn--warning btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'rejected' || application.status === 'interview'" @click="setStatus('interview')">Mülakat</button>
               <button type="button" class="btn btn--sm btn--danger btn--block" :disabled="updating || application.status === 'withdrawn' || application.status === 'rejected'" @click="setStatus('rejected')">Reddet</button>
               <p v-if="application.status === 'withdrawn'" class="small muted" style="margin: 2px 0 0">
                 Aday bu başvuruyu geri çektiği için durum güncellenemez.
