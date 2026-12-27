@@ -22,6 +22,36 @@ import {
 } from './profile.merge.js';
 import { syncProfileToDefaultCv } from '../cv/cv.profile-sync.js';
 import { photoUrlFor } from './profile.storage.js';
+import { getSoapClient } from '../../soap/cv-soap-client.js';
+
+async function fetchSoapProfileMetrics(userId) {
+  try {
+    const [cvRows] = await pool.execute(
+      `SELECT id FROM cvs
+       WHERE candidate_id = ?
+       ORDER BY is_active DESC, updated_at DESC
+       LIMIT 1`,
+      [userId]
+    );
+    const cvId = cvRows[0]?.id;
+    if (!cvId) return { soapValidation: null, soapSummary: null };
+
+    const client = await getSoapClient();
+    const [[validation], [summary]] = await Promise.all([
+      client.ValidateCvAsync({ cvId }),
+      client.GetCvSummaryAsync({ cvId })
+    ]);
+    return {
+      soapValidation: validation ?? null,
+      soapSummary: summary ?? null
+    };
+  } catch (error) {
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn('[profile] SOAP metrics unavailable, using local fallback:', error?.message || error);
+    }
+    return { soapValidation: null, soapSummary: null };
+  }
+}
 
 const DEFAULT_PRIVACY = {
   email: 'employers',
@@ -257,6 +287,11 @@ async function getProfile(userId) {
     return [];
   };
 
+  const { soapValidation, soapSummary } = await fetchSoapProfileMetrics(userId);
+  const effectiveCompleteness = soapValidation?.found
+    ? Number(soapValidation.completenessScore ?? completeness)
+    : completeness;
+
   return {
     userId: row.user_id,
     name: row.name,
@@ -335,7 +370,9 @@ async function getProfile(userId) {
       language: lang.language,
       proficiency: lang.proficiency
     })),
-    completeness,
+    completeness: effectiveCompleteness,
+    soapValidation,
+    soapSummary,
     updatedAt: toIso(row.updated_at)
   };
 }

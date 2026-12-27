@@ -227,6 +227,9 @@ const missingChecklistCount = computed(
 );
 
 const profileReadiness = computed(() => {
+  if (profile.value?.soapValidation?.found) {
+    return safeScore(profile.value.soapValidation.completenessScore);
+  }
   if (!checklistItems.value.length) return 0;
   return Math.round((completedChecklistCount.value / checklistItems.value.length) * 100);
 });
