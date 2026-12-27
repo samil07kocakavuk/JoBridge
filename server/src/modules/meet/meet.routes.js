@@ -126,8 +126,6 @@ meetApiRouter.delete(
   })
 );
 
-const ALLOWED_MEET_RETURN_PATHS = new Set(['/meet', '/employer/applications', '/employer', '/account']);
-
 function resolveTrustedRedirectOrigin(candidateOrigin) {
   const configuredOrigins = (Array.isArray(config.corsOrigin) ? config.corsOrigin : [])
     .map((item) => normalizeHttpOrigin(item))
@@ -144,13 +142,21 @@ function resolveTrustedRedirectOrigin(candidateOrigin) {
   const fallback = allowlist[0] || 'http://localhost:5173';
   const normalized = normalizeHttpOrigin(candidateOrigin);
   if (!normalized) return fallback;
-  const matched = allowlist.find((allowed) => allowed === normalized);
-  return matched || fallback;
+  const idx = allowlist.indexOf(normalized);
+  return idx >= 0 ? allowlist[idx] : fallback;
 }
 
 function resolveTrustedMeetPath(candidatePath) {
-  const clean = String(candidatePath ?? '').split('?')[0].split('#')[0].trim();
-  return ALLOWED_MEET_RETURN_PATHS.has(clean) ? clean : '/meet';
+  switch (String(candidatePath ?? '').split('?')[0].split('#')[0].trim()) {
+    case '/employer/applications':
+      return '/employer/applications';
+    case '/employer':
+      return '/employer';
+    case '/account':
+      return '/account';
+    default:
+      return '/meet';
+  }
 }
 
 googleCallbackRouter.get('/google/callback', async (req, res) => {

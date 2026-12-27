@@ -231,16 +231,16 @@ const securityCopy = computed(() => {
       connectedBadge: 'Connected',
       connectGoogle: 'Enable Google sign-in',
       connectingGoogle: 'Redirecting…',
-      passwordTitle: hasPassword.value ? 'Change Password' : 'Create Password',
-      currentPassword: 'Current password',
-      newPassword: 'New password',
-      confirmPassword: 'Confirm new password',
-      passwordHint: 'At least 8 characters',
-      savePassword: hasPassword.value ? 'Update password' : 'Set password',
-      savingPassword: 'Saving…',
-      pwdMismatch: 'New passwords do not match',
-      pwdTooShort: 'New password must be at least 8 characters',
-      pwdUpdated: 'Password updated'
+      secTitle: hasPassword.value ? 'Change Password' : 'Create Password',
+      secCurrentLabel: 'Current password',
+      secNewLabel: 'New password',
+      secConfirmLabel: 'Confirm new password',
+      secHint: 'At least 8 characters',
+      secSaveBtn: hasPassword.value ? 'Update password' : 'Set password',
+      secSavingBtn: 'Saving…',
+      secMismatchMsg: 'New passwords do not match',
+      secTooShortMsg: 'New password must be at least 8 characters',
+      secUpdatedMsg: 'Password updated'
     };
   }
   if (loc === 'zh') {
@@ -252,16 +252,16 @@ const securityCopy = computed(() => {
       connectedBadge: '已绑定',
       connectGoogle: '启用 Google 登录',
       connectingGoogle: '跳转中…',
-      passwordTitle: hasPassword.value ? '修改密码' : '设置密码',
-      currentPassword: '当前密码',
-      newPassword: '新密码',
-      confirmPassword: '确认新密码',
-      passwordHint: '至少 8 个字符',
-      savePassword: hasPassword.value ? '更新密码' : '设置密码',
-      savingPassword: '保存中…',
-      pwdMismatch: '两次输入的新密码不一致',
-      pwdTooShort: '新密码至少需要 8 个字符',
-      pwdUpdated: '密码已更新'
+      secTitle: hasPassword.value ? '修改密码' : '设置密码',
+      secCurrentLabel: '当前密码',
+      secNewLabel: '新密码',
+      secConfirmLabel: '确认新密码',
+      secHint: '至少 8 个字符',
+      secSaveBtn: hasPassword.value ? '更新密码' : '设置密码',
+      secSavingBtn: '保存中…',
+      secMismatchMsg: '两次输入的新密码不一致',
+      secTooShortMsg: '新密码至少需要 8 个字符',
+      secUpdatedMsg: '密码已更新'
     };
   }
   if (loc === 'hi') {
@@ -273,16 +273,16 @@ const securityCopy = computed(() => {
       connectedBadge: 'जुड़ा हुआ',
       connectGoogle: 'Google साइन-इन सक्षम करें',
       connectingGoogle: 'रीडायरेक्ट हो रहा है…',
-      passwordTitle: hasPassword.value ? 'पासवर्ड बदलें' : 'पासवर्ड बनाएँ',
-      currentPassword: 'वर्तमान पासवर्ड',
-      newPassword: 'नया पासवर्ड',
-      confirmPassword: 'नए पासवर्ड की पुष्टि करें',
-      passwordHint: 'कम से कम 8 अक्षर',
-      savePassword: hasPassword.value ? 'पासवर्ड अपडेट करें' : 'पासवर्ड सेट करें',
-      savingPassword: 'सहेजा जा रहा है…',
-      pwdMismatch: 'नए पासवर्ड मेल नहीं खाते',
-      pwdTooShort: 'नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए',
-      pwdUpdated: 'पासवर्ड अपडेट किया गया'
+      secTitle: hasPassword.value ? 'पासवर्ड बदलें' : 'पासवर्ड बनाएँ',
+      secCurrentLabel: 'वर्तमान पासवर्ड',
+      secNewLabel: 'नया पासवर्ड',
+      secConfirmLabel: 'नए पासवर्ड की पुष्टि करें',
+      secHint: 'कम से कम 8 अक्षर',
+      secSaveBtn: hasPassword.value ? 'पासवर्ड अपडेट करें' : 'पासवर्ड सेट करें',
+      secSavingBtn: 'सहेजा जा रहा है…',
+      secMismatchMsg: 'नए पासवर्ड मेल नहीं खाते',
+      secTooShortMsg: 'नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए',
+      secUpdatedMsg: 'पासवर्ड अपडेट किया गया'
     };
   }
   if (loc === 'es') {
@@ -294,16 +294,16 @@ const securityCopy = computed(() => {
       connectedBadge: 'Conectado',
       connectGoogle: 'Activar inicio con Google',
       connectingGoogle: 'Redirigiendo…',
-      passwordTitle: hasPassword.value ? 'Cambiar contraseña' : 'Crear contraseña',
-      currentPassword: 'Contraseña actual',
-      newPassword: 'Nueva contraseña',
-      confirmPassword: 'Confirmar nueva contraseña',
-      passwordHint: 'Al menos 8 caracteres',
-      savePassword: hasPassword.value ? 'Actualizar contraseña' : 'Guardar contraseña',
-      savingPassword: 'Guardando…',
-      pwdMismatch: 'Las nuevas contraseñas no coinciden',
-      pwdTooShort: 'La nueva contraseña debe tener al menos 8 caracteres',
-      pwdUpdated: 'Contraseña actualizada'
+      secTitle: hasPassword.value ? 'Cambiar contraseña' : 'Crear contraseña',
+      secCurrentLabel: 'Contraseña actual',
+      secNewLabel: 'Nueva contraseña',
+      secConfirmLabel: 'Confirmar nueva contraseña',
+      secHint: 'Al menos 8 caracteres',
+      secSaveBtn: hasPassword.value ? 'Actualizar contraseña' : 'Guardar contraseña',
+      secSavingBtn: 'Guardando…',
+      secMismatchMsg: 'Las nuevas contraseñas no coinciden',
+      secTooShortMsg: 'La nueva contraseña debe tener al menos 8 caracteres',
+      secUpdatedMsg: 'Contraseña actualizada'
     };
   }
   if (loc === 'fr') {
@@ -315,16 +315,16 @@ const securityCopy = computed(() => {
       connectedBadge: 'Connecté',
       connectGoogle: 'Activer la connexion Google',
       connectingGoogle: 'Redirection…',
-      passwordTitle: hasPassword.value ? 'Changer le mot de passe' : 'Créer un mot de passe',
-      currentPassword: 'Mot de passe actuel',
-      newPassword: 'Nouveau mot de passe',
-      confirmPassword: 'Confirmer le nouveau mot de passe',
-      passwordHint: 'Au moins 8 caractères',
-      savePassword: hasPassword.value ? 'Mettre à jour' : 'Définir le mot de passe',
-      savingPassword: 'Enregistrement…',
-      pwdMismatch: 'Les nouveaux mots de passe ne correspondent pas',
-      pwdTooShort: 'Le nouveau mot de passe doit contenir au moins 8 caractères',
-      pwdUpdated: 'Mot de passe mis à jour'
+      secTitle: hasPassword.value ? 'Changer le mot de passe' : 'Créer un mot de passe',
+      secCurrentLabel: 'Mot de passe actuel',
+      secNewLabel: 'Nouveau mot de passe',
+      secConfirmLabel: 'Confirmer le nouveau mot de passe',
+      secHint: 'Au moins 8 caractères',
+      secSaveBtn: hasPassword.value ? 'Mettre à jour' : 'Définir le mot de passe',
+      secSavingBtn: 'Enregistrement…',
+      secMismatchMsg: 'Les nouveaux mots de passe ne correspondent pas',
+      secTooShortMsg: 'Le nouveau mot de passe doit contenir au moins 8 caractères',
+      secUpdatedMsg: 'Mot de passe mis à jour'
     };
   }
   return {
@@ -335,16 +335,16 @@ const securityCopy = computed(() => {
     connectedBadge: 'Bağlı',
     connectGoogle: 'Google ile girişi aktifleştir',
     connectingGoogle: 'Yönlendiriliyor…',
-    passwordTitle: hasPassword.value ? 'Şifre Değiştir' : 'Şifre Oluştur',
-    currentPassword: 'Mevcut şifre',
-    newPassword: 'Yeni şifre',
-    confirmPassword: 'Yeni şifre (tekrar)',
-    passwordHint: 'En az 8 karakter',
-    savePassword: hasPassword.value ? 'Şifreyi güncelle' : 'Şifreyi kaydet',
-    savingPassword: 'Kaydediliyor…',
-    pwdMismatch: 'Yeni şifreler eşleşmiyor',
-    pwdTooShort: 'Yeni şifre en az 8 karakter olmalıdır',
-    pwdUpdated: 'Şifre güncellendi'
+    secTitle: hasPassword.value ? 'Şifre Değiştir' : 'Şifre Oluştur',
+    secCurrentLabel: 'Mevcut şifre',
+    secNewLabel: 'Yeni şifre',
+    secConfirmLabel: 'Yeni şifre (tekrar)',
+    secHint: 'En az 8 karakter',
+    secSaveBtn: hasPassword.value ? 'Şifreyi güncelle' : 'Şifreyi kaydet',
+    secSavingBtn: 'Kaydediliyor…',
+    secMismatchMsg: 'Yeni şifreler eşleşmiyor',
+    secTooShortMsg: 'Yeni şifre en az 8 karakter olmalıdır',
+    secUpdatedMsg: 'Şifre güncellendi'
   };
 });
 
@@ -384,7 +384,7 @@ async function submitPasswordChange() {
     return;
   }
   if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-    ElMessage.warning(securityCopy.value.pwdMismatch);
+    ElMessage.warning(securityCopy.value.secMismatchMsg);
     return;
   }
   savingPassword.value = true;
@@ -399,7 +399,7 @@ async function submitPasswordChange() {
     passwordForm.currentPassword = '';
     passwordForm.newPassword = '';
     passwordForm.confirmPassword = '';
-    ElMessage.success(securityCopy.value.pwdUpdated);
+    ElMessage.success(securityCopy.value.secUpdatedMsg);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
@@ -859,12 +859,12 @@ async function confirmDeleteAccount() {
 
       <section class="account-section">
         <div class="section-header">
-          <h2 class="panel__title">{{ securityCopy.passwordTitle }}</h2>
+          <h2 class="panel__title">{{ securityCopy.secTitle }}</h2>
         </div>
         <form class="section-box stack-sm" @submit.prevent="submitPasswordChange">
           <div v-if="hasPassword" class="password-current-row">
             <label class="field">
-              <span class="field__label">{{ securityCopy.currentPassword }}</span>
+              <span class="field__label">{{ securityCopy.secCurrentLabel }}</span>
               <input
                 v-model="passwordForm.currentPassword"
                 class="input"
@@ -876,7 +876,7 @@ async function confirmDeleteAccount() {
           </div>
           <div class="field-grid">
             <label class="field">
-              <span class="field__label">{{ securityCopy.newPassword }}</span>
+              <span class="field__label">{{ securityCopy.secNewLabel }}</span>
               <input
                 v-model="passwordForm.newPassword"
                 class="input"
@@ -884,12 +884,12 @@ async function confirmDeleteAccount() {
                 minlength="8"
                 maxlength="72"
                 autocomplete="new-password"
-                :placeholder="securityCopy.passwordHint"
+                :placeholder="securityCopy.secHint"
                 required
               />
             </label>
             <label class="field">
-              <span class="field__label">{{ securityCopy.confirmPassword }}</span>
+              <span class="field__label">{{ securityCopy.secConfirmLabel }}</span>
               <input
                 v-model="passwordForm.confirmPassword"
                 class="input"
@@ -904,7 +904,7 @@ async function confirmDeleteAccount() {
           <PasswordRules :password="passwordForm.newPassword" :locale="locale" />
           <div style="display: flex; justify-content: flex-end">
             <button type="submit" class="btn btn--accent" :disabled="savingPassword">
-              {{ savingPassword ? securityCopy.savingPassword : securityCopy.savePassword }}
+              {{ savingPassword ? securityCopy.secSavingBtn : securityCopy.secSaveBtn }}
             </button>
           </div>
         </form>
