@@ -47,15 +47,19 @@ Ek destek ve modül tabloları (30 — toplam **40 tablo**): `schema_migrations`
 - `job_postings.company` / `city` alanları Jooble'dan gelen ham metin snapshot'ıdır; `company_id` / `city_id` normalize referanslardır. İkisi birlikte kullanılır.
 - `applications.match_components` / `matched_skills` / `missing_skills` skor snapshot'ıdır; skor sonradan değişse de başvuru anı korunur. Türetilmiş veri olduğu için normalizasyon raporunda gerekçelendirilir.
 
-## 4. Constraint'ler (001–023 temel şema ölçümü)
+## 4. Constraint'ler (001–046 güncel şema; `information_schema` ölçümü, 27.12.2026)
 
 | Tür | Adet | Örnek |
 |---|---:|---|
-| PK | 23 | `users.id`, `cvs.id`, `applications.id` |
-| FK | 30 | `cvs.candidate_id → users.id`, `applications.job_id → job_postings.id`, `applications.cv_id → cvs.id` |
-| UNIQUE | 10 | `users.email`, `job_postings(source, external_id)`, `applications(candidate_id, job_id)`, `skills.name` |
-| CHECK | 20 | role/status/source, `match_score BETWEEN 0 AND 100`, `weight > 0`, `mandatory IN (0,1)` |
-| NOT NULL | 139 | `cvs.title`, `applications.match_score`, `job_postings.title` |
+| PK | 40 | `users.id`, `cvs.id`, `applications.id` (her tabloda PK var) |
+| FK | 55 | `cvs.candidate_id → users.id`, `applications.job_id → job_postings.id`, `applications.cv_id → cvs.id` |
+| UNIQUE | 16 | `users.email`, `job_postings(source, external_id)`, `applications(candidate_id, job_id)`, `skills.name` |
+| CHECK | 21 | role/status/source, `match_score BETWEEN 0 AND 100`, `weight > 0`, `mandatory IN (0,1)` |
+| NOT NULL | 251 | `cvs.title`, `applications.match_score`, `job_postings.title` |
+| DEFAULT | 61 | `job_postings.openings`, `users.is_active` |
+
+FK silme stratejisi: 43 `ON DELETE CASCADE`, 10 `SET NULL`, 2 `RESTRICT`.
+`chk_application_status` değerleri: `applied`, `reviewing`, `shortlisted`, `rejected`, `interview`, `withdrawn` (`reviewing` 046 ile eklendi).
 
 ## 5. View'lar (5)
 
@@ -117,7 +121,7 @@ mysql -u root -h 127.0.0.1 --protocol=TCP < db/security/roles.sql
 
 ## 10. Kanıtlar
 
-- Migration: `db/migrations/001_init.sql` … `045_interview_candidate_joined_at.sql` (45 dosya)
+- Migration: `db/migrations/001_init.sql` … `046_application_status_reviewing.sql` (46 dosya)
 - Seed: `db/seed/benchmark_data.sql` (idempotent), `db/seed/explain_queries.sql`
 - Roller: `db/security/roles.sql`
 - Seed testi: 222 user, 201 CV, 551 benchmark ilanı, 2.153 gereksinim, 5.001 başvuru. Benchmark ilanları `is_demo=1`; kullanıcı feed'inde görünmez.
